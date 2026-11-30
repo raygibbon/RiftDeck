@@ -26,6 +26,8 @@ sdl_commit=5d249570393f7a37e037abf22cd6012a4cc56a71
 vpx_commit=d168454ecd099805c675d4a98c66f4891373302a
 audio_commit=fd02a14049b7c34b62e94b449e0c1adcc839e459
 openal_commit=d3875f333fb6abe2f39d82caca329414871ae53b
+mpg_commit=4f9c9a6b20166260ea1c541ced78c8274af0e4d6
+mpg_archive="$work/downloads/mpg123-$mpg_commit.tar.gz"
 sdl_archive="$work/downloads/sdl2-$sdl_commit.tar.gz"
 vpx_archive="$work/downloads/libvpx-$vpx_commit.tar.gz"
 audio_archive="$work/downloads/audiolibs-$audio_commit.tar.gz"
@@ -34,18 +36,22 @@ fetch "https://github.com/libsdl-org/SDL/archive/$sdl_commit.tar.gz" "$sdl_archi
 fetch "https://github.com/webmproject/libvpx/archive/$vpx_commit.tar.gz" "$vpx_archive" 5f6519823db1cc67fba023dc5dcf33abcd3fbab65d7e3c6f1d8ff00917a8c1c6
 fetch "https://github.com/emileb/AudioLibs_OpenTouch/archive/$audio_commit.tar.gz" "$audio_archive" 7b5057fc0904de19bc86ad30a57261224c6ee9430fbd88d7a1bbb3b0c65751b2
 fetch "https://github.com/kcat/openal-soft/archive/$openal_commit.tar.gz" "$openal_archive" 395f7f3906455594e8d15df7f017d85d7f521d261c52a7756d85d6867182be51
-for name in sdl2 libvpx audiolibs openal; do
+fetch "https://codeload.github.com/sandstranger/MPG123-Android/tar.gz/$mpg_commit" "$mpg_archive" 3b6a632708d22745f3b38ed340f92e38938b7b1de26a8b1bab9a4d26a30e4510
+for name in sdl2 libvpx audiolibs openal mpg123; do
     dir="$work/src/$name"
     if [ ! -f "$dir/.riftdeck-extracted" ]; then
         if [ -e "$dir" ]; then echo "Refusing to overwrite $dir" >&2; exit 1; fi
         mkdir -p "$dir"
-        case "$name" in sdl2) archive=$sdl_archive ;; libvpx) archive=$vpx_archive ;; audiolibs) archive=$audio_archive ;; *) archive=$openal_archive ;; esac
+        case "$name" in sdl2) archive=$sdl_archive ;; libvpx) archive=$vpx_archive ;; audiolibs) archive=$audio_archive ;; mpg123) archive=$mpg_archive ;; *) archive=$openal_archive ;; esac
         tar -xzf "$archive" -C "$dir" --strip-components=1
         : > "$dir/.riftdeck-extracted"
     fi
 done
 cmake -S "$root" -B "$work/build/host" -DNO_OPENAL=ON -DHAVE_VULKAN=OFF -DDYN_OPENAL=OFF
 cmake --build "$work/build/host" --target re2c lemon zipdir -j "${RIFTDECK_JOBS:-4}"
+mkdir -p "$work/empty-pkgconfig"
+export PKG_CONFIG_LIBDIR="$work/empty-pkgconfig"
+unset PKG_CONFIG_PATH
 cmake -S "$work/src/sdl2" -B "$work/build/sdl2-android" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE=Debug \
@@ -57,6 +63,13 @@ cmake -S "$work/src/openal" -B "$work/build/openal-android" \
     -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE=Debug \
     -DALSOFT_UTILS=OFF -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF
 cmake --build "$work/build/openal-android" -j "${RIFTDECK_JOBS:-4}"
+# The fork ships a corrected Android header; its generic copy has an unmatched #endif.
+cp "$work/src/mpg123/android/mpg123.h" "$work/src/mpg123/src/include/mpg123.h"
+cmake -S "$work/src/mpg123/ports/cmake" -B "$work/build/mpg123-android" \
+    -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE=Debug \
+    -DBUILD_LIBOUT123=OFF -DBUILD_SHARED_LIBS=ON
+cmake --build "$work/build/mpg123-android" --target libmpg123 -j "${RIFTDECK_JOBS:-4}"
 cmake -S "$work/src/audiolibs/fluidsynth-lite" -B "$work/build/fluidlite-android" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE=Debug \
