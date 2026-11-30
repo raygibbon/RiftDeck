@@ -61,4 +61,18 @@ Cart commit `1507af7` selects the SDL3 static archive explicitly on GNU-style Li
 
 ADB listed one authorised device. No install, launch, gameplay or lifecycle test was performed. No APK has been produced. Next: finish Android libvpx, configure UZDoom afresh with target-only dependencies and the host `ImportExecutables.cmake`, compile and address actual Android source/link errors; implement Cart SDL2 Android and external CMake support. Preserve Cart's pre-existing uncommitted changes when staging future commits.
 
-Further probe: libvpx `v1.15.2` commit `d168454ecd099805c675d4a98c66f4891373302a` built successfully for ARM64 in `/tmp/riftdeck-libvpx-build`; the downloaded source archive SHA-256 is `5f6519823db1cc67fba023dc5dcf33abcd3fbab65d7e3c6f1d8ff00917a8c1c6`. A fresh configure in `/tmp/riftdeck-android-vpx` with target SDL2, target libvpx, host generator imports, `FORCE_INTERNAL_WEBP=ON`, `FORCE_INTERNAL_BZIP2=ON`, and `PKG_CONFIG_LIBDIR=/nonexistent` now stops at ZMusic's bundled FluidSynth requiring target GLib (`libraries/ZMusic/thirdparty/fluidsynth/src/CMakeLists.txt:159`). No suitable Android GLib, Meson or Ninja was found in the inspected environment. Do not point the cross build at host GLib. Next: supply a pinned Android GLib and its target dependencies, set an Android-only pkg-config search path, then rerun the command from `/tmp/riftdeck-android-vpx-configure.log` with the same CMake options and build; alternatively investigate an upstream-supported ZMusic configuration that avoids FluidSynth without removing required music functionality. The libvpx/SDL2 builds remain temporary experiments and need scripted provenance and licence review before distribution.
+Further probe: libvpx `v1.15.2` commit `d168454ecd099805c675d4a98c66f4891373302a` built successfully for ARM64 in `/tmp/riftdeck-libvpx-build`; the downloaded source archive SHA-256 is `5f6519823db1cc67fba023dc5dcf33abcd3fbab65d7e3c6f1d8ff00917a8c1c6`. A fresh configure in `/tmp/riftdeck-android-vpx` with target SDL2, target libvpx, host generator imports, `FORCE_INTERNAL_WEBP=ON`, `FORCE_INTERNAL_BZIP2=ON`, and `PKG_CONFIG_LIBDIR=/nonexistent` now stops at ZMusic's bundled FluidSynth requiring target GLib (`libraries/ZMusic/thirdparty/fluidsynth/src/CMakeLists.txt:159`). No suitable Android GLib, Meson or Ninja was found in the inspected environment. Do not point the cross build at host GLib. Next: supply a pinned Android GLib and its target dependencies, set an Android-only pkg-config search path, then rerun the CMake configure command below and build; alternatively investigate an upstream-supported ZMusic configuration that avoids FluidSynth without removing required music functionality. The libvpx/SDL2 builds remain temporary experiments and need scripted provenance and licence review before distribution.
+
+```sh
+PKG_CONFIG_LIBDIR=/path/to/android/pkgconfig cmake -S . -B /tmp/riftdeck-android-vpx \
+  -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 \
+  -DIMPORT_EXECUTABLES=/tmp/riftdeck-host-tools/ImportExecutables.cmake \
+  -DSDL2_INCLUDE_DIR=/tmp/riftdeck-sdl2-headers \
+  -DSDL2_LIBRARY=/tmp/riftdeck-sdl2-android/libSDL2.so \
+  -DVPX_INCLUDE_DIR=/tmp/riftdeck-libvpx-src \
+  -DVPX_LIBRARIES=/tmp/riftdeck-libvpx-build/libvpx.a \
+  -DFORCE_INTERNAL_WEBP=ON -DFORCE_INTERNAL_BZIP2=ON \
+  -DNO_OPENAL=ON -DDYN_OPENAL=OFF -DHAVE_VULKAN=OFF
+cmake --build /tmp/riftdeck-android-vpx -j 4
+```
