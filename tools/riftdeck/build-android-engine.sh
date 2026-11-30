@@ -41,7 +41,6 @@ cmake -S "$stage" -B "$work/build/engine-android" \
     -DRIFTDECK_FLUIDLITE_INCLUDE="$work/src/audiolibs/fluidsynth-lite/include" \
     -DRIFTDECK_FLUIDLITE_LIBRARY="$work/build/fluidlite-android/src/libfluidsynth.a" \
     -DFORCE_INTERNAL_WEBP=ON -DFORCE_INTERNAL_BZIP2=ON \
-    -DNO_OPENAL=OFF -DDYN_OPENAL=OFF -DOPENAL_INCLUDE_DIR="$work/src/openal/include/AL" \
-    -DOPENAL_LIBRARY="$work/build/openal-android/libopenal.so" -DHAVE_VULKAN=ON \
+    -DNO_OPENAL=OFF -DDYN_OPENAL=ON -DHAVE_VULKAN=ON \
     -DVULKAN_USE_XLIB=OFF -DVULKAN_USE_WAYLAND=OFF
 cmake --build "$work/build/engine-android" -j "${RIFTDECK_JOBS:-4}"
