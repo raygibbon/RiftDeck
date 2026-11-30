@@ -76,3 +76,11 @@ PKG_CONFIG_LIBDIR=/path/to/android/pkgconfig cmake -S . -B /tmp/riftdeck-android
   -DNO_OPENAL=ON -DDYN_OPENAL=OFF -DHAVE_VULKAN=OFF
 cmake --build /tmp/riftdeck-android-vpx -j 4
 ```
+
+## Android audio continuation
+
+`origin/main` through `e3702fc3a` was merged, incorporating the three architecture documents. Cart commits `4c60607` (SDL3 manifest/launch activity selection) and `31a11a4` (real SDL2 runtime smoke) were tested locally; unrelated Cart edits remain uncommitted. The dependency build script now fetches checksum-pinned SDL2, libvpx, Open Touch FluidSynth-lite, and OpenAL Soft, and builds Android ARM64 libraries and native host generators. Its full run passed in `/tmp/riftdeck-repro-deps`. The OpenAL Soft configure detected OpenSL. See `docs/DEPENDENCIES.md` for revisions, hashes, licence notes and limitations.
+
+The `0001-android-fluidlite.patch` staged-engine patch keeps desktop FluidSynth unchanged, and `0002-disable-posix-restart.patch` avoids Linux `fexecve` on Android. The staged FluidSynth-lite symbol check passes for 26 adapter calls; the older settings return convention is adapted. Music playback has not been tested. Initial compilation without Vulkan reached an Android `fexecve` error; the later Vulkan and OpenAL-enabled compilation is underway with Xlib disabled. `tools/riftdeck/build-android-engine.sh` stages the original imported source, applies patches and starts a target-only cross-build. It is not an APK build and requires further platform work.
+
+FluidSynth-lite was additionally built for the Linux host in Debug mode. `tests/riftdeck/fluidlite_smoke.c` successfully created settings and a synthesizer and rendered an empty buffer; it does not load a SoundFont or establish audible MIDI playback. ARM64 ZMusic variants compiled with the staged adapter. The Vulkan-enabled engine build uses the actual target OpenAL library and has progressed into UZDoom source compilation; no executable or APK is claimed until the build finishes and is inspected.
