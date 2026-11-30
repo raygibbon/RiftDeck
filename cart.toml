@@ -1,0 +1,32 @@
+[project]
+name = "riftdeck"
+src = "src"
+out = "build"
+
+[linux]
+compiler = "gcc"
+standard = "c99"
+
+[[target]]
+name = "android-apk"
+type = "command-test"
+command = "sh"
+args = ["tools/riftdeck/build-android.sh"]
+suite = "android"
+description = "Build the Android engine and APK"
+purpose = "Build the RiftDeck debug APK with the pinned Android toolchain"
+expected = "Gradle produces the ARM64 debug APK"
+timeout = 3600
+default = false
+
+[[target]]
+name = "android-install"
+type = "command-test"
+command = "sh"
+args = ["tools/riftdeck/install-android-apk.sh"]
+suite = "android"
+description = "Install the built APK on an authorised device"
+purpose = "Deploy the debug APK for device validation"
+expected = "ADB installs the debug APK"
+timeout = 120
+default = false
