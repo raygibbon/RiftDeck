@@ -23,3 +23,7 @@ Start R0 immediately. R1–R7 are sequential gameplay gates; R8 may progress alo
 For every milestone record baseline, exact commits, build commands, APK SHA-256, device/OS, test content versions/hashes, observations, failures, limitations and reviewer decision in the implementation ledger. Use [reference registry](REFERENCES.md) and [compatibility matrix](COMPATIBILITY_MATRIX.md). No release claim until gates pass.
 
 Initial priority: clean reproducible engine staging, then diagnose IWAD failures with native logs. Redmi Pad SE 8.7 is the reported initial test device; Pixel 7 is a proposed second device. 60 FPS where feasible is a target, not a measurement.
+
+## Reference-driven Android acceptance supplement
+
+See [Android reference-driven acceptance gates](milestones/ANDROID_REFERENCE_GATES.md) for EC7Wolf-inspired device validation, source references and staged acceptance. Existing milestones and recorded evidence remain authoritative; new gates are OPEN.
