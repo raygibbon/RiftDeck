@@ -408,7 +408,8 @@ set( PLAT_SDL_SOURCES
 	common/platform/posix/sdl/i_main.cpp
 	common/platform/posix/sdl/i_system.cpp
 	common/platform/posix/sdl/sdlglvideo.cpp
-	common/platform/posix/sdl/st_start.cpp )
+	common/platform/posix/sdl/st_start.cpp
+	riftdeck/rift_touch.cpp )
 set( PLAT_UNIX_SOURCES
 	common/platform/posix/unix/i_specialpaths.cpp )
 set( PLAT_OSX_SOURCES

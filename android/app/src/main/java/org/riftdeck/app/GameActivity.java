@@ -1,100 +1,38 @@
 package org.riftdeck.app;
 
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.view.Gravity;
-import android.view.KeyEvent;
-import android.view.MotionEvent;
-import android.widget.Button;
-import android.widget.RelativeLayout;
-import java.io.File;
 import org.libsdl.app.SDLActivity;
 
-/** SDL engine activity with basic on-screen controls for the base games. */
+/**
+ * SDL engine activity.
+ *
+ * Touchscreen controls are provided natively by the RiftDeck touch overlay
+ * (src/riftdeck/rift_touch.cpp) rendered on UZDoom's own 2D renderer, not by
+ * Android Views. Removing Java on-screen buttons lets SDL deliver full
+ * multitouch (SDL_FINGERDOWN/MOTION/UP) to the native event pump. SDL2
+ * synthetic touch->mouse events are disabled/filtered natively.
+ */
 public final class GameActivity extends SDLActivity {
-    private final Handler turnHandler = new Handler(Looper.getMainLooper());
-    @Override protected void onPause() {
-        turnHandler.removeCallbacksAndMessages(null);
-        super.onPause();
+    @Override public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        super.setOrientationBis(w, h, resizable, "LandscapeLeft LandscapeRight");
     }
     @Override protected String[] getLibraries() { return new String[]{"SDL2", "openal", "main"}; }
     @Override protected String[] getArguments() {
-        File dir = getFilesDir();
-        return new String[]{"-iwad", new File(dir, "selected-iwad.wad").getAbsolutePath(),
-            "-config", new File(dir, "uzdoom.ini").getAbsolutePath(),
-            "-savedir", dir.getAbsolutePath(), "+vid_preferbackend", "2"};
+        String iwad = getIntent().getStringExtra("iwad");
+        String config = getIntent().getStringExtra("config");
+        String saves = getIntent().getStringExtra("saves");
+        String[] mods = getIntent().getStringArrayExtra("mods");
+        String[] args = NativeLaunch.buildArgs(iwad, mods, config, saves);
+        String[] withRenderer = java.util.Arrays.copyOf(args, args.length + 2);
+        // OpenGL ES renderer (UZDoom BACKEND_OPENGLES=2). The touch overlay
+        // uses UZDoom's renderer-agnostic 2D layer, not SDL_Renderer, so it
+        // also works if Vulkan (BACKEND_VULKAN=1) is selected.
+        withRenderer[args.length] = "+vid_preferbackend";
+        withRenderer[args.length + 1] = "2";
+        return withRenderer;
     }
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        addControl("▲", KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W, true, 1, 1);
-        addControl("▼", KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S, true, 1, 0);
-        addControl("◀", KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_A, true, 0, 0);
-        addControl("▶", KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D, true, 2, 0);
-        addControl("FIRE", 0, 0, false, 0, 0);
-        addControl("USE", KeyEvent.KEYCODE_E, 0, false, 1, 0);
-        addControl("OK", KeyEvent.KEYCODE_ENTER, 0, false, 0, 1);
-        addControl("MENU", KeyEvent.KEYCODE_ESCAPE, 0, false, 1, 1);
-        addTurnControl("TURN ◀", -12, 1);
-        addTurnControl("TURN ▶", 12, 0);
-    }
-    private void addTurnControl(String label, int delta, int column) {
-        float density = getResources().getDisplayMetrics().density;
-        int size = (int)(58 * density), margin = (int)(8 * density);
-        Button button = new Button(this);
-        button.setText(label);
-        button.setTextSize(10);
-        button.setPadding(0, 0, 0, 0);
-        button.setAlpha(0.65f);
-        Runnable turn = new Runnable() {
-            @Override public void run() {
-                SDLActivity.onNativeMouse(0, MotionEvent.ACTION_MOVE, delta, 0, true);
-                turnHandler.postDelayed(this, 32);
-            }
-        };
-        button.setOnTouchListener((view, event) -> {
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN: turnHandler.post(turn); return true;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL: turnHandler.removeCallbacks(turn); return true;
-                default: return true;
-            }
-        });
-        RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(size, size);
-        params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-        params.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-        params.bottomMargin = margin + 2 * (size + margin);
-        params.rightMargin = margin + column * (size + margin);
-        mLayout.addView(button, params);
-    }
-    private void addControl(String label, int key, int gameKey, boolean left, int column, int row) {
-        float density = getResources().getDisplayMetrics().density;
-        int size = (int)(58 * density), margin = (int)(8 * density);
-        Button button = new Button(this);
-        button.setText(label);
-        button.setTextSize(12);
-        button.setPadding(0, 0, 0, 0);
-        button.setAlpha(0.65f);
-        button.setOnTouchListener((view, event) -> {
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    if (key == 0) SDLActivity.onNativeMouse(1, MotionEvent.ACTION_DOWN, 0, 0, true);
-                    else { SDLActivity.onNativeKeyDown(key); if (gameKey != 0) SDLActivity.onNativeKeyDown(gameKey); }
-                    return true;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    if (key == 0) SDLActivity.onNativeMouse(0, MotionEvent.ACTION_UP, 0, 0, true);
-                    else { SDLActivity.onNativeKeyUp(key); if (gameKey != 0) SDLActivity.onNativeKeyUp(gameKey); }
-                    return true;
-                default: return true;
-            }
-        });
-        RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(size, size);
-        params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-        params.addRule(left ? RelativeLayout.ALIGN_PARENT_LEFT : RelativeLayout.ALIGN_PARENT_RIGHT);
-        params.bottomMargin = margin + row * (size + margin);
-        if (left) params.leftMargin = margin + column * (size + margin);
-        else params.rightMargin = margin + column * (size + margin);
-        mLayout.addView(button, params);
+    @Override protected void onPause() {
+        // release all held touch/controller input before backgrounding
+        super.onPause();
     }
 }

@@ -1,0 +1,768 @@
+/*
+** rift_touch.cpp
+**
+** RiftDeck touchscreen overlay for UZDoom on Android. See rift_touch.h.
+**
+**---------------------------------------------------------------------------
+**
+** Copyright 2026 RiftDeck Contributors
+**
+** SPDX-License-Identifier: GPL-3.0-or-later
+**
+**---------------------------------------------------------------------------
+**
+** Independent reimplementation of the touch-control behaviour reviewed in
+** the local Wolf3D Revive reference. Wolf3D Revive's control files are
+** GPL-2.0-only and are NOT linked or copied here; this file is original
+** RiftDeck code licensed GPL-3.0-or-later.
+**
+** Architecture (adapted from Wolf3D Revive to UZDoom + SDL2):
+**
+**   * Presentation layer only. No gameplay rule, renderer context, game
+**     framebuffer, binding table or original artwork is modified.
+**   * Touch is translated into UZDoom's own event_t stream: synthetic
+**     EV_KeyDown/EV_KeyUp on the existing KEY_PAD_* keys plus analogue
+**     values merged into I_GetAxes (AXIS_CODE_PAD_LTHUMB_*). Everything
+**     downstream - key bindings, +actions, menu navigation, mod-specific
+**     actions - behaves exactly as it does for a physical controller.
+**   * Swipe aiming uses the engine's relative-mouse path (PostMouseMove),
+**     which applies the user's m_sensitivity / invertmouse settings.
+**   * Rendering uses UZDoom's renderer-agnostic F2DDrawer 2D layer at the
+**     twod->End() boundary. No SDL_Renderer is layered over UZDoom's
+**     OpenGL / OpenGL ES / Vulkan context. Works on GLES and Vulkan.
+**   * SDL2 (not SDL3): SDL_FingerID (Sint64), SDL_FINGERDOWN/UP/MOTION
+**     (no SDL_FINGERCANCELED), SDL_CONTROLLER* (not SDL_EVENT_GAMEPAD_*),
+**     SDL_TOUCH_MOUSEID synthetic-mouse filtering, no SDL_GetWindowSafeArea,
+**     SDL_GetTicks() milliseconds (not SDL_GetTicksNS). SDL2 has no API to
+**     inject a virtual controller; physical controllers are observed, not
+**     re-read, because UZDoom's own i_joystick.cpp already consumes them.
+**
+** Coordinates: everything is computed in UZDoom screen pixels (the F2DDrawer
+** space). Finger coords (normalized window) -> screen px via
+** screen->ScaleCoordsFromWindow, which also removes letterboxing, so the
+** overlay scales correctly across resolutions and aspect ratios. Buttons are
+** sized as a fraction of the shortest safe-area side, clamped inside the
+** safe area, and validated against overlap.
+*/
+
+#include "rift_touch.h"
+#include "rift_touch_logic.h"
+
+#include <math.h>
+#include <string.h>
+
+#include "c_buttons.h"
+#include "c_cvars.h"
+#include "d_eventbase.h"
+#include "i_time.h"
+#include "keydef.h"
+#include "palentry.h"
+#include "v_2ddrawer.h"
+#include "v_draw.h"
+#include "v_video.h"
+
+namespace
+{
+
+// ----------------------------------------------------------------------
+// Tunables (UZDoom CVARs, persisted in the normal config; no new gameplay).
+// ----------------------------------------------------------------------
+
+CVAR(Bool, touch_enabled, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+// 0 = automatic (hide when a controller is connected), 1 = always, 2 = hidden
+CVAR(Int, touch_visibility, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, touch_opacity, 0.55f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, touch_scale, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)       // global size multiplier
+CVAR(Float, touch_size, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)        // per-button size multiplier
+CVAR(Float, touch_sensitivity, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) // swipe aim sensitivity
+CVAR(Float, touch_deadzone, 0.15f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)   // stick radial deadzone 0..0.85
+
+// ----------------------------------------------------------------------
+// Controls. Stable ids shared by drawing, hit-testing and emission.
+// ----------------------------------------------------------------------
+
+enum TouchRole
+{
+	ROLE_NONE = 0,
+	ROLE_MOVE,        // analogue joystick: forward/back + strafe
+	ROLE_FIRE,        // +attack
+	ROLE_ALTFIRE,     // +altattack
+	ROLE_USE,         // +use
+	ROLE_JUMP,        // +jump
+	ROLE_CROUCH,      // +crouch / toggle
+	ROLE_WEAPON_PREV, // weapprev
+	ROLE_WEAPON_NEXT, // weapnext
+	ROLE_PAUSE,       // pause
+	ROLE_MENU,        // menu_main
+	ROLE_SWIPE,       // implicit swipe-to-aim surface (never drawn)
+	NUM_ROLES
+};
+
+// KEY_PAD_* emitted per control. Every key already has a UZDoom default
+// binding (wadsrc/static/engine/commonbinds.txt) and is user/mod re-bindable.
+// We inject input; we never hardcode a gameplay action. Unknown/unbound keys
+// simply do nothing; mod-specific +actions stay reachable via rebinding.
+static const int RoleKey[NUM_ROLES] = {
+	0,                  // NONE
+	0,                  // MOVE (analogue + digital lstick handled separately)
+	KEY_PAD_RTRIGGER,   // FIRE       -> +attack
+	KEY_PAD_LTRIGGER,   // ALTFIRE    -> +altattack
+	KEY_PAD_A,          // USE        -> +use   (menu: confirm)
+	KEY_PAD_Y,          // JUMP       -> +jump
+	KEY_PAD_B,          // CROUCH     -> crouch (menu: back)
+	KEY_PAD_LSHOULDER,  // WEAPON_PREV-> weapprev
+	KEY_PAD_RSHOULDER,  // WEAPON_NEXT-> weapnext
+	KEY_PAD_GUIDE,      // PAUSE      -> pause
+	KEY_PAD_START,      // MENU       -> menu_main
+	0,                  // SWIPE
+};
+
+// Visible controls, in draw order. Geometry is data-driven (screen-relative,
+// clamped, non-overlapping) - reproduces Wolf3D Revive's model independently.
+struct ControlLayout
+{
+	float fx, fy;   // centre as a fraction of the safe area, 0..1
+	float radius;   // radius factor vs. shortest safe side
+	float scale;    // per-control size multiplier
+};
+
+// Default landscape arrangement; fractions of the safe area (resolution free).
+static const ControlLayout g_layout[NUM_ROLES] = {
+	{0,0,0,1},                              // NONE
+	{0.150f, 0.640f, 0.125f, 1.0f},         // MOVE
+	{0.880f, 0.820f, 0.085f, 1.0f},         // FIRE
+	{0.960f, 0.640f, 0.070f, 1.0f},         // ALTFIRE
+	{0.700f, 0.880f, 0.070f, 1.0f},         // USE
+	{0.880f, 0.500f, 0.062f, 1.0f},         // JUMP
+	{0.780f, 0.640f, 0.062f, 1.0f},         // CROUCH
+	{0.240f, 0.880f, 0.050f, 1.0f},         // WEAPON_PREV
+	{0.340f, 0.880f, 0.050f, 1.0f},         // WEAPON_NEXT
+	{0.960f, 0.120f, 0.050f, 1.0f},         // PAUSE
+	{0.960f, 0.260f, 0.050f, 1.0f},         // MENU
+	{0,0,0,1},                              // SWIPE
+};
+
+// ----------------------------------------------------------------------
+// Multitouch finger tracking (bounded; Wolf3D Revive ownership semantics).
+// ----------------------------------------------------------------------
+
+enum { MAX_FINGERS = 12 };
+
+struct Finger
+{
+	bool active;
+	RiftDeckTouch::FingerID id;
+	TouchRole role;
+	float lastX, lastY;     // screen-space pixels
+	float lastNX, lastNY;   // last normalized window coords (swipe deltas)
+};
+
+// menu-mode plain tap (not on a control): forwarded as GUI click
+static RiftDeckTouch::FingerID g_menuTapFinger = 0;
+static bool g_menuTapActive = false;
+static float g_menuTapX = 0.0f, g_menuTapY = 0.0f;
+
+static Finger g_fingers[MAX_FINGERS];
+
+// Physical touch liveness independent of overlay ownership (touch_tracker).
+enum { MAX_TRACKED_TOUCH = 16 };
+static const uint64_t TOUCH_SETTLE_MS = RIFT_TOUCH_SETTLE_MS; // settle window after last touch
+static RiftDeckTouch::FingerID g_tracked[MAX_TRACKED_TOUCH];
+static int g_trackedCount = 0;
+static uint64_t g_lastTouchMs = 0;
+
+// ----------------------------------------------------------------------
+// Window / safe-area geometry (screen-space output). SDL2 has no safe-area
+// query; the platform layer passes explicit insets (currently full window).
+// ----------------------------------------------------------------------
+
+static int g_winW = 960, g_winH = 540;     // window pixels (SDL)
+static int g_safeX = 0, g_safeY = 0;       // safe area in screen pixels
+static int g_safeW = 960, g_safeH = 540;
+
+static float Clampf(float v, float lo, float hi) { return RiftTouchClampf(v, lo, hi); }
+
+// normalized window coords -> screen pixels (removes letterbox, high-dpi).
+static void WindowToScreen(float nx, float ny, float &sx, float &sy)
+{
+	float px = Clampf(nx, 0.0f, 1.0f) * (float)g_winW;
+	float py = Clampf(ny, 0.0f, 1.0f) * (float)g_winH;
+	if (screen)
+	{
+		int16_t ix = (int16_t)px, iy = (int16_t)py;
+		screen->ScaleCoordsFromWindow(ix, iy);
+		sx = (float)ix; sy = (float)iy;
+	}
+	else { sx = px; sy = py; }
+}
+
+static int ScreenW() { return screen ? screen->GetWidth() : g_winW; }
+static int ScreenH() { return screen ? screen->GetHeight() : g_winH; }
+
+// convert a window-pixel rect to screen-pixel rect for safe-area use
+static void WindowRectToScreen(int wx, int wy, int ww, int wh, int &sx, int &sy, int &sw, int &sh)
+{
+	if (screen)
+	{
+		int16_t x1 = (int16_t)wx, y1 = (int16_t)wy;
+		int16_t x2 = (int16_t)(wx + ww), y2 = (int16_t)(wy + wh);
+		screen->ScaleCoordsFromWindow(x1, y1);
+		screen->ScaleCoordsFromWindow(x2, y2);
+		sx = x1; sy = y1; sw = x2 - x1; sh = y2 - y1;
+	}
+	else { sx = wx; sy = wy; sw = ww; sh = wh; }
+}
+
+// ----------------------------------------------------------------------
+// Geometry in screen-pixel space. One pure function drives drawing,
+// hit-testing and clamping (Wolf3D Revive Unit/Centre model).
+// ----------------------------------------------------------------------
+
+// Fall back to the full screen when no explicit safe area was provided,
+// so controls are correctly placed from the first frame (not only after
+// a resize or first touch).
+static void SyncSafeFromScreen()
+{
+	if (g_safeW <= 1 || g_safeH <= 1)
+	{
+		g_safeX = 0; g_safeY = 0;
+		g_safeW = ScreenW(); g_safeH = ScreenH();
+	}
+}
+
+static float SafeX() { return (float)g_safeX; }
+static float SafeY() { return (float)g_safeY; }
+static float SafeW() { SyncSafeFromScreen(); return (float)(g_safeW > 0 ? g_safeW : 1); }
+static float SafeH() { SyncSafeFromScreen(); return (float)(g_safeH > 0 ? g_safeH : 1); }
+
+static float Unit()
+{
+	float shortest = SafeW() < SafeH() ? SafeW() : SafeH();
+	return shortest * Clampf(touch_scale, 0.5f, 2.0f) * Clampf(touch_size, 0.5f, 2.0f);
+}
+
+static void Centre(TouchRole role, float &x, float &y, float &radius)
+{
+	const ControlLayout &L = g_layout[role];
+	RiftTouchLayout layout = { L.fx, L.fy, L.radius, L.scale };
+	RiftTouchCircle c = RiftTouchCentre(layout, SafeX(), SafeY(), SafeW(), SafeH(), Unit());
+	x = c.x; y = c.y; radius = c.r;
+}
+
+static bool Inside(TouchRole role, float px, float py)
+{
+	float x, y, r; Centre(role, x, y, r);
+	float dx = px - x, dy = py - y;
+	return dx * dx + dy * dy <= r * r;
+}
+
+// Wolf3D Revive TOUCH_TURN_SEPARATION non-overlap contract (0.5625 of the
+// summed radii). Validates shipped defaults; ready for layout editing.
+bool LayoutValid()
+{
+	RiftTouchCircle circles[NUM_ROLES];
+	int n = 0;
+	for (int i = 1; i <= ROLE_MENU; ++i) Centre((TouchRole)i, circles[n].x, circles[n].y, circles[n].r), ++n;
+	return RiftTouchLayoutValid(circles, n) != 0;
+}
+
+// ----------------------------------------------------------------------
+// Virtual input state -> engine event stream.
+// ----------------------------------------------------------------------
+
+static bool g_menuMode = false;
+static unsigned g_controllerCount = 0;
+
+static float g_moveX = 0.0f, g_moveY = 0.0f; // raw stick, screen-Y down
+static float g_analogX = 0.0f, g_analogY = 0.0f; // cleaned, forward=+Y
+
+// held virtual keys (balanced up/down; release everything on ClearAll)
+enum { MAX_HELD = 32 };
+static int g_heldKeys[MAX_HELD];
+static int g_heldCount = 0;
+
+static bool IsHeld(int key)
+{
+	for (int i = 0; i < g_heldCount; ++i) if (g_heldKeys[i] == key) return true;
+	return false;
+}
+
+static void EmitKey(int key, bool down)
+{
+	if (key == 0) return;
+	event_t ev{};
+	ev.type = down ? EV_KeyDown : EV_KeyUp;
+	ev.data1 = (int16_t)key;
+	D_PostEvent(&ev);
+}
+
+static void SetKey(int key, bool down)
+{
+	if (key == 0) return;
+	if (IsHeld(key) == down) return;
+	if (down)
+	{
+		if (g_heldCount < MAX_HELD) g_heldKeys[g_heldCount++] = key;
+	}
+	else
+	{
+		for (int i = 0; i < g_heldCount; ++i)
+			if (g_heldKeys[i] == key) { g_heldKeys[i] = g_heldKeys[--g_heldCount]; break; }
+	}
+	EmitKey(key, down);
+}
+
+static const float STICK_DIGITAL = 0.5f; // digital threshold, like a physical pad
+
+static bool RoleHeld(TouchRole role)
+{
+	for (int i = 0; i < MAX_FINGERS; ++i)
+		if (g_fingers[i].active && g_fingers[i].role == role) return true;
+	return false;
+}
+
+static void ApplyStick(); // fwd
+
+// Recompute analogue movement from all fingers owning ROLE_MOVE; use the
+// finger with the largest displacement so lifting another cannot strand
+// movement (Wolf3D Revive Recompute).
+static void RecomputeMove()
+{
+	g_moveX = g_moveY = 0.0f;
+	Finger *best = nullptr; float bestLen = -1.0f; float bx = 0, by = 0, br = 1;
+	for (int i = 0; i < MAX_FINGERS; ++i)
+	{
+		Finger &f = g_fingers[i];
+		if (!f.active || f.role != ROLE_MOVE) continue;
+		float cx, cy, r; Centre(ROLE_MOVE, cx, cy, r);
+		float dx = (f.lastX - cx) / (r > 1.0f ? r : 1.0f);
+		float dy = (f.lastY - cy) / (r > 1.0f ? r : 1.0f);
+		float len = sqrtf(dx * dx + dy * dy);
+		if (len > bestLen) { bestLen = len; best = &f; bx = cx; by = cy; br = r; }
+	}
+	if (best)
+	{
+		float dx = (best->lastX - bx) / (br > 1.0f ? br : 1.0f);
+		float dy = (best->lastY - by) / (br > 1.0f ? br : 1.0f);
+		float len = sqrtf(dx * dx + dy * dy);
+		if (len > 1.0f) { dx /= len; dy /= len; }
+		g_moveX = dx; g_moveY = dy;
+	}
+	ApplyStick();
+}
+
+// Emit lstick digital + remember analogue for AddAxes. Screen-Y grows
+// downward; forward is up -> forward-positive +Y. In menu mode emit DPad
+// only (UZDoom menus accept DPad + LStick; avoid double navigation).
+static void ApplyStick()
+{
+	if (g_menuMode)
+	{
+		bool up = g_moveY <= -STICK_DIGITAL, down = g_moveY >= STICK_DIGITAL;
+		bool left = g_moveX <= -STICK_DIGITAL, right = g_moveX >= STICK_DIGITAL;
+		SetKey(KEY_PAD_DPAD_UP, up && !down);
+		SetKey(KEY_PAD_DPAD_DOWN, down && !up);
+		SetKey(KEY_PAD_DPAD_LEFT, left && !right);
+		SetKey(KEY_PAD_DPAD_RIGHT, right && !left);
+		SetKey(KEY_PAD_LTHUMB_UP, false);   SetKey(KEY_PAD_LTHUMB_DOWN, false);
+		SetKey(KEY_PAD_LTHUMB_LEFT, false); SetKey(KEY_PAD_LTHUMB_RIGHT, false);
+		g_analogX = g_analogY = 0.0f;
+		return;
+	}
+
+	// radial deadzone + live-range rescale (Wolf3D Revive StickTurnRate model).
+	RiftTouchStick stick = RiftTouchStickClean(g_moveX, g_moveY,
+		Clampf(touch_deadzone, 0.0f, 0.85f), STICK_DIGITAL);
+	float fwd = stick.fwd, side = stick.side;
+
+	g_analogX = side; g_analogY = fwd;
+
+	// digital threshold on the CLEANED magnitude (UZDoom physical-pad style)
+	bool digital = stick.digital;
+	SetKey(KEY_PAD_LTHUMB_UP, digital && fwd >= STICK_DIGITAL);
+	SetKey(KEY_PAD_LTHUMB_DOWN, digital && fwd <= -STICK_DIGITAL);
+	SetKey(KEY_PAD_LTHUMB_LEFT, digital && side <= -STICK_DIGITAL);
+	SetKey(KEY_PAD_LTHUMB_RIGHT, digital && side >= STICK_DIGITAL);
+}
+
+// ----------------------------------------------------------------------
+// Finger routing. Ownership fixed at press time; crossing another control
+// cannot retarget (Wolf3D Revive Pick/Find).
+// ----------------------------------------------------------------------
+
+static TouchRole Pick(float px, float py)
+{
+	static const TouchRole order[] = {
+		ROLE_FIRE, ROLE_ALTFIRE, ROLE_USE, ROLE_JUMP, ROLE_CROUCH,
+		ROLE_WEAPON_PREV, ROLE_WEAPON_NEXT, ROLE_PAUSE, ROLE_MENU, ROLE_MOVE
+	};
+	for (unsigned i = 0; i < sizeof(order) / sizeof(order[0]); ++i)
+		if (Inside(order[i], px, py)) return order[i];
+	return ROLE_NONE;
+}
+
+static Finger *FindFinger(RiftDeckTouch::FingerID id)
+{
+	for (int i = 0; i < MAX_FINGERS; ++i)
+		if (g_fingers[i].active && g_fingers[i].id == id) return &g_fingers[i];
+	return nullptr;
+}
+
+static int FindTracked(RiftDeckTouch::FingerID id)
+{
+	for (int i = 0; i < g_trackedCount; ++i) if (g_tracked[i] == id) return i;
+	return -1;
+}
+
+// ----------------------------------------------------------------------
+// Swipe-to-aim. Normalized finger deltas -> engine relative mouse movement;
+// resolution independent. Horizontal + vertical. Engine applies m_sensitivity
+// + invertmouse. Disabled in menus (Wolf3D Revive clears turn in menu mode).
+// ----------------------------------------------------------------------
+
+static const float AIM_REFERENCE = RIFT_TOUCH_AIM_REFERENCE; // Wolf3D Revive TOUCH_REFERENCE_WIDTH
+
+static void SwipeAim(float dnx, float dny)
+{
+	if (g_menuMode) return;
+	float sens = Clampf(touch_sensitivity, 0.05f, 8.0f);
+	float dx = dnx * AIM_REFERENCE * sens;
+	float dy = dny * AIM_REFERENCE * sens;
+	int ix = (int)(dx < 0 ? dx - 0.5f : dx + 0.5f);
+	int iy = (int)(dy < 0 ? dy - 0.5f : dy + 0.5f);
+	if (ix || iy) PostMouseMove(ix, iy);
+}
+
+} // namespace
+
+// ======================================================================
+// Public API
+// ======================================================================
+
+namespace RiftDeckTouch
+{
+
+void SetWindowSize(int width, int height)
+{
+	if (width > 0) g_winW = width;
+	if (height > 0) g_winH = height;
+	// default safe area == full screen (see SDL2 note in header)
+	g_safeX = 0; g_safeY = 0; g_safeW = ScreenW(); g_safeH = ScreenH();
+}
+
+void SetSafeArea(int x, int y, int width, int height)
+{
+	// input is window pixels; store in screen pixels
+	int sx, sy, sw, sh;
+	WindowRectToScreen(x, y, width, height, sx, sy, sw, sh);
+	g_safeX = sx; g_safeY = sy;
+	if (sw > 0) g_safeW = sw;
+	if (sh > 0) g_safeH = sh;
+}
+
+void SetControllerCount(unsigned count)
+{
+	if (g_controllerCount == count) return;
+	bool was = Visible();
+	g_controllerCount = count;
+	if (was != Visible()) ClearAll(); // automatic hide / restore
+}
+
+unsigned ControllerCount() { return g_controllerCount; }
+
+void FingerDown(FingerID id, float nx, float ny)
+{
+	// physical liveness for synthetic-mouse suppression (touch_tracker)
+	if (FindTracked(id) < 0 && g_trackedCount < MAX_TRACKED_TOUCH) g_tracked[g_trackedCount++] = id;
+	g_lastTouchMs = I_msTime();
+
+	if (nx < 0.0f || nx > 1.0f || ny < 0.0f || ny > 1.0f) return;
+	if (FindFinger(id)) return;
+
+	float px, py; WindowToScreen(nx, ny, px, py);
+
+	TouchRole role = Pick(px, py);
+	if (role == ROLE_NONE)
+	{
+		if (g_menuMode)
+		{
+			// plain tap on empty menu space -> GUI click (menu pixels intact),
+			// not an arbitrary hidden navigation region; no gameplay leakage.
+			g_menuTapActive = true; g_menuTapFinger = id;
+			g_menuTapX = px; g_menuTapY = py;
+			event_t ev{}; ev.type = EV_GUI_Event; ev.subtype = EV_GUI_LButtonDown;
+			ev.data1 = (int16_t)px; ev.data2 = (int16_t)py;
+			D_PostEvent(&ev);
+			return;
+		}
+		role = ROLE_SWIPE; // unoccupied area = implicit swipe-to-aim surface
+	}
+
+	for (int i = 0; i < MAX_FINGERS; ++i)
+		if (!g_fingers[i].active)
+		{
+			g_fingers[i].active = true;
+			g_fingers[i].id = id;
+			g_fingers[i].role = role;
+			g_fingers[i].lastX = px; g_fingers[i].lastY = py;
+			g_fingers[i].lastNX = nx; g_fingers[i].lastNY = ny;
+
+			int key = RoleKey[role];
+			if (key) SetKey(key, true);
+			if (role == ROLE_MOVE) RecomputeMove();
+			return;
+		}
+}
+
+void FingerMotion(FingerID id, float nx, float ny)
+{
+	if (FindTracked(id) >= 0) g_lastTouchMs = I_msTime();
+
+	if (nx < 0.0f || nx > 1.0f || ny < 0.0f || ny > 1.0f) return;
+
+	Finger *f = FindFinger(id);
+	if (!f) return;
+
+	float px, py; WindowToScreen(nx, ny, px, py);
+
+	if (f->role == ROLE_SWIPE)
+	{
+		float dnx = nx - f->lastNX;
+		float dny = ny - f->lastNY;
+		SwipeAim(dnx, dny);
+	}
+
+	f->lastX = px; f->lastY = py;
+	f->lastNX = nx; f->lastNY = ny;
+	if (f->role == ROLE_MOVE) RecomputeMove();
+}
+
+void FingerUp(FingerID id, bool cancelled)
+{
+	int t = FindTracked(id);
+	if (t >= 0)
+	{
+		g_tracked[t] = g_tracked[--g_trackedCount];
+		if (g_trackedCount <= 0) { g_trackedCount = 0; g_lastTouchMs = I_msTime(); }
+	}
+
+	(void)cancelled; // SDL2 has no FINGER_CANCELED; any release releases
+
+	// finish a pending menu tap
+	if (g_menuTapActive && g_menuTapFinger == id)
+	{
+		g_menuTapActive = false;
+		event_t ev{}; ev.type = EV_GUI_Event; ev.subtype = EV_GUI_LButtonUp;
+		ev.data1 = (int16_t)g_menuTapX; ev.data2 = (int16_t)g_menuTapY;
+		D_PostEvent(&ev);
+	}
+
+	Finger *f = FindFinger(id);
+	if (!f) return;
+	TouchRole role = f->role;
+	f->active = false; f->role = ROLE_NONE;
+
+	if (RoleKey[role] && !RoleHeld(role)) SetKey(RoleKey[role], false);
+	if (role == ROLE_MOVE) RecomputeMove();
+}
+
+bool FingerHeld(FingerID id) { return FindFinger(id) != nullptr; }
+
+bool TouchSuppressed()
+{
+	if (g_trackedCount > 0) return true;
+	return g_lastTouchMs != 0 && (I_msTime() - g_lastTouchMs) < TOUCH_SETTLE_MS;
+}
+
+void ClearAll()
+{
+	// Release every held virtual key so nothing is stuck after pause/resume,
+	// focus loss, controller changes, or lifecycle transitions.
+	for (int i = g_heldCount - 1; i >= 0; --i) EmitKey(g_heldKeys[i], false);
+	g_heldCount = 0;
+	memset(g_fingers, 0, sizeof(g_fingers));
+	g_trackedCount = 0; g_lastTouchMs = 0;
+	g_menuTapActive = false; g_menuTapFinger = 0;
+	g_moveX = g_moveY = 0.0f; g_analogX = g_analogY = 0.0f;
+	// also clear everything UZDoom thinks is held, including physical input
+	buttonMap.ResetButtonStates();
+}
+
+void Pump()
+{
+	if (!touch_enabled || !Visible())
+	{
+		g_analogX = g_analogY = 0.0f;
+		SetKey(KEY_PAD_LTHUMB_UP, false);   SetKey(KEY_PAD_LTHUMB_DOWN, false);
+		SetKey(KEY_PAD_LTHUMB_LEFT, false); SetKey(KEY_PAD_LTHUMB_RIGHT, false);
+	}
+	// movement is recomputed on finger change; nothing per-frame otherwise
+}
+
+void AddAxes(float *axes)
+{
+	if (!axes || !touch_enabled || !Visible() || g_menuMode) return;
+	// merge into physical controller values without overwriting
+	axes[AXIS_CODE_PAD_LTHUMB_RIGHT] += g_analogX > 0.0f ? g_analogX : 0.0f;
+	axes[AXIS_CODE_PAD_LTHUMB_LEFT]  += g_analogX < 0.0f ? -g_analogX : 0.0f;
+	axes[AXIS_CODE_PAD_LTHUMB_DOWN]  += g_analogY < 0.0f ? -g_analogY : 0.0f; // forward=+Y
+	axes[AXIS_CODE_PAD_LTHUMB_UP]    += g_analogY > 0.0f ? g_analogY : 0.0f;
+}
+
+bool Visible()
+{
+	if (!touch_enabled) return false;
+	int v = touch_visibility;
+	if (v == 1) return true;   // always
+	if (v == 2) return false;  // hidden
+	return g_controllerCount == 0; // automatic
+}
+
+void SetMenuMode(bool menu)
+{
+	if (g_menuMode == menu) return;
+	g_menuMode = menu;
+	ClearAll(); // no stuck inputs across menu transitions (Wolf3D Revive)
+}
+
+bool MenuMode() { return g_menuMode; }
+
+// ----------------------------------------------------------------------
+// Rendering: transparent 2D primitives into UZDoom's F2DDrawer.
+// Renderer-agnostic (OpenGL / OpenGL ES / Vulkan / software); no SDL_Renderer.
+// ----------------------------------------------------------------------
+
+static PalEntry OverlayColor(bool active, bool faint, int rgb, uint8_t &alphaOut, float base)
+{
+	uint8_t a = (uint8_t)(Clampf(base, 0.0f, 1.0f) * 255.0f + 0.5f);
+	if (active) a = (uint8_t)(a + (255 - a) * 2 / 3);
+	if (faint) a = (uint8_t)(a * 3 / 4);
+	alphaOut = a;
+	return PalEntry(((uint32_t)a << 24) | (uint32_t)rgb);
+}
+
+static void AddCircleOutline(F2DDrawer *d, float cx, float cy, float r, uint32_t color, uint8_t alpha)
+{
+	if (r <= 1.0f) return;
+	const int SEG = 32;
+	DVector2 prev;
+	for (int i = 0; i <= SEG; ++i)
+	{
+		float ang = 6.28318530718f * (float)i / (float)SEG;
+		DVector2 cur(cx + cosf(ang) * r, cy + sinf(ang) * r);
+		if (i > 0) d->AddLine(prev, cur, nullptr, color, alpha);
+		prev = cur;
+	}
+}
+
+static void AddFilledCircle(F2DDrawer *d, float cx, float cy, float r, uint32_t color, uint8_t alpha)
+{
+	if (r <= 1.0f) return;
+	const int STRIPS = 12; // Wolf3D Revive FillCircle model
+	for (int i = 0; i < STRIPS; ++i)
+	{
+		float y0 = -r + 2.0f * r * (float)i / (float)STRIPS;
+		float y1 = -r + 2.0f * r * (float)(i + 1) / (float)STRIPS;
+		float mid = (y0 + y1) * 0.5f;
+		float half = sqrtf(r * r - mid * mid);
+		if (half <= 0.0f) continue;
+		int w = (int)(half * 2.0f + 0.5f); if (w < 1) w = 1;
+		int h = (int)(y1 - y0 + 0.5f); if (h < 1) h = 1;
+		d->AddColorOnlyQuad((int)(cx - half), (int)(cy + y0), w, h,
+			PalEntry(((uint32_t)alpha << 24) | (color & 0xffffffu)), nullptr);
+	}
+}
+
+static void AddLineC(F2DDrawer *d, float x1, float y1, float x2, float y2, uint32_t color, uint8_t alpha)
+{
+	d->AddLine(DVector2(x1, y1), DVector2(x2, y2), nullptr, color, alpha);
+}
+
+static const int FG_RGB = 0xE1EBF0;   // light stroke
+static const int FILL_RGB = 0xE6E6EB;  // light fill
+
+static void DrawControl(F2DDrawer *d, TouchRole role, float opacity)
+{
+	float cx, cy, r; Centre(role, cx, cy, r);
+	bool held = RoleHeld(role);
+	bool moveLive = role == ROLE_MOVE && (g_moveX != 0.0f || g_moveY != 0.0f);
+	bool active = held || moveLive;
+
+	uint8_t aStroke, aFill;
+	PalEntry stroke = OverlayColor(active, false, FG_RGB, aStroke, opacity);
+	PalEntry fill = OverlayColor(false, true, FILL_RGB, aFill, opacity);
+	uint32_t sc = stroke; uint8_t sa = aStroke;
+
+	AddFilledCircle(d, cx, cy, r, fill, aFill);
+	AddCircleOutline(d, cx, cy, r, sc, sa);
+
+	switch (role)
+	{
+	case ROLE_MOVE:
+	{
+		float tx = cx + g_moveX * r * 0.55f;
+		float ty = cy + g_moveY * r * 0.55f; // screen-Y down matches stick down
+		AddFilledCircle(d, tx, ty, r * 0.24f, fill, aFill);
+		AddCircleOutline(d, tx, ty, r * 0.24f, sc, active ? 255 : sa);
+		break;
+	}
+	case ROLE_FIRE:
+		AddLineC(d, cx - 0.52f*r, cy, cx - 0.20f*r, cy, sc, sa);
+		AddLineC(d, cx + 0.20f*r, cy, cx + 0.52f*r, cy, sc, sa);
+		AddLineC(d, cx, cy - 0.52f*r, cx, cy - 0.20f*r, sc, sa);
+		AddLineC(d, cx, cy + 0.20f*r, cx, cy + 0.52f*r, sc, sa);
+		AddCircleOutline(d, cx, cy, r * 0.14f, sc, sa);
+		break;
+	case ROLE_ALTFIRE:
+		AddLineC(d, cx, cy - 0.34f*r, cx + 0.34f*r, cy, sc, sa);
+		AddLineC(d, cx + 0.34f*r, cy, cx, cy + 0.34f*r, sc, sa);
+		AddLineC(d, cx, cy + 0.34f*r, cx - 0.34f*r, cy, sc, sa);
+		AddLineC(d, cx - 0.34f*r, cy, cx, cy - 0.34f*r, sc, sa);
+		break;
+	case ROLE_USE:
+		AddLineC(d, cx - 0.42f*r, cy - 0.52f*r, cx + 0.42f*r, cy - 0.52f*r, sc, sa);
+		AddLineC(d, cx + 0.42f*r, cy - 0.52f*r, cx + 0.42f*r, cy + 0.52f*r, sc, sa);
+		AddLineC(d, cx + 0.42f*r, cy + 0.52f*r, cx - 0.42f*r, cy + 0.52f*r, sc, sa);
+		AddLineC(d, cx - 0.42f*r, cy + 0.52f*r, cx - 0.42f*r, cy - 0.52f*r, sc, sa);
+		AddLineC(d, cx + 0.45f*0.42f*r, cy, cx + 0.75f*0.42f*r, cy, sc, sa);
+		break;
+	case ROLE_JUMP:
+		AddLineC(d, cx - 0.34f*r, cy + 0.20f*r, cx, cy - 0.24f*r, sc, sa);
+		AddLineC(d, cx, cy - 0.24f*r, cx + 0.34f*r, cy + 0.20f*r, sc, sa);
+		break;
+	case ROLE_CROUCH:
+		AddLineC(d, cx - 0.34f*r, cy - 0.20f*r, cx, cy + 0.24f*r, sc, sa);
+		AddLineC(d, cx, cy + 0.24f*r, cx + 0.34f*r, cy - 0.20f*r, sc, sa);
+		break;
+	case ROLE_WEAPON_PREV:
+		AddLineC(d, cx + 0.35f*r, cy - 0.30f*r, cx - 0.35f*r, cy, sc, sa);
+		AddLineC(d, cx - 0.35f*r, cy, cx + 0.35f*r, cy + 0.30f*r, sc, sa);
+		break;
+	case ROLE_WEAPON_NEXT:
+		AddLineC(d, cx - 0.35f*r, cy - 0.30f*r, cx + 0.35f*r, cy, sc, sa);
+		AddLineC(d, cx + 0.35f*r, cy, cx - 0.35f*r, cy + 0.30f*r, sc, sa);
+		break;
+	case ROLE_PAUSE:
+		AddLineC(d, cx - 0.14f*r, cy - 0.40f*r, cx - 0.14f*r, cy + 0.40f*r, sc, sa);
+		AddLineC(d, cx + 0.14f*r, cy - 0.40f*r, cx + 0.14f*r, cy + 0.40f*r, sc, sa);
+		break;
+	case ROLE_MENU:
+		AddLineC(d, cx - 0.35f*r, cy - 0.26f*r, cx + 0.35f*r, cy - 0.26f*r, sc, sa);
+		AddLineC(d, cx - 0.35f*r, cy, cx + 0.35f*r, cy, sc, sa);
+		AddLineC(d, cx - 0.35f*r, cy + 0.26f*r, cx + 0.35f*r, cy + 0.26f*r, sc, sa);
+		break;
+	default: break;
+	}
+}
+
+void Draw(F2DDrawer *drawer)
+{
+	if (!drawer || !touch_enabled) return;
+	if (!Visible()) return;
+
+	float opacity = Clampf(touch_opacity, 0.0f, 1.0f);
+	for (int role = 1; role <= ROLE_MENU; ++role)
+		DrawControl(drawer, (TouchRole)role, opacity);
+}
+
+} // namespace RiftDeckTouch

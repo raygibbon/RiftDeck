@@ -1,0 +1,41 @@
+package org.riftdeck.app;
+import java.io.*;
+import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
+
+public final class WadInfoTest {
+    static void le(DataOutputStream out, int n) throws IOException { out.writeInt(Integer.reverseBytes(n)); }
+    static File wad(File dir, String name, String magic, String[] lumps, boolean badBounds) throws Exception {
+        File f = new File(dir, name);
+        try (DataOutputStream out = new DataOutputStream(new FileOutputStream(f))) {
+            out.writeBytes(magic); le(out, lumps.length); le(out, 12);
+            for (String lump : lumps) {
+                le(out, badBounds ? 0x7fffffff : 0); le(out, 0);
+                byte[] b = new byte[8], value = lump.getBytes(StandardCharsets.US_ASCII);
+                System.arraycopy(value, 0, b, 0, Math.min(8, value.length)); out.write(b);
+            }
+        }
+        return f;
+    }
+    static void rejects(File f) throws Exception {
+        try { WadInfo.read(f); throw new AssertionError("accepted " + f); } catch (IOException expected) { }
+    }
+    public static void main(String[] args) throws Exception {
+        File dir = Files.createTempDirectory("riftdeck-wad-test").toFile(), root = new File(dir, "library");
+        File doom = wad(dir,"DOOM.WAD","IWAD",new String[]{"E1M1","E2M1","E3M1","E4M2"},false);
+        File doom2 = wad(dir,"DOOM2.WAD","IWAD",new String[]{"MAP01"},false);
+        if (!WadInfo.read(doom).name.contains("Ultimate") || !WadInfo.read(doom2).name.contains("Doom II")) throw new AssertionError();
+        rejects(wad(dir,"pwad.wad","PWAD",new String[]{"MAP01"},false));
+        rejects(wad(dir,"broken.wad","IWAD",new String[]{"MAP01"},true));
+        rejects(wad(dir,"unknown.wad","IWAD",new String[]{"OTHER"},false));
+        try (RandomAccessFile f = new RandomAccessFile(new File(dir,"truncated.wad"),"rw")) { f.writeBytes("IWAD"); f.writeInt(0x01000000); f.writeInt(0x7fffffff); }
+        rejects(new File(dir,"truncated.wad"));
+        ManagedGames.Game a, b;
+        try (InputStream in = new FileInputStream(doom)) { a = ManagedGames.importGame(root, doom.getName(), in, doom.length(), ignored -> {}); }
+        try (InputStream in = new FileInputStream(doom2)) { b = ManagedGames.importGame(root, doom2.getName(), in, doom2.length(), ignored -> {}); }
+        if (!a.wad.isFile() || !b.wad.isFile() || ManagedGames.list(root).size() != 2 || a.wad.equals(b.wad)) throw new AssertionError();
+        try (InputStream in = new FileInputStream(doom)) { ManagedGames.importGame(root, doom.getName(), in, doom.length() + 1, ignored -> {}); throw new AssertionError("size mismatch accepted"); } catch (IOException expected) { }
+        if (args.length > 0) System.out.println("real sample: " + WadInfo.read(new File(args[0])).name);
+        System.out.println("WAD validation and multiple-file library: PASS");
+    }
+}

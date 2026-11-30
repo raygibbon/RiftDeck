@@ -32,6 +32,7 @@
 #include "i_input.h"
 #include "keydef.h"
 #include "m_joy.h"
+#include "riftdeck/rift_touch.h"
 #include "tarray.h"
 #include "zstring.h"
 
@@ -703,6 +704,10 @@ void I_GetAxes(float axes[NUM_AXIS_CODES])
 	{
 		JoystickManager->AddAxes(axes);
 	}
+
+	// RiftDeck touchscreen overlay: merge virtual analogue axes on top of
+	// any physical controller without overwriting it.
+	RiftDeckTouch::AddAxes(axes);
 }
 
 void I_Rumble(double high_freq, double low_freq, double left_trig, double right_trig)

@@ -43,4 +43,10 @@ cmake -S "$stage" -B "$work/build/engine-android" \
     -DFORCE_INTERNAL_WEBP=ON -DFORCE_INTERNAL_BZIP2=ON \
     -DNO_OPENAL=OFF -DDYN_OPENAL=ON -DHAVE_VULKAN=ON \
     -DVULKAN_USE_XLIB=OFF -DVULKAN_USE_WAYLAND=OFF
+# The archived source has no .git directory; give upstream's revision generator
+# the real engine version and the RiftDeck source revision explicitly.
+revision=$(git -C "$root" rev-parse --short=12 HEAD)
+if ! git -C "$root" diff --quiet || ! git -C "$root" diff --cached --quiet; then revision="$revision-dirty"; fi
+export GIT_DESCRIBE="5.0.3-riftdeck-g$revision"
+SOURCE_DATE_EPOCH=$(git -C "$root" log -1 --format=%ct); export SOURCE_DATE_EPOCH
 cmake --build "$work/build/engine-android" -j "${RIFTDECK_JOBS:-4}"

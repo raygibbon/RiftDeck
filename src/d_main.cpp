@@ -113,6 +113,7 @@
 #include "v_palette.h"
 #include "v_text.h"
 #include "v_video.h"
+#include "riftdeck/rift_touch.h"
 #include "version.h"
 #include "vm.h"
 #include "wi_stuff.h"
@@ -1092,6 +1093,10 @@ static void DrawOverlays()
 
 static void End2DAndUpdate()
 {
+	// RiftDeck touchscreen overlay: renderer-agnostic transparent 2D, added
+	// at the 2D flush boundary before present. Works on OpenGL ES + Vulkan;
+	// no SDL_Renderer over UZDoom's context.
+	RiftDeckTouch::Draw(twod);
 	twod->End();
 	CheckBench();
 	screen->Update();

@@ -39,10 +39,12 @@
 #include "keydef.h"
 #include "m_haptics.h"
 #include "m_joy.h"
+#include "menustate.h"
 #include "tarray.h"
 #include "utf8.h"
 #include "v_video.h"
 #include "version.h"
+#include "riftdeck/rift_touch.h"
 
 bool GUICapture;
 static bool NativeMouse = true;
@@ -267,6 +269,10 @@ static void MouseRead ()
 
 	if (joykey_stop_conflict > 0) return;
 
+	// SDL can synthesise mouse events from touches; ignore them while a
+	// finger is down and for a short settling window afterwards.
+	if (RiftDeckTouch::TouchSuppressed()) return;
+
 	PostMouseMove (x, y);
 }
 
@@ -293,6 +299,14 @@ static void I_CheckNativeMouse ()
 	}
 }
 
+
+static void RiftDeckUpdateControllerCount()
+{
+	unsigned pads = 0;
+	int n = SDL_NumJoysticks();
+	for (int i = 0; i < n; ++i) if (SDL_IsGameController(i)) ++pads;
+	RiftDeckTouch::SetControllerCount(pads);
+}
 
 void MessagePump (const SDL_Event &sev)
 {
@@ -371,11 +385,40 @@ void MessagePump (const SDL_Event &sev)
 	case SDL_WINDOWEVENT:
 		extern void ProcessSDLWindowEvent(const SDL_WindowEvent &);
 		ProcessSDLWindowEvent(sev.window);
+		if (sev.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+		{
+			// release all held input so nothing is stuck after focus loss
+			RiftDeckTouch::ClearAll();
+		}
+		else if (sev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
+		{
+			RiftDeckTouch::ClearAll();
+		}
+		else if (sev.window.event == SDL_WINDOWEVENT_RESIZED ||
+		         sev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
+		{
+			SDL_Window *win = SDL_GetWindowFromID(sev.window.windowID);
+			int w = 0, h = 0;
+			if (win) SDL_GetWindowSize(win, &w, &h);
+			RiftDeckTouch::SetWindowSize(w > 0 ? w : sev.window.data1, h > 0 ? h : sev.window.data2);
+			RiftDeckTouch::ClearAll(); // surface recreation / rotation
+		}
+		break;
+
+	case SDL_APP_WILLENTERBACKGROUND:
+	case SDL_APP_DIDENTERBACKGROUND:
+		RiftDeckTouch::ClearAll(); // application focus/visibility lost
+		break;
+
+	case SDL_APP_WILLENTERFOREGROUND:
+	case SDL_APP_DIDENTERFOREGROUND:
+		RiftDeckTouch::ClearAll();
 		break;
 
 	case SDL_MOUSEBUTTONDOWN:
 	case SDL_MOUSEBUTTONUP:
 		if (joykey_stop_conflict > 0 && sev.type == SDL_MOUSEBUTTONDOWN) break;
+		if (sev.button.which == SDL_TOUCH_MOUSEID) break; // synthetic touch->mouse
 		if (!GUICapture)
 		{
 			event.type = sev.type == SDL_MOUSEBUTTONDOWN ? EV_KeyDown : EV_KeyUp;
@@ -446,6 +489,7 @@ void MessagePump (const SDL_Event &sev)
 
 	case SDL_MOUSEMOTION:
 		if (joykey_stop_conflict > 0) break;
+		if (sev.motion.which == SDL_TOUCH_MOUSEID) break; // synthetic touch->mouse
 		if (GUICapture)
 		{
 			event.data1 = sev.motion.x;
@@ -653,6 +697,7 @@ void MessagePump (const SDL_Event &sev)
 		I_UpdateDeviceList();
 		event.type = EV_DeviceChange;
 		D_PostEvent (&event);
+		RiftDeckUpdateControllerCount();
 		break;
 
 	case SDL_JOYDEVICEREMOVED:
@@ -663,6 +708,25 @@ void MessagePump (const SDL_Event &sev)
 		I_UpdateDeviceList();
 		event.type = EV_DeviceChange;
 		D_PostEvent (&event);
+		RiftDeckUpdateControllerCount();
+		break;
+
+	// SDL2 touch (no SDL_FINGERCANCELED in SDL2; focus loss clears instead).
+	// Normalized 0..1 coordinates. Synthetic mouse from touch is filtered
+	// above (SDL_TOUCH_MOUSEID) and in MouseRead; SDL hint also disables it.
+	case SDL_FINGERDOWN:
+	{
+		SDL_Window *win = SDL_GetWindowFromID(sev.tfinger.windowID);
+		int w = 0, h = 0; if (win) SDL_GetWindowSize(win, &w, &h);
+		RiftDeckTouch::SetWindowSize(w, h);
+		RiftDeckTouch::FingerDown((RiftDeckTouch::FingerID)sev.tfinger.fingerId, sev.tfinger.x, sev.tfinger.y);
+		break;
+	}
+	case SDL_FINGERMOTION:
+		RiftDeckTouch::FingerMotion((RiftDeckTouch::FingerID)sev.tfinger.fingerId, sev.tfinger.x, sev.tfinger.y);
+		break;
+	case SDL_FINGERUP:
+		RiftDeckTouch::FingerUp((RiftDeckTouch::FingerID)sev.tfinger.fingerId, false);
 		break;
 	}
 }
@@ -686,6 +750,17 @@ void I_StartTic ()
 	I_CheckGUICapture ();
 	I_CheckNativeMouse ();
 	I_GetEvent ();
+	// Publish touch overlay state once per tic after the SDL event pump.
+	// Menu mode = no gameplay leakage; clears held input on transitions.
+	RiftDeckTouch::SetMenuMode(menuactive != MENU_Off || GUICapture);
+	RiftDeckTouch::Pump();
+	// No stuck inputs across pause/resume.
+	{
+		static int wasPaused = -1;
+		int isPaused = paused ? 1 : 0;
+		if (wasPaused != -1 && wasPaused != isPaused) RiftDeckTouch::ClearAll();
+		wasPaused = isPaused;
+	}
 	Joy_RumbleTick();
 }
 
