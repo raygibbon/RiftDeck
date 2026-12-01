@@ -1,6 +1,7 @@
 package org.riftdeck.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
@@ -13,6 +14,7 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.File;
 import java.io.FileInputStream;
@@ -22,18 +24,20 @@ import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.ArrayList;
+import java.util.HashMap;
 
 /** App-private game library; originals remain in the user's document provider. */
 public final class LauncherActivity extends Activity {
-    private static final int SELECT_FOLDER = 0x5244, SELECT_FILES = 0x5245;
+    private static final int SELECT_FOLDER = 0x5244, SELECT_FILES = 0x5245, SELECT_MODS = 0x5246;
     private static final String TAG = "RiftDeck";
     private final ArrayList<ManagedGames.Game> games = new ArrayList<>();
     private TextView status;
     private Spinner selector;
-    private Button folder, rescan, files, play, cancel;
+    private Button folder, rescan, files, modImport, modSelect, play, cancel;
     private final AtomicBoolean cancelImport = new AtomicBoolean();
     private boolean busy;
     private File library() { return new File(getFilesDir(), "iwads"); }
+    private File modLibrary() { return new File(getFilesDir(), "mods"); }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -53,7 +57,7 @@ public final class LauncherActivity extends Activity {
         rescan = new Button(this); rescan.setText("Rescan saved folder");
         rescan.setOnClickListener(v -> {
             String saved = getPreferences(MODE_PRIVATE).getString("game_folder", null);
-            if (saved != null) importSources(Uri.parse(saved), null);
+            if (saved != null) importSources(Uri.parse(saved), null, false);
         });
         layout.addView(rescan);
         files = new Button(this); files.setText("Import game files");
@@ -64,13 +68,24 @@ public final class LauncherActivity extends Activity {
             catch (Exception e) { showGames("Cannot open file picker: " + message(e)); }
         });
         layout.addView(files);
+        modImport = new Button(this); modImport.setText("Import mod files");
+        modImport.setOnClickListener(v -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            try { startActivityForResult(intent, SELECT_MODS); }
+            catch (Exception e) { showGames("Cannot open mod picker: " + message(e)); }
+        });
+        layout.addView(modImport);
+        modSelect = new Button(this); modSelect.setText("Select mods for game");
+        modSelect.setOnClickListener(v -> selectMods()); layout.addView(modSelect);
         cancel = new Button(this); cancel.setText("Cancel import");
         cancel.setOnClickListener(v -> { cancelImport.set(true); cancel.setEnabled(false); status.setText("Cancelling import…"); });
         layout.addView(cancel);
         selector = new Spinner(this); layout.addView(selector);
         play = new Button(this); play.setText("Play selected game");
         play.setOnClickListener(v -> startSelectedGame()); layout.addView(play);
-        setContentView(layout);
+        ScrollView scroll = new ScrollView(this); scroll.addView(layout);
+        setContentView(scroll);
         refresh("Choose a game, or import game files.");
     }
     private static String message(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
@@ -79,6 +94,7 @@ public final class LauncherActivity extends Activity {
         rescan.setEnabled(!busy && getPreferences(MODE_PRIVATE).contains("game_folder"));
         cancel.setEnabled(busy && !cancelImport.get());
         selector.setEnabled(!busy && !games.isEmpty()); play.setEnabled(!busy && !games.isEmpty());
+        modImport.setEnabled(!busy); modSelect.setEnabled(!busy && !games.isEmpty());
     }
     private void refresh(String text) {
         games.clear(); games.addAll(ManagedGames.list(library()));
@@ -113,7 +129,7 @@ public final class LauncherActivity extends Activity {
         }
         return result;
     }
-    private void importSources(Uri tree, ArrayList<Uri> selected) {
+    private void importSources(Uri tree, ArrayList<Uri> selected, boolean mods) {
         cancelImport.set(false); busy = true; showGames("Reading selected documents…");
         new Thread(() -> {
             int imported = 0; ArrayList<String> errors = new ArrayList<>();
@@ -129,31 +145,60 @@ public final class LauncherActivity extends Activity {
                     try (InputStream in = getContentResolver().openInputStream(source.uri)) {
                         if (in == null) throw new IOException("Cannot open document");
                         final long[] last = {0};
-                        ManagedGames.Game game = ManagedGames.importGame(library(), source.name, in, source.size, bytes -> {
+                        ManagedGames.Progress progress = bytes -> {
                             if (cancelImport.get()) throw new InterruptedIOException("Import cancelled");
                             if (bytes - last[0] >= 1024 * 1024) {
                                 last[0] = bytes;
                                 runOnUiThread(() -> { if (!isDestroyed()) status.setText("Importing " + source.name + ": " + (bytes / 1048576) + " MB"); });
                             }
-                        });
+                        };
+                        ManagedGames.Game game = mods ? ManagedGames.importMod(modLibrary(), source.name, in, source.size, progress)
+                            : ManagedGames.importGame(library(), source.name, in, source.size, progress);
                         Log.i(TAG, "Imported " + game.wad.getName() + ", " + game.info.size + " bytes, preliminary identification " + game.info.name + ", SHA-256 " + game.hash);
                         imported++;
                     } catch (Exception e) { errors.add(source.name + ": " + message(e)); }
                     if (cancelImport.get()) break;
                 }
             } catch (Exception e) { errors.add(message(e)); }
-            final String result = "Imported or verified " + imported + " game(s)." +
+            final String result = "Imported or verified " + imported + (mods ? " mod(s)." : " game(s).") +
                 (errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", errors));
             runOnUiThread(() -> { if (!isDestroyed()) { busy = false; refresh(result); } });
         }, "iwad-import").start();
+    }
+    private static String modId(ManagedGames.Game mod) { return mod.hash + "/" + mod.wad.getName(); }
+    private ArrayList<String> selectedMods(ManagedGames.Game game) {
+        return ModSelection.decode(getPreferences(MODE_PRIVATE).getString("mods." + game.hash, ""));
+    }
+    private void selectMods() {
+        int index = selector.getSelectedItemPosition();
+        if (busy || index < 0 || index >= games.size()) return;
+        ManagedGames.Game game = games.get(index);
+        ArrayList<ManagedGames.Game> available = ManagedGames.listMods(modLibrary());
+        ArrayList<String> chosen = selectedMods(game);
+        CharSequence[] labels = new CharSequence[available.size()]; boolean[] checked = new boolean[available.size()];
+        for (int i = 0; i < available.size(); i++) {
+            ManagedGames.Game mod = available.get(i); int order = chosen.indexOf(modId(mod));
+            labels[i] = (order >= 0 ? (order + 1) + ". " : "") + mod.wad.getName(); checked[i] = order >= 0;
+        }
+        new AlertDialog.Builder(this).setTitle("Mods (patches apply last): " + game.wad.getName())
+            .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> {
+                ModSelection.set(chosen, modId(available.get(which)), isChecked);
+            }).setPositiveButton("Save", (dialog, which) -> {
+                getPreferences(MODE_PRIVATE).edit().putString("mods." + game.hash, ModSelection.encode(chosen)).apply();
+                showGames("Saved " + chosen.size() + " selected mod(s) in load order.");
+            }).setNeutralButton("Clear all", (dialog, which) -> {
+                getPreferences(MODE_PRIVATE).edit().remove("mods." + game.hash).apply();
+                showGames("Cleared selected mods.");
+            }).setNegativeButton("Cancel", null).show();
     }
     private void startSelectedGame() {
         int selected = selector.getSelectedItemPosition();
         if (busy || selected < 0 || selected >= games.size()) return;
         ManagedGames.Game game = games.get(selected);
+        ArrayList<String> requestedMods = selectedMods(game);
         busy = true; showGames("Preparing " + game.info.name + "…"); cancel.setEnabled(false);
         new Thread(() -> {
-            String error = null; File profile = new File(getFilesDir(), "profiles/" + game.hash);
+            String error = null; ArrayList<String> modPaths = new ArrayList<>(); File profile = new File(getFilesDir(), "profiles/" + ModSelection.profileId(game.hash, requestedMods));
             File saves = new File(profile, "saves"), config = new File(profile, "uzdoom.ini");
             try {
                 if (!saves.isDirectory() && !saves.mkdirs()) throw new IOException("Cannot create save directory");
@@ -165,6 +210,14 @@ public final class LauncherActivity extends Activity {
                 }
                 if (!game.hash.equals(ManagedGames.hash(game.wad))) throw new IOException("Game checksum changed; reimport it");
                 WadInfo.read(game.wad);
+                HashMap<String, ManagedGames.Game> available = new HashMap<>();
+                for (ManagedGames.Game mod : ManagedGames.listMods(modLibrary())) available.put(modId(mod), mod);
+                for (String id : requestedMods) {
+                    ManagedGames.Game mod = available.get(id);
+                    if (mod == null) throw new IOException("A selected mod is missing; reimport it or update the selection");
+                    if (!mod.hash.equals(ManagedGames.hash(mod.wad))) throw new IOException("Mod checksum changed: " + mod.wad.getName());
+                    modPaths.add(mod.wad.getAbsolutePath());
+                }
             } catch (Exception e) { error = message(e); }
             final String problem = error;
             runOnUiThread(() -> {
@@ -174,7 +227,7 @@ public final class LauncherActivity extends Activity {
                     Log.i(TAG, "Launching " + game.wad.getName() + ", " + game.info.size + " bytes; preliminary identification " + game.info.name + "; arguments -iwad <selected> -config <profile> -savedir <profile> +vid_preferbackend 2");
                     Intent intent = new Intent(this, GameActivity.class).putExtra("iwad", game.wad.getAbsolutePath())
                         .putExtra("config", config.getAbsolutePath()).putExtra("saves", saves.getAbsolutePath())
-                        .putExtra("mods", new String[0]);
+                        .putExtra("mods", modPaths.toArray(new String[0]));
                     startActivity(intent);
                 }
             });
@@ -195,12 +248,12 @@ public final class LauncherActivity extends Activity {
             try { getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
             catch (SecurityException e) { showGames("Cannot retain folder access: " + message(e)); return; }
             getPreferences(MODE_PRIVATE).edit().putString("game_folder", tree.toString()).apply();
-            importSources(tree, null);
-        } else if (request == SELECT_FILES) {
+            importSources(tree, null, false);
+        } else if (request == SELECT_FILES || request == SELECT_MODS) {
             ArrayList<Uri> uris = new ArrayList<>(); ClipData clip = data.getClipData();
             if (clip != null) for (int i = 0; i < clip.getItemCount(); i++) uris.add(clip.getItemAt(i).getUri());
             else if (data.getData() != null) uris.add(data.getData());
-            if (!uris.isEmpty()) importSources(null, uris);
+            if (!uris.isEmpty()) importSources(null, uris, request == SELECT_MODS);
         }
     }
 }

@@ -18,6 +18,14 @@ final class WadInfo {
         return Integer.toUnsignedLong(Integer.reverseBytes(f.readInt()));
     }
     static WadInfo read(File file) throws IOException { return read(file, file.getName()); }
+    static WadInfo readMod(File file, String filename) throws IOException {
+        String lower = filename.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".deh") || lower.endsWith(".bex")) {
+            if (file.length() == 0 || file.length() > 64L * 1024 * 1024) throw new IOException("Invalid patch file size");
+            return new WadInfo("Patch (interpreted by UZDoom)", file.length());
+        }
+        return read(file, filename);
+    }
     static WadInfo read(File file, String filename) throws IOException {
         String lower = filename.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".pk3") || lower.endsWith(".ipk3")) return readZip(file);

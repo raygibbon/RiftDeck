@@ -52,6 +52,13 @@ public final class WadInfoTest {
             ManagedGames.Game imported = ManagedGames.importGame(new File(dir, "packages"), standalone.getName(), in, standalone.length(), ignored -> {});
             if (!imported.wad.getName().equals(standalone.getName()) || ManagedGames.list(new File(dir, "packages")).size() != 1) throw new AssertionError("package import failed");
         }
+        File patch = new File(dir, "changes.bex");
+        try (FileOutputStream out = new FileOutputStream(patch)) { out.write("Patch File for DeHackEd v3.0".getBytes(StandardCharsets.US_ASCII)); }
+        try (InputStream in = new FileInputStream(patch)) {
+            File mods = new File(dir, "mods");
+            ManagedGames.importMod(mods, patch.getName(), in, patch.length(), ignored -> {});
+            if (ManagedGames.listMods(mods).size() != 1 || !ManagedGames.list(mods).isEmpty()) throw new AssertionError("patch catalog");
+        }
         ManagedGames.Game a, b;
         try (InputStream in = new FileInputStream(doom)) { a = ManagedGames.importGame(root, doom.getName(), in, doom.length(), ignored -> {}); }
         try (InputStream in = new FileInputStream(doom2)) { b = ManagedGames.importGame(root, doom2.getName(), in, doom2.length(), ignored -> {}); }
