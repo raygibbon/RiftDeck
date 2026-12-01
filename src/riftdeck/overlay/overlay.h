@@ -15,6 +15,7 @@ typedef enum { RD_CONTEXT_GAMEPLAY, RD_CONTEXT_MENU, RD_CONTEXT_AUTOMAP, RD_CONT
 typedef struct { float deadzone, move_sensitivity, turn_sensitivity, run_on, run_off; int modern; uint32_t capabilities; } RDOverlayConfig;
 typedef struct { float forward, turn, strafe; int running; } RDOverlayMovement;
 typedef struct { int running; } RDOverlayState;
+typedef struct { unsigned controllers; int active; } RDOverlayControllerState;
 typedef struct { int active; int64_t finger; int control; } RDOverlayOwner;
 typedef struct { float x, y, radius, scale; } RDOverlayLayout;
 typedef struct { float x, y, radius; } RDOverlayCircle;
@@ -30,6 +31,10 @@ float rd_overlay_walk_scale(int analog_always_run, int running, float walk_speed
 int rd_overlay_surface(float x, float y, int floating, int stick_held, float aim_start);
 int rd_overlay_gameplay_allowed(RDOverlayContext context, int enabled, int visibility, int controllers);
 int rd_overlay_controls_visible(RDOverlayContext context, int enabled, int visibility, int controllers);
+void rd_overlay_controller_count(RDOverlayControllerState *state, unsigned controllers);
+void rd_overlay_controller_activity(RDOverlayControllerState *state);
+void rd_overlay_touch_activity(RDOverlayControllerState *state);
+int rd_overlay_active_controllers(const RDOverlayControllerState *state);
 float rd_overlay_strafe(float x, float centre, float half_width, float deadzone);
 int rd_overlay_bar_contains(float x, float y, float centre_x, float centre_y, float radius);
 int rd_overlay_menu_hit(float x, float y, float width, float height);

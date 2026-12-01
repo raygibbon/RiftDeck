@@ -4,6 +4,10 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Toast;
@@ -15,10 +19,13 @@ final class TouchLayoutView extends View {
     private int held = -1, oldX, oldY;
     private int selected = -1, previewOpacity = 35;
     private float previewSize = 1.0f;
+    private int skin = 0;
+    private final Bitmap atlas;
     interface SelectionListener { void onSelected(int index); }
     private SelectionListener selectionListener;
     private static final float[] RADII = {.125f, .085f, .070f, .070f, .062f, .062f, .050f, .050f, .050f, .050f, .090f};
-    TouchLayoutView(Context context, TouchLayout layout) { super(context); this.layout = layout; }
+    TouchLayoutView(Context context, TouchLayout layout) { super(context); this.layout = layout; atlas = BitmapFactory.decodeResource(context.getResources(), R.drawable.rdtabler); }
+    void setSkin(int value) { skin = value == 1 ? 1 : 0; invalidate(); }
     void setSelectionListener(SelectionListener listener) { selectionListener = listener; }
     int selected() { return selected; }
     void select(int index) {
@@ -54,8 +61,20 @@ final class TouchLayoutView extends View {
             paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(i == selected ? 3 : 1.5f);
             paint.setColor(i == selected ? Color.rgb(151, 210, 247) : Color.argb(alpha, 225, 235, 240));
             if (i == 10) canvas.drawRoundRect(x-r, y-r*.32f, x+r, y+r*.32f, r*.32f, r*.32f, paint); else canvas.drawCircle(x, y, r, paint);
-            paint.setStyle(Paint.Style.FILL); paint.setTextSize(Math.max(8, Math.min(16, r * .32f)));
-            paint.setColor(Color.argb(alpha, 225, 235, 240)); canvas.drawText(TouchLayout.LABELS[i], x, y + paint.getTextSize() * .35f, paint);
+            paint.setStyle(Paint.Style.FILL);
+            if (i == 0) {
+                paint.setColor(Color.argb(alpha, 225, 235, 240)); paint.setStyle(Paint.Style.STROKE);
+                canvas.drawCircle(x, y, r * .24f, paint);
+            } else if (skin == 1 && atlas != null && i != 10) {
+                int[] icons = {-1, 0, 1, 2, 4, 5, 7, 8, 11, 12, -1};
+                int icon = icons[i]; float size = r * 1.1f;
+                paint.setColor(Color.WHITE); paint.setAlpha(alpha);
+                canvas.drawBitmap(atlas, new Rect((icon % 5) * 96, (icon / 5) * 96, (icon % 5 + 1) * 96, (icon / 5 + 1) * 96),
+                    new RectF(x - size * .5f, y - size * .5f, x + size * .5f, y + size * .5f), paint);
+            } else {
+                paint.setTextSize(Math.max(8, Math.min(16, r * .32f)));
+                paint.setColor(Color.argb(alpha, 225, 235, 240)); canvas.drawText(TouchLayout.LABELS[i], x, y + paint.getTextSize() * .35f, paint);
+            }
         }
     }
     @Override public boolean onTouchEvent(MotionEvent event) {

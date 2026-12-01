@@ -230,6 +230,11 @@ public final class LauncherActivity extends Activity {
         mode.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
             new String[]{"Classic: move and turn", "Modern: move and strafe"}));
         mode.setSelection(Math.max(0, Math.min(1, prefs.getInt("touch.mode", 0)))); panel.addView(mode);
+        TextView skinTitle = new TextView(this); skinTitle.setText("Overlay skin"); panel.addView(skinTitle);
+        Spinner skin = new Spinner(this);
+        skin.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"Classic", "Tabler Outline"}));
+        skin.setSelection(Math.max(0, Math.min(1, prefs.getInt("touch.skin", prefs.getBoolean("touch.configured", false) ? 0 : 1)))); panel.addView(skin);
         TextView title = new TextView(this); title.setText("Overlay visibility"); panel.addView(title);
         Spinner visibility = new Spinner(this);
         visibility.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
@@ -247,6 +252,7 @@ public final class LauncherActivity extends Activity {
                 .putInt("touch.move_sensitivity", moveSpeed.getProgress() + 5).putInt("touch.run_on", runOn.getProgress() + 1)
                 .putInt("touch.run_off", Math.min(runOff.getProgress(), runOn.getProgress() + 1))
                 .putInt("touch.mode", mode.getSelectedItemPosition())
+                .putInt("touch.skin", skin.getSelectedItemPosition())
                 .putInt("touch.visibility", visibility.getSelectedItemPosition()).apply())
             .setNeutralButton("Restore defaults", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
                 .putInt("touch.opacity", 35).putInt("touch.size", 100).putInt("touch.sensitivity", 100)
@@ -254,6 +260,7 @@ public final class LauncherActivity extends Activity {
                 .putInt("touch.aim_start", 45)
                 .putInt("touch.turn_speed", 100).putInt("touch.deadzone", 15).putInt("touch.mode", 0)
                 .putInt("touch.move_sensitivity", 100).putInt("touch.run_on", 80).putInt("touch.run_off", 72)
+                .putInt("touch.skin", 1)
                 .putInt("touch.visibility", 0).apply())
             .setNegativeButton("Cancel", null).show();
     }
@@ -283,6 +290,8 @@ public final class LauncherActivity extends Activity {
     private void showTouchLayout() {
         TouchLayout layout = loadTouchLayout();
         TouchLayoutView preview = new TouchLayoutView(this, layout);
+        android.content.SharedPreferences skinPrefs = getPreferences(MODE_PRIVATE);
+        preview.setSkin(skinPrefs.getInt("touch.skin", skinPrefs.getBoolean("touch.configured", false) ? 0 : 1));
         android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         panel.addView(preview);
@@ -341,6 +350,7 @@ public final class LauncherActivity extends Activity {
                 prefs.getBoolean("touch.floating", false), prefs.getInt("touch.aim_vertical", 100), prefs.getBoolean("touch.invert_vertical", false),
                 prefs.getInt("touch.aim_start", 45)));
         if (prefs.getBoolean("layout.configured", false)) java.util.Collections.addAll(args, loadTouchLayout().arguments());
+        args.add("+touch_skin"); args.add(Integer.toString(Math.max(0, Math.min(1, prefs.getInt("touch.skin", prefs.getBoolean("touch.configured", false) ? 0 : 1)))));
         args.add("+touch_debug"); args.add(prefs.getBoolean("touch.debug", false) ? "true" : "false");
         return args.toArray(new String[0]);
     }

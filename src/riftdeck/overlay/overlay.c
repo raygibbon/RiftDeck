@@ -30,6 +30,20 @@ int rd_overlay_controls_visible(RDOverlayContext context, int enabled, int visib
 {
     return rd_overlay_gameplay_allowed(context, enabled, visibility, controllers) && visibility != 3;
 }
+void rd_overlay_controller_count(RDOverlayControllerState *state, unsigned controllers)
+{
+    state->controllers = controllers;
+    if (!controllers) state->active = 0;
+}
+void rd_overlay_controller_activity(RDOverlayControllerState *state)
+{
+    if (state->controllers) state->active = 1;
+}
+void rd_overlay_touch_activity(RDOverlayControllerState *state) { state->active = 0; }
+int rd_overlay_active_controllers(const RDOverlayControllerState *state)
+{
+    return state->active && state->controllers ? 1 : 0;
+}
 float rd_overlay_strafe(float x, float centre, float half_width, float deadzone)
 {
     if (!isfinite(x) || !isfinite(centre) || !isfinite(half_width) || half_width <= 0 || !isfinite(deadzone)) return 0;

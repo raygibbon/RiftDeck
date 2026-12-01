@@ -69,6 +69,7 @@
 #include "v_2ddrawer.h"
 #include "v_draw.h"
 #include "v_video.h"
+#include "texturemanager.h"
 
 EXTERN_CVAR(Bool, cl_run);
 EXTERN_CVAR(Bool, cl_analog_run);
@@ -85,6 +86,7 @@ CVAR(Bool, touch_enabled, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Bool, touch_debug, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 // 0 = automatic, 1 = always, 2 = disable gameplay touch (legacy hidden), 3 = aim only
 CVAR(Int, touch_visibility, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Int, touch_skin, 1, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Float, touch_opacity, 0.35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Float, touch_scale, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)       // global size multiplier
 CVAR(Float, touch_size, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)        // per-button size multiplier
@@ -442,6 +444,8 @@ static bool IsHeld(int key)
 }
 
 static RiftInputOwnership g_inputOwners = {};
+static RDOverlayControllerState g_controllerActivity = {};
+static int ActiveControllers() { return rd_overlay_active_controllers(&g_controllerActivity); }
 static void EmitOwnedKey(int64_t source, int key, bool down)
 {
 	if (key == 0) return;
@@ -665,6 +669,7 @@ void SetControllerCount(unsigned count)
 	if (g_controllerCount == count) return;
 	bool was = Visible();
 	g_controllerCount = count;
+	rd_overlay_controller_count(&g_controllerActivity, count);
 	if (was != Visible()) ClearAll(); // automatic hide / restore
 }
 
@@ -672,6 +677,12 @@ unsigned ControllerCount() { return g_controllerCount; }
 
 void ControllerKey(int instance, int key, bool down)
 {
+	if (down && g_context == RD_CONTEXT_GAMEPLAY)
+	{
+		bool was = Visible();
+		rd_overlay_controller_activity(&g_controllerActivity);
+		if (was != Visible()) ClearAll();
+	}
 	if (touch_debug) TracePrint("seq=%llu ms=%llu event=key source=controller instance=%d key=%d state=%s context=%d", ++g_traceSequence,
 		(unsigned long long)I_msTime(), instance, key, down ? "down" : "up", (int)g_context);
 	EmitOwnedKey((int64_t)(uint32_t)instance + 1, key, down);
@@ -696,7 +707,9 @@ void FingerDown(FingerID id, float nx, float ny)
 {
 	Trace("down", id, 0, nx, ny);
 	bool menu = g_context == RD_CONTEXT_MENU;
-	if (!menu && !rd_overlay_gameplay_allowed(g_context, touch_enabled, touch_visibility, g_controllerCount)) return;
+	if (!menu && g_context == RD_CONTEXT_GAMEPLAY && nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1)
+		rd_overlay_touch_activity(&g_controllerActivity);
+	if (!menu && !rd_overlay_gameplay_allowed(g_context, touch_enabled, touch_visibility, ActiveControllers())) return;
 	// physical liveness for synthetic-mouse suppression (touch_tracker)
 	if (FindTracked(id) < 0 && g_trackedCount < MAX_TRACKED_TOUCH) g_tracked[g_trackedCount++] = id;
 	g_lastTouchMs = I_msTime();
@@ -858,7 +871,7 @@ void Pump()
 {
 	static bool previousControls = false, previousGameplay = false;
 	bool controls = Visible();
-	bool gameplay = rd_overlay_gameplay_allowed(g_context, touch_enabled, touch_visibility, g_controllerCount) != 0;
+	bool gameplay = rd_overlay_gameplay_allowed(g_context, touch_enabled, touch_visibility, ActiveControllers()) != 0;
 	if (g_context == RD_CONTEXT_GAMEPLAY && ((previousControls && !controls) || (previousGameplay && !gameplay))) ClearAll();
 	previousControls = controls; previousGameplay = gameplay;
 	for (int i = 0; i < MAX_FINGERS; ++i)
@@ -876,7 +889,7 @@ void Pump()
 
 void AddAxes(float *axes)
 {
-	if (!axes || !rd_overlay_gameplay_allowed(g_context, touch_enabled, touch_visibility, g_controllerCount)) return;
+	if (!axes || !rd_overlay_gameplay_allowed(g_context, touch_enabled, touch_visibility, ActiveControllers())) return;
 	// Classic uses the normal right-stick yaw bindings; modern uses the left
 	// stick strafe bindings. Polling every tic keeps a stationary hold active.
 	RDOverlayConfig config = {Clampf(touch_deadzone, 0.0f, 0.85f), Clampf(touch_move_sensitivity, 0.05f, 4.0f),
@@ -901,7 +914,7 @@ bool Running() { return touch_enabled && Visible() && !g_menuMode && g_overlaySt
 
 bool Visible()
 {
-	return rd_overlay_controls_visible(g_context, touch_enabled, touch_visibility, g_controllerCount) != 0;
+	return rd_overlay_controls_visible(g_context, touch_enabled, touch_visibility, ActiveControllers()) != 0;
 }
 
 void SetMenuMode(bool menu)
@@ -973,7 +986,7 @@ static void AddLineC(F2DDrawer *d, float x1, float y1, float x2, float y2, uint3
 static const int FG_RGB = 0xE1EBF0;   // light stroke
 static const int FILL_RGB = 0x181E24;  // translucent charcoal
 
-static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press)
+static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press, float dt)
 {
 	float cx, cy, r; Centre(role, cx, cy, r);
 	if (role == ROLE_MOVE && touch_floating && !g_menuMode)
@@ -983,6 +996,7 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press
 	uint8_t aStroke, aFill;
 	int accent = role == ROLE_MOVE ? 0xA5D3EF : role == ROLE_FIRE ? 0xEAA4A4 :
 		(role == ROLE_WEAPON_PREV || role == ROLE_WEAPON_NEXT) ? 0xE8CC9C : FG_RGB;
+	if (touch_skin == 1) accent = FG_RGB;
 	PalEntry stroke = OverlayColor(press, false, accent, aStroke, opacity);
 	PalEntry fill = OverlayColor(press, true, FILL_RGB, aFill, opacity);
 	uint32_t sc = stroke; uint8_t sa = aStroke;
@@ -1009,15 +1023,36 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press
 		AddFilledCircle(d, cx + g_strafe*.4f*r, cy, h*.22f, sc, sa);
 		return;
 	}
-	AddFilledCircle(d, cx, cy, r, fill, aFill);
+	if (touch_skin != 1 || role == ROLE_MOVE) AddFilledCircle(d, cx, cy, r, fill, aFill);
 	AddCircleOutline(d, cx, cy, r, sc, sa);
+	if (touch_skin == 1 && role != ROLE_MOVE)
+	{
+		int icon = role == ROLE_FIRE ? 0 : role == ROLE_ALTFIRE ? 1 : role == ROLE_USE ? 2 :
+			role == ROLE_JUMP ? 4 : role == ROLE_CROUCH ? 5 : role == ROLE_WEAPON_PREV ? 7 :
+			role == ROLE_WEAPON_NEXT ? 8 : role == ROLE_PAUSE ? 11 : role == ROLE_MENU ? 12 : -1;
+		FGameTexture *atlas = TexMan.GetGameTextureByName("rdtabler");
+		if (icon >= 0 && atlas)
+		{
+			float size = r * 1.1f;
+			DrawTexture(d, atlas, cx - size * .5f, cy - size * .5f,
+				DTA_DestWidthF, (double)size, DTA_DestHeightF, (double)size,
+				DTA_SrcX, (double)((icon % 5) * 96), DTA_SrcY, (double)((icon / 5) * 96),
+				DTA_SrcWidth, 96.0, DTA_SrcHeight, 96.0, DTA_Alpha, (double)sa / 255.0,
+				DTA_BilinearFilter, true, TAG_DONE);
+			return;
+		}
+	}
 
 	switch (role)
 	{
 	case ROLE_MOVE:
 	{
-		float tx = cx + g_moveX * r * 0.55f;
-		float ty = cy + g_moveY * r * 0.55f; // screen-Y down matches stick down
+		static float visualX = 0, visualY = 0;
+		float blend = 1.0f - expf(-18.0f * dt);
+		visualX += (g_moveX - visualX) * blend;
+		visualY += (g_moveY - visualY) * blend;
+		float tx = cx + visualX * r * 0.55f;
+		float ty = cy + visualY * r * 0.55f;
 		AddFilledCircle(d, tx, ty, r * 0.24f, fill, aFill);
 		AddCircleOutline(d, tx, ty, r * 0.24f, sc, sa);
 		break;
@@ -1123,7 +1158,7 @@ void Draw(F2DDrawer *drawer)
 		if (!ControlEnabled(role)) { press[role] = 0.0f; continue; }
 		float target = RoleHeld((TouchRole)role) ? 1.0f : 0.0f;
 		press[role] += (target - press[role]) * blend;
-		DrawControl(drawer, (TouchRole)role, opacity * ControlOpacity(role), press[role]);
+		DrawControl(drawer, (TouchRole)role, opacity * ControlOpacity(role), press[role], dt);
 	}
 }
 
