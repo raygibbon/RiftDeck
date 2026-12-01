@@ -341,3 +341,16 @@ dependency hints and migration/device tests are incomplete. The base game and
 all existing saves remain in app-private storage. Human and physical acceptance
 are pending. Next: exercise two packs with legal fixtures, test persistence and
 save isolation, implement portable import/export and continue R2–R9.
+
+R6 manifest continuation: `f27878a33` implements a restricted version-1 TOML
+pack manifest carrying the name, base SHA-256 and ordered mod SHA-256 values,
+without content files or device paths. Import rejects malformed, duplicate,
+oversized or invalid UTF-8 manifests and requires all referenced content to
+exist before creating a new pack. PASS host parser roundtrip and rejection
+fixtures, host regression suite, Android APK build and static APK verification.
+APK SHA-256 `bbb7c7f7dcf54396527819e6bf99815201132179c8b42bc39da03587c47fb662`.
+SAF picker, provider interruption, two-device portability and save isolation
+remain NOT RUN. The reader deliberately supports only the documented emitted
+TOML subset. Next: device-test import/export and pack persistence; finish
+missing-dependency UX, artwork, pack settings, touch editing, audio/graphics,
+performance, Cart backend and release gates. No acceptance is claimed.
