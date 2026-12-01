@@ -292,3 +292,18 @@ execution, physical touch, controller ownership, editable layouts and safe-area
 integration remain NOT RUN or incomplete. No milestone is accepted. Next:
 validate settings and touch on an available device, resolve touch/controller
 key ownership across buttons and analog axes, and continue R4–R9.
+
+R2/R3 input ownership: `ee2b9c3c6` aggregates shared key edges by touch or
+physical joystick instance, including SDL-generated analog-axis button events.
+Touch cancellation no longer resets physical button state; focus/background
+clears both, and disconnect or disable clears the relevant physical source.
+PASS ASan/UBSan host ownership fixtures (overlap, duplicate release, multiple
+devices and bounded capacity); PASS full ARM64 `build-android.sh` using the
+uncommitted implementation snapshot (log `/tmp/riftdeck-input-ownership-build.log`),
+staging/dependency/APK/metrics fixtures, and Cart `android-verify`. APK SHA-256
+`8cfa011b0c69c219fbf1d32a7d9032064b2e9d8695dc2ddd58dfd9bbda870e87`.
+This APK has not been installed or tested on a device. Physical controls,
+analog behavior after reconnect, lifecycle and simultaneous touch/controller
+acceptance are NOT RUN; no milestone is accepted. Next: test on an authorized
+free device and controller, then complete layout editing, safe areas, mod-pack
+management, audio/graphics and release work.
