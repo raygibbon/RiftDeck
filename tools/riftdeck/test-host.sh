@@ -5,7 +5,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/riftdeck-host-tests.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 cd "$root"
-for test in test_engine_stage.py test_dependency_stage.py test_apk_verifier.py test_metrics_harness.py; do
+for test in test_engine_stage.py test_dependency_stage.py test_apk_verifier.py test_metrics_harness.py test_touch_layout_contract.py; do
     python3 "tests/riftdeck/$test"
 done
 cc -std=c17 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -Isrc/riftdeck \
@@ -25,10 +25,11 @@ javac -d "$tmp" android/app/src/main/java/org/riftdeck/app/WadInfo.java \
     android/app/src/main/java/org/riftdeck/app/ModSelection.java \
     android/app/src/main/java/org/riftdeck/app/NativeLaunch.java \
     android/app/src/main/java/org/riftdeck/app/TouchOptions.java \
+    android/app/src/main/java/org/riftdeck/app/TouchLayout.java \
     android/app/src/main/java/org/riftdeck/app/AtomicFiles.java \
     android/app/src/main/java/org/riftdeck/app/PackManifest.java \
     tests/riftdeck/java/org/riftdeck/app/*.java
-for test in WadInfoTest ModSelectionTest NativeLaunchTest TouchOptionsTest AtomicFilesTest PackManifestTest; do
+for test in WadInfoTest ModSelectionTest NativeLaunchTest TouchOptionsTest TouchLayoutTest AtomicFilesTest PackManifestTest; do
     java -Djava.library.path="$tmp" -cp "$tmp" "org.riftdeck.app.$test"
 done
 printf '%s\n' 'PASS: host regression suite'

@@ -77,6 +77,22 @@ CVAR(Float, touch_scale, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)       // global
 CVAR(Float, touch_size, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)        // per-button size multiplier
 CVAR(Float, touch_sensitivity, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) // swipe aim sensitivity
 CVAR(Float, touch_deadzone, 0.15f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)   // stick radial deadzone 0..0.85
+// Normalized control centers, persisted by UZDoom and editable in the launcher.
+#define TOUCH_POSITION(name, x, y) \
+    CVAR(Float, touch_##name##_x, x, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
+    CVAR(Float, touch_##name##_y, y, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+TOUCH_POSITION(move, .150f, .640f)
+TOUCH_POSITION(fire, .880f, .820f)
+TOUCH_POSITION(altfire, .960f, .640f)
+TOUCH_POSITION(use, .700f, .880f)
+TOUCH_POSITION(jump, .880f, .500f)
+TOUCH_POSITION(crouch, .780f, .640f)
+TOUCH_POSITION(prev, .240f, .880f)
+TOUCH_POSITION(next, .340f, .880f)
+TOUCH_POSITION(pause, .960f, .120f)
+TOUCH_POSITION(menu, .960f, .260f)
+#undef TOUCH_POSITION
+
 
 // ----------------------------------------------------------------------
 // Controls. Stable ids shared by drawing, hit-testing and emission.
@@ -142,6 +158,31 @@ static const ControlLayout g_layout[NUM_ROLES] = {
 	{0.960f, 0.260f, 0.050f, 1.0f},         // MENU
 	{0,0,0,1},                              // SWIPE
 };
+
+static ControlLayout ControlForRole(int role)
+{
+	ControlLayout result = g_layout[role];
+	float x = result.fx, y = result.fy;
+#define TOUCH_ROLE_POSITION(id, name) case id: x = touch_##name##_x; y = touch_##name##_y; break;
+	switch (role)
+	{
+		TOUCH_ROLE_POSITION(ROLE_MOVE, move)
+		TOUCH_ROLE_POSITION(ROLE_FIRE, fire)
+		TOUCH_ROLE_POSITION(ROLE_ALTFIRE, altfire)
+		TOUCH_ROLE_POSITION(ROLE_USE, use)
+		TOUCH_ROLE_POSITION(ROLE_JUMP, jump)
+		TOUCH_ROLE_POSITION(ROLE_CROUCH, crouch)
+		TOUCH_ROLE_POSITION(ROLE_WEAPON_PREV, prev)
+		TOUCH_ROLE_POSITION(ROLE_WEAPON_NEXT, next)
+		TOUCH_ROLE_POSITION(ROLE_PAUSE, pause)
+		TOUCH_ROLE_POSITION(ROLE_MENU, menu)
+		default: break;
+	}
+#undef TOUCH_ROLE_POSITION
+	if (isfinite(x)) result.fx = x < 0 ? 0 : x > 1 ? 1 : x;
+	if (isfinite(y)) result.fy = y < 0 ? 0 : y > 1 ? 1 : y;
+	return result;
+}
 
 // ----------------------------------------------------------------------
 // Multitouch finger tracking (bounded; Wolf3D Revive ownership semantics).
@@ -239,16 +280,20 @@ static float Unit()
 	float shortest = w < h ? w : h;
 	float requested = shortest * Clampf(touch_scale, 0.5f, 2.0f) * Clampf(touch_size, 0.5f, 2.0f);
 	static float oldX = -1, oldY = -1, oldW = -1, oldH = -1, oldRequested = -1, fitted = 0;
-	if (x != oldX || y != oldY || w != oldW || h != oldH || requested != oldRequested)
+	static RiftTouchLayout previous[NUM_ROLES] = {};
+	RiftTouchLayout layouts[NUM_ROLES]; int n = 0; bool changed = false;
+	for (int i = 1; i <= ROLE_MENU; ++i)
 	{
-		RiftTouchLayout layouts[NUM_ROLES];
-		int n = 0;
-		for (int i = 1; i <= ROLE_MENU; ++i)
-		{
-			const ControlLayout &L = g_layout[i];
-			layouts[n++] = {L.fx, L.fy, L.radius, L.scale};
-		}
+		ControlLayout L = ControlForRole(i);
+		layouts[n] = {L.fx, L.fy, L.radius, L.scale};
+		if (layouts[n].fx != previous[n].fx || layouts[n].fy != previous[n].fy ||
+			layouts[n].radius != previous[n].radius || layouts[n].scale != previous[n].scale) changed = true;
+		++n;
+	}
+	if (changed || x != oldX || y != oldY || w != oldW || h != oldH || requested != oldRequested)
+	{
 		fitted = RiftTouchFitUnit(layouts, n, x, y, w, h, requested);
+		for (int i = 0; i < n; ++i) previous[i] = layouts[i];
 		oldX = x; oldY = y; oldW = w; oldH = h; oldRequested = requested;
 	}
 	return fitted;
@@ -256,7 +301,7 @@ static float Unit()
 
 static void Centre(TouchRole role, float &x, float &y, float &radius)
 {
-	const ControlLayout &L = g_layout[role];
+	ControlLayout L = ControlForRole(role);
 	RiftTouchLayout layout = { L.fx, L.fy, L.radius, L.scale };
 	RiftTouchCircle c = RiftTouchCentre(layout, SafeX(), SafeY(), SafeW(), SafeH(), Unit());
 	x = c.x; y = c.y; radius = c.r;

@@ -35,7 +35,7 @@ public final class LauncherActivity extends Activity {
     private final ArrayList<ManagedGames.Game> games = new ArrayList<>();
     private TextView status;
     private Spinner selector;
-    private Button folder, rescan, files, modImport, modSelect, packButton, touchSettings, play, cancel;
+    private Button folder, rescan, files, modImport, modSelect, packButton, touchSettings, editLayout, play, cancel;
     private final AtomicBoolean cancelImport = new AtomicBoolean();
     private boolean busy;
     private String pendingExport;
@@ -102,7 +102,7 @@ public final class LauncherActivity extends Activity {
         rescan.setEnabled(!busy && getPreferences(MODE_PRIVATE).contains("game_folder"));
         cancel.setEnabled(busy && !cancelImport.get());
         selector.setEnabled(!busy && !games.isEmpty()); play.setEnabled(!busy && !games.isEmpty());
-        touchSettings.setEnabled(!busy);
+        touchSettings.setEnabled(!busy); editLayout.setEnabled(!busy);
         modImport.setEnabled(!busy); modSelect.setEnabled(!busy && !games.isEmpty());
         packButton.setEnabled(!busy && !games.isEmpty());
     }
@@ -209,11 +209,39 @@ public final class LauncherActivity extends Activity {
                 .putInt("touch.visibility", 0).apply())
             .setNegativeButton("Cancel", null).show();
     }
+    private TouchLayout loadTouchLayout() {
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        TouchLayout layout = new TouchLayout();
+        for (int i = 0; i < TouchLayout.NAMES.length; i++) {
+            layout.x[i] = TouchLayout.clamp(prefs.getInt("layout." + TouchLayout.NAMES[i] + ".x", layout.x[i]));
+            layout.y[i] = TouchLayout.clamp(prefs.getInt("layout." + TouchLayout.NAMES[i] + ".y", layout.y[i]));
+        }
+        return layout;
+    }
+    private void saveTouchLayout(TouchLayout layout) {
+        android.content.SharedPreferences.Editor edit = getPreferences(MODE_PRIVATE).edit().putBoolean("layout.configured", true);
+        for (int i = 0; i < TouchLayout.NAMES.length; i++) {
+            edit.putInt("layout." + TouchLayout.NAMES[i] + ".x", TouchLayout.clamp(layout.x[i]));
+            edit.putInt("layout." + TouchLayout.NAMES[i] + ".y", TouchLayout.clamp(layout.y[i]));
+        }
+        edit.apply();
+    }
+    private void showTouchLayout() {
+        TouchLayout layout = loadTouchLayout();
+        TouchLayoutView preview = new TouchLayoutView(this, layout);
+        new AlertDialog.Builder(this).setTitle("Drag controls to reposition")
+            .setView(preview).setPositiveButton("Save", (dialog, which) -> saveTouchLayout(layout))
+            .setNeutralButton("Restore defaults", (dialog, which) -> saveTouchLayout(new TouchLayout()))
+            .setNegativeButton("Cancel", null).show();
+    }
     private String[] touchArguments() {
         android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
-        if (!prefs.getBoolean("touch.configured", false)) return new String[0];
-        return TouchOptions.arguments(prefs.getInt("touch.opacity", 55), prefs.getInt("touch.size", 100),
-            prefs.getInt("touch.sensitivity", 100), prefs.getInt("touch.visibility", 0));
+        ArrayList<String> args = new ArrayList<>();
+        if (prefs.getBoolean("touch.configured", false)) java.util.Collections.addAll(args,
+            TouchOptions.arguments(prefs.getInt("touch.opacity", 55), prefs.getInt("touch.size", 100),
+                prefs.getInt("touch.sensitivity", 100), prefs.getInt("touch.visibility", 0)));
+        if (prefs.getBoolean("layout.configured", false)) java.util.Collections.addAll(args, loadTouchLayout().arguments());
+        return args.toArray(new String[0]);
     }
     private ManagedGames.Game selectedGame() {
         int index = selector.getSelectedItemPosition();
