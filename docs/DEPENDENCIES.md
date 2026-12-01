@@ -1,6 +1,6 @@
 # Android dependency sources
 
-The following pinned sources are fetched by `tools/riftdeck/build-android-deps.sh` and verified by SHA-256 before extraction. They are build inputs, not redistributed binaries. The host generators are built from the preserved imported UZDoom tree; target libraries use NDK 27.0.12077973 and ARM64 API 24.
+The following pinned sources are fetched by `tools/riftdeck/build-android-deps.sh` and verified by SHA-256 before extraction. They are build inputs, not redistributed binaries. The host generators are built from the current checkout; the Android engine is built from its content-hashed staged snapshot and Android patches; target libraries use NDK 27.0.12077973 and ARM64 API 24.
 
 | Component | Source revision | Archive SHA-256 | Licence / notes |
 | --- | --- | --- | --- |
@@ -12,6 +12,6 @@ The following pinned sources are fetched by `tools/riftdeck/build-android-deps.s
 
 ZMusic's pinned source has no switch to omit its bundled FluidSynth; it also builds ADLMIDI, OPN, OPL, TiMidity and WildMIDI. The staged Android patch selects FluidSynth-lite without deleting those backends. Its library exports all 26 FluidSynth functions directly called by the adapter. Symbol presence does not prove behavioural equivalence: the patch uses the lite headers and accounts for the older settings API's success/failure return convention. Playback, soundfont handling, MIDI controls, and licence compliance for a shipped binary remain to be validated. Clang 18 reports a signed one-bit field conversion and an unused variable in this dependency; the build script leaves the warnings visible while allowing the upstream code to build. Review or correct these before release.
 
-MP3 decoding uses the packaged ARM64 mpg123 library. Other optional codec libraries, including libsndfile and its codecs, are not yet packaged. Do not use host libraries in the Android build. No third-party game data or soundfont is supplied by these scripts.
+MP3 decoding uses the packaged ARM64 mpg123 library. Other optional codec libraries, including libsndfile and its codecs, are not yet packaged. Do not use host libraries in the Android build. The APK packages the repository's `soundfont/uzdoom.sf2`; its provenance and distribution obligations remain part of the release audit. No third-party game IWAD or mod data is supplied by these scripts.
 
 The APK uses the checked-in Gradle 8.7 wrapper, with the official distribution SHA-256 pinned in its properties; Android Gradle Plugin 8.5.2 is pinned in `android/build.gradle`. The first build needs network access to obtain Gradle and plugin dependencies. Set `RIFTDECK_GRADLE_OFFLINE=1` when those dependencies are already cached.
