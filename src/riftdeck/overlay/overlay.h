@@ -11,6 +11,7 @@ typedef struct { float forward, turn, strafe; int running; } RDOverlayMovement;
 typedef struct { int running; } RDOverlayState;
 void rd_overlay_reset(RDOverlayState *state);
 RDOverlayMovement rd_overlay_move(RDOverlayState *state, const RDOverlayConfig *config, float x, float screen_y, int strafe_modifier);
+float rd_overlay_walk_scale(int analog_always_run, int running, float walk_speed, float run_speed);
 #ifdef __cplusplus
 }
 #endif

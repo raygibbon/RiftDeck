@@ -21,6 +21,9 @@ int main(void) {
     assert(m.strafe > 0.9f && m.turn == 0);
     c.modern = 0; m = rd_overlay_move(&state, &c, 1, 0, 1);
     assert(m.strafe > 0.9f && m.turn == 0);
+    assert(fabsf(rd_overlay_walk_scale(1, 0, 25, 50) - 0.5f) < 0.0001f);
+    assert(rd_overlay_walk_scale(1, 1, 25, 50) == 1.0f);
+    assert(rd_overlay_walk_scale(0, 0, 25, 50) == 1.0f);
     c.capabilities = RD_OVERLAY_MOVE; m = rd_overlay_move(&state, &c, 1, -1, 0);
     assert(m.turn == 0 && m.strafe == 0 && !m.running && m.forward > 0);
     rd_overlay_reset(&state); m = rd_overlay_move(&state, &c, 0, 0, 0);

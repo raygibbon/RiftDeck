@@ -3,6 +3,11 @@
 
 static float bound(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 void rd_overlay_reset(RDOverlayState *state) { state->running = 0; }
+float rd_overlay_walk_scale(int analog_always_run, int running, float walk_speed, float run_speed)
+{
+    if (!analog_always_run || running || run_speed <= 0.0f) return 1.0f;
+    return bound(walk_speed / run_speed, 0.0f, 1.0f);
+}
 RDOverlayMovement rd_overlay_move(RDOverlayState *state, const RDOverlayConfig *c, float x, float y, int modifier)
 {
     RDOverlayMovement out = {0};

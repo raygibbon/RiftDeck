@@ -55,6 +55,7 @@
 
 #include "c_buttons.h"
 #include "c_cvars.h"
+#include "d_buttons.h"
 #include "d_eventbase.h"
 #include "i_time.h"
 #include "keydef.h"
@@ -62,6 +63,10 @@
 #include "v_2ddrawer.h"
 #include "v_draw.h"
 #include "v_video.h"
+
+EXTERN_CVAR(Bool, cl_run);
+EXTERN_CVAR(Bool, cl_analog_run);
+extern int forwardmove[2];
 
 namespace
 {
@@ -743,6 +748,8 @@ void AddAxes(float *axes)
 		Clampf(touch_turn_speed, 0.05f, 4.0f), touch_run_on, touch_run_off, touch_move_mode == 1,
 		RD_OVERLAY_MOVE | RD_OVERLAY_TURN | RD_OVERLAY_STRAFE | RD_OVERLAY_RUN};
 	RDOverlayMovement movement = rd_overlay_move(&g_overlayState, &config, g_moveX, g_moveY, RoleHeld(ROLE_STRAFE));
+	bool running = (buttonMap.ButtonDown(Button_Speed) ^ (int)cl_run) || movement.running;
+	movement.forward *= rd_overlay_walk_scale(cl_analog_run, running, (float)forwardmove[0], (float)forwardmove[1]);
 	bool strafe = touch_move_mode == 1 || RoleHeld(ROLE_STRAFE);
 	float horizontal = strafe ? movement.strafe : movement.turn;
 	int right = strafe ? AXIS_CODE_PAD_LTHUMB_RIGHT : AXIS_CODE_PAD_RTHUMB_RIGHT;
