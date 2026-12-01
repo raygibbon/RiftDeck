@@ -91,7 +91,9 @@ APK build/verification passed; effective engine flags include `-O2 -g -DNDEBUG`
 and `-flto=thin`. OpenAL's upstream RelWithDebInfo configuration intentionally
 uses `_DEBUG` instead of `NDEBUG`. Unstripped engine symbols remain in the build
 tree. APK SHA-256 `4bcc5df0fe2c24b9654abe113c86cf14d2425256d384f66fc0570ca4bcdd325b`
-has not been installed or device-tested.
+was installed on the Redmi tablet with Cart's data-preserving upgrade after the
+user exited the game. The comparable workload and device regression tests are
+pending.
 
 On the Redmi Pad SE 8.7, Android 16, user supplied the slow Horde Level 3 menu
 or gameplay workload on the earlier installed debug-native APK. A 10-second

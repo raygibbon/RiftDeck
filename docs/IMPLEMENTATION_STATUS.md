@@ -11,8 +11,9 @@ but an extremely slow Horde Level 3 workload and starting menu. Commit
 `f1df0e395` adds selectable optimized native build profiles; the host suite and
 ARM64 APK build/verification passed. A baseline CPU sample and exact APK hash,
 limitations and outstanding device comparison are documented in
-[R07 performance](milestones/R07_PERFORMANCE.md). The optimized APK has not
-been installed or gameplay-tested; no performance improvement is yet claimed.
+[R07 performance](milestones/R07_PERFORMANCE.md). The optimized APK was
+installed without clearing app data; comparable gameplay testing is pending and
+no performance improvement is yet claimed.
 
 The checkout on `feature/android-platform` is the authoritative engine source.
 The remote branch was fetched and contained no additional commits; the seven
