@@ -18,7 +18,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
@@ -203,10 +202,10 @@ public final class LauncherActivity extends Activity {
             try {
                 if (!saves.isDirectory() && !saves.mkdirs()) throw new IOException("Cannot create save directory");
                 File oldConfig = new File(getFilesDir(), "uzdoom.ini");
-                if (!config.exists() && oldConfig.isFile()) try (InputStream in = new FileInputStream(oldConfig); FileOutputStream out = new FileOutputStream(config)) { copy(in, out); }
+                if (!config.exists() && oldConfig.isFile()) try (InputStream in = new FileInputStream(oldConfig)) { AtomicFiles.copy(in, config); }
                 for (String name : getAssets().list("engine")) {
                     File target = new File(getFilesDir(), name);
-                    try (InputStream in = getAssets().open("engine/" + name); FileOutputStream out = new FileOutputStream(target)) { copy(in, out); }
+                    try (InputStream in = getAssets().open("engine/" + name)) { AtomicFiles.copy(in, target); }
                 }
                 if (!game.hash.equals(ManagedGames.hash(game.wad))) throw new IOException("Game checksum changed; reimport it");
                 WadInfo.read(game.wad);
@@ -232,9 +231,6 @@ public final class LauncherActivity extends Activity {
                 }
             });
         }, "game-prepare").start();
-    }
-    private static void copy(InputStream in, FileOutputStream out) throws IOException {
-        byte[] buffer = new byte[65536]; int n; while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
     }
     @Override protected void onDestroy() {
         cancelImport.set(true);
