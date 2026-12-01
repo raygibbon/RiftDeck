@@ -5,6 +5,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -13,7 +14,7 @@ import java.util.Comparator;
 import java.util.Locale;
 
 final class ManagedGames {
-    interface Progress { void update(long bytes); }
+    interface Progress { void update(long bytes) throws IOException; }
     static final class Game {
         final File wad; final WadInfo info; final String hash;
         Game(File wad, WadInfo info, String hash) { this.wad = wad; this.info = info; this.hash = hash; }
@@ -35,10 +36,13 @@ final class ManagedGames {
     }
     static String safeName(String name) throws IOException {
         if (name == null) throw new IOException("Selected file has no name");
-        name = name.replaceAll("[^A-Za-z0-9._-]", "_");
         if (name.equals(".") || name.equals("..") || !name.toLowerCase(Locale.ROOT).endsWith(".wad"))
             throw new IOException("Expected a WAD filename");
-        if (name.length() > 120) throw new IOException("WAD filename is too long");
+        if (name.indexOf('/') >= 0 || name.indexOf('\\') >= 0)
+            throw new IOException("WAD filename contains a path separator");
+        for (int i = 0; i < name.length(); i++)
+            if (Character.isISOControl(name.charAt(i))) throw new IOException("WAD filename contains a control character");
+        if (name.getBytes(StandardCharsets.UTF_8).length > 240) throw new IOException("WAD filename is too long");
         return name;
     }
     static Game importGame(File root, String original, InputStream in, long expected, Progress progress) throws IOException {
@@ -48,6 +52,7 @@ final class ManagedGames {
         try {
             MessageDigest digest = digest(); long total = 0; int n; byte[] buf = new byte[65536];
             try (FileOutputStream out = new FileOutputStream(temp)) {
+                progress.update(0);
                 while ((n = in.read(buf)) != -1) {
                     total += n;
                     if (total > 0xffffffffL || root.getUsableSpace() < n + 16L * 1024 * 1024)
@@ -56,10 +61,12 @@ final class ManagedGames {
                 }
                 out.getFD().sync();
             }
+            progress.update(total);
             if (expected >= 0 && expected != total) throw new IOException("Imported size differs from provider size");
             WadInfo info = WadInfo.read(temp);
             String hash = hex(digest.digest());
             if (!hash.equals(hash(temp))) throw new IOException("Imported file checksum verification failed");
+            progress.update(total);
             File dir = new File(root, hash);
             if (!dir.isDirectory() && !dir.mkdir()) throw new IOException("Cannot create game directory");
             File target = new File(dir, name);

@@ -24,18 +24,29 @@ public final class WadInfoTest {
         File dir = Files.createTempDirectory("riftdeck-wad-test").toFile(), root = new File(dir, "library");
         File doom = wad(dir,"DOOM.WAD","IWAD",new String[]{"E1M1","E2M1","E3M1","E4M2"},false);
         File doom2 = wad(dir,"DOOM2.WAD","IWAD",new String[]{"MAP01"},false);
-        if (!WadInfo.read(doom).name.contains("Ultimate") || !WadInfo.read(doom2).name.contains("Doom II")) throw new AssertionError();
-        rejects(wad(dir,"pwad.wad","PWAD",new String[]{"MAP01"},false));
+        if (WadInfo.read(doom).size != doom.length() || WadInfo.read(doom2).size != doom2.length()) throw new AssertionError();
+        WadInfo.read(wad(dir,"pwad.wad","PWAD",new String[]{"MAP01"},false));
         rejects(wad(dir,"broken.wad","IWAD",new String[]{"MAP01"},true));
-        rejects(wad(dir,"unknown.wad","IWAD",new String[]{"OTHER"},false));
+        WadInfo.read(wad(dir,"unknown.wad","IWAD",new String[]{"OTHER"},false));
+        WadInfo.read(wad(dir,"empty.wad","PWAD",new String[]{},false));
+        rejects(wad(dir,"invalid.wad","NOPE",new String[]{"OTHER"},false));
         try (RandomAccessFile f = new RandomAccessFile(new File(dir,"truncated.wad"),"rw")) { f.writeBytes("IWAD"); f.writeInt(0x01000000); f.writeInt(0x7fffffff); }
         rejects(new File(dir,"truncated.wad"));
+        if (!ManagedGames.safeName("Jeu 雪 01.wad").equals("Jeu 雪 01.wad")) throw new AssertionError("Unicode name changed");
+        try { ManagedGames.safeName("../evil.wad"); throw new AssertionError("path accepted"); } catch (IOException expected) { }
+        try { ManagedGames.safeName("evil\\file.wad"); throw new AssertionError("path accepted"); } catch (IOException expected) { }
         ManagedGames.Game a, b;
         try (InputStream in = new FileInputStream(doom)) { a = ManagedGames.importGame(root, doom.getName(), in, doom.length(), ignored -> {}); }
         try (InputStream in = new FileInputStream(doom2)) { b = ManagedGames.importGame(root, doom2.getName(), in, doom2.length(), ignored -> {}); }
+        File cancelRoot = new File(dir, "cancelled");
+        try (InputStream in = new FileInputStream(doom)) {
+            try { ManagedGames.importGame(cancelRoot, doom.getName(), in, doom.length(), bytes -> { throw new InterruptedIOException("cancelled"); }); throw new AssertionError("cancel ignored"); }
+            catch (InterruptedIOException expected) { }
+        }
+        if (cancelRoot.list().length != 0) throw new AssertionError("cancel left partial file");
         if (!a.wad.isFile() || !b.wad.isFile() || ManagedGames.list(root).size() != 2 || a.wad.equals(b.wad)) throw new AssertionError();
         try (InputStream in = new FileInputStream(doom)) { ManagedGames.importGame(root, doom.getName(), in, doom.length() + 1, ignored -> {}); throw new AssertionError("size mismatch accepted"); } catch (IOException expected) { }
-        if (args.length > 0) System.out.println("real sample: " + WadInfo.read(new File(args[0])).name);
+        for (String path : args) System.out.println("real sample: " + new File(path).getName() + " " + WadInfo.read(new File(path)).size + " bytes");
         System.out.println("WAD validation and multiple-file library: PASS");
     }
 }

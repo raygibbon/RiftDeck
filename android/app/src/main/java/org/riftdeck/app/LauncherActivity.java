@@ -19,6 +19,8 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.ArrayList;
 import java.util.Locale;
 
@@ -29,7 +31,8 @@ public final class LauncherActivity extends Activity {
     private final ArrayList<ManagedGames.Game> games = new ArrayList<>();
     private TextView status;
     private Spinner selector;
-    private Button folder, files, play;
+    private Button folder, files, play, cancel;
+    private final AtomicBoolean cancelImport = new AtomicBoolean();
     private boolean busy;
     private File library() { return new File(getFilesDir(), "iwads"); }
 
@@ -56,6 +59,9 @@ public final class LauncherActivity extends Activity {
             catch (Exception e) { showGames("Cannot open file picker: " + message(e)); }
         });
         layout.addView(files);
+        cancel = new Button(this); cancel.setText("Cancel import");
+        cancel.setOnClickListener(v -> { cancelImport.set(true); cancel.setEnabled(false); status.setText("Cancelling import…"); });
+        layout.addView(cancel);
         selector = new Spinner(this); layout.addView(selector);
         play = new Button(this); play.setText("Play selected game");
         play.setOnClickListener(v -> startSelectedGame()); layout.addView(play);
@@ -65,6 +71,7 @@ public final class LauncherActivity extends Activity {
     private static String message(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
     private void showGames(String text) {
         status.setText(text); folder.setEnabled(!busy); files.setEnabled(!busy);
+        cancel.setEnabled(busy && !cancelImport.get());
         selector.setEnabled(!busy && !games.isEmpty()); play.setEnabled(!busy && !games.isEmpty());
     }
     private void refresh(String text) {
@@ -101,7 +108,7 @@ public final class LauncherActivity extends Activity {
         return result;
     }
     private void importSources(Uri tree, ArrayList<Uri> selected) {
-        busy = true; showGames("Reading selected documents…");
+        cancelImport.set(false); busy = true; showGames("Reading selected documents…");
         new Thread(() -> {
             int imported = 0; ArrayList<String> errors = new ArrayList<>();
             try {
@@ -112,10 +119,12 @@ public final class LauncherActivity extends Activity {
                 }
                 if (sources.isEmpty()) errors.add("No WAD files found");
                 for (Source source : sources) {
+                    if (cancelImport.get()) { errors.add("Import cancelled"); break; }
                     try (InputStream in = getContentResolver().openInputStream(source.uri)) {
                         if (in == null) throw new IOException("Cannot open document");
                         final long[] last = {0};
                         ManagedGames.Game game = ManagedGames.importGame(library(), source.name, in, source.size, bytes -> {
+                            if (cancelImport.get()) throw new InterruptedIOException("Import cancelled");
                             if (bytes - last[0] >= 1024 * 1024) {
                                 last[0] = bytes;
                                 runOnUiThread(() -> { if (!isDestroyed()) status.setText("Importing " + source.name + ": " + (bytes / 1048576) + " MB"); });
@@ -124,6 +133,7 @@ public final class LauncherActivity extends Activity {
                         Log.i(TAG, "Imported " + game.wad.getName() + ", " + game.info.size + " bytes, preliminary identification " + game.info.name + ", SHA-256 " + game.hash);
                         imported++;
                     } catch (Exception e) { errors.add(source.name + ": " + message(e)); }
+                    if (cancelImport.get()) break;
                 }
             } catch (Exception e) { errors.add(message(e)); }
             final String result = "Imported or verified " + imported + " game(s)." +
@@ -135,7 +145,7 @@ public final class LauncherActivity extends Activity {
         int selected = selector.getSelectedItemPosition();
         if (busy || selected < 0 || selected >= games.size()) return;
         ManagedGames.Game game = games.get(selected);
-        busy = true; showGames("Preparing " + game.info.name + "…");
+        busy = true; showGames("Preparing " + game.info.name + "…"); cancel.setEnabled(false);
         new Thread(() -> {
             String error = null; File profile = new File(getFilesDir(), "profiles/" + game.hash);
             File saves = new File(profile, "saves"), config = new File(profile, "uzdoom.ini");
