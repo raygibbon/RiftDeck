@@ -10,6 +10,7 @@
 #define RIFTDECK_TOUCH_LOGIC_H
 
 #include <math.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -24,6 +25,23 @@ typedef struct { float fx, fy, radius, scale; } RiftTouchLayout;
 typedef struct { float x, y, r; } RiftTouchCircle;
 
 typedef struct { float fwd, side, mag; int digital; } RiftTouchStick;
+
+/* A GUI mouse press has exactly one touch owner. */
+typedef struct { int active; int64_t id; } RiftTouchMenuOwner;
+static int RiftTouchMenuBegin(RiftTouchMenuOwner *owner, int64_t id)
+{
+    if (owner->active) return 0;
+    owner->active = 1; owner->id = id; return 1;
+}
+static int RiftTouchMenuEnd(RiftTouchMenuOwner *owner, int64_t id)
+{
+    if (!owner->active || owner->id != id) return 0;
+    owner->active = 0; return 1;
+}
+static int RiftTouchMenuCancel(RiftTouchMenuOwner *owner)
+{
+    int held = owner->active; owner->active = 0; return held;
+}
 
 static float RiftTouchClampf(float v, float lo, float hi)
 {

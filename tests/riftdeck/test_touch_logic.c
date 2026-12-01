@@ -9,6 +9,17 @@ static int closef(float a, float b) { return fabsf(a - b) < 1e-4f; }
 
 int main(void)
 {
+    /* A second finger cannot steal a menu press or release the first. */
+    RiftTouchMenuOwner owner = {0, 0};
+    assert(RiftTouchMenuBegin(&owner, 10));
+    assert(!RiftTouchMenuBegin(&owner, 11));
+    assert(!RiftTouchMenuEnd(&owner, 11));
+    assert(RiftTouchMenuEnd(&owner, 10));
+    assert(!RiftTouchMenuEnd(&owner, 10));
+    assert(RiftTouchMenuBegin(&owner, 11));
+    assert(RiftTouchMenuCancel(&owner));
+    assert(!RiftTouchMenuCancel(&owner));
+
     /* clamp */
     assert(closef(RiftTouchClampf(5, 0, 1), 1));
     assert(closef(RiftTouchClampf(-5, 0, 1), 0));

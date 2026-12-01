@@ -158,8 +158,7 @@ struct Finger
 };
 
 // menu-mode plain tap (not on a control): forwarded as GUI click
-static RiftDeckTouch::FingerID g_menuTapFinger = 0;
-static bool g_menuTapActive = false;
+static RiftTouchMenuOwner g_menuTap = {};
 static float g_menuTapX = 0.0f, g_menuTapY = 0.0f;
 
 static Finger g_fingers[MAX_FINGERS];
@@ -472,6 +471,8 @@ unsigned ControllerCount() { return g_controllerCount; }
 
 void FingerDown(FingerID id, float nx, float ny)
 {
+	// Hidden controls must not claim touches or activate invisible buttons.
+	if (!Visible()) return;
 	// physical liveness for synthetic-mouse suppression (touch_tracker)
 	if (FindTracked(id) < 0 && g_trackedCount < MAX_TRACKED_TOUCH) g_tracked[g_trackedCount++] = id;
 	g_lastTouchMs = I_msTime();
@@ -486,9 +487,10 @@ void FingerDown(FingerID id, float nx, float ny)
 	{
 		if (g_menuMode)
 		{
+			// A GUI mouse press has one owner until its matching release.
+			if (!RiftTouchMenuBegin(&g_menuTap, id)) return;
 			// plain tap on empty menu space -> GUI click (menu pixels intact),
 			// not an arbitrary hidden navigation region; no gameplay leakage.
-			g_menuTapActive = true; g_menuTapFinger = id;
 			g_menuTapX = px; g_menuTapY = py;
 			event_t ev{}; ev.type = EV_GUI_Event; ev.subtype = EV_GUI_LButtonDown;
 			ev.data1 = (int16_t)px; ev.data2 = (int16_t)py;
@@ -549,9 +551,8 @@ void FingerUp(FingerID id, bool cancelled)
 	(void)cancelled; // SDL2 has no FINGER_CANCELED; any release releases
 
 	// finish a pending menu tap
-	if (g_menuTapActive && g_menuTapFinger == id)
+	if (RiftTouchMenuEnd(&g_menuTap, id))
 	{
-		g_menuTapActive = false;
 		event_t ev{}; ev.type = EV_GUI_Event; ev.subtype = EV_GUI_LButtonUp;
 		ev.data1 = (int16_t)g_menuTapX; ev.data2 = (int16_t)g_menuTapY;
 		D_PostEvent(&ev);
@@ -582,7 +583,12 @@ void ClearAll()
 	g_heldCount = 0;
 	memset(g_fingers, 0, sizeof(g_fingers));
 	g_trackedCount = 0; g_lastTouchMs = 0;
-	g_menuTapActive = false; g_menuTapFinger = 0;
+	if (RiftTouchMenuCancel(&g_menuTap))
+	{
+		event_t ev{}; ev.type = EV_GUI_Event; ev.subtype = EV_GUI_LButtonUp;
+		ev.data1 = (int16_t)g_menuTapX; ev.data2 = (int16_t)g_menuTapY;
+		D_PostEvent(&ev);
+	}
 	g_moveX = g_moveY = 0.0f; g_analogX = g_analogY = 0.0f;
 	// also clear everything UZDoom thinks is held, including physical input
 	buttonMap.ResetButtonStates();
