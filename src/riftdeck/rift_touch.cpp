@@ -179,6 +179,7 @@ static uint64_t g_lastTouchMs = 0;
 static int g_winW = 960, g_winH = 540;     // window pixels (SDL)
 static int g_safeX = 0, g_safeY = 0;       // safe area in screen pixels
 static int g_safeW = 960, g_safeH = 540;
+static bool g_hasExplicitSafeArea = false;
 
 static float Clampf(float v, float lo, float hi) { return RiftTouchClampf(v, lo, hi); }
 
@@ -223,11 +224,8 @@ static void WindowRectToScreen(int wx, int wy, int ww, int wh, int &sx, int &sy,
 // a resize or first touch).
 static void SyncSafeFromScreen()
 {
-	if (g_safeW <= 1 || g_safeH <= 1)
-	{
-		g_safeX = 0; g_safeY = 0;
-		g_safeW = ScreenW(); g_safeH = ScreenH();
-	}
+	RiftTouchSyncSafe(&g_safeX, &g_safeY, &g_safeW, &g_safeH,
+		g_hasExplicitSafeArea, ScreenW(), ScreenH());
 }
 
 static float SafeX() { return (float)g_safeX; }
@@ -464,10 +462,13 @@ namespace RiftDeckTouch
 
 void SetWindowSize(int width, int height)
 {
+	// A resize invalidates window-relative insets; a repeated finger-down with
+	// unchanged dimensions must not discard a platform-provided safe area.
+	if ((width > 0 && width != g_winW) || (height > 0 && height != g_winH))
+		g_hasExplicitSafeArea = false;
 	if (width > 0) g_winW = width;
 	if (height > 0) g_winH = height;
-	// default safe area == full screen (see SDL2 note in header)
-	g_safeX = 0; g_safeY = 0; g_safeW = ScreenW(); g_safeH = ScreenH();
+	SyncSafeFromScreen();
 }
 
 void SetSafeArea(int x, int y, int width, int height)
@@ -475,9 +476,11 @@ void SetSafeArea(int x, int y, int width, int height)
 	// input is window pixels; store in screen pixels
 	int sx, sy, sw, sh;
 	WindowRectToScreen(x, y, width, height, sx, sy, sw, sh);
-	g_safeX = sx; g_safeY = sy;
-	if (sw > 0) g_safeW = sw;
-	if (sh > 0) g_safeH = sh;
+	if (sw > 0 && sh > 0)
+	{
+		g_safeX = sx; g_safeY = sy; g_safeW = sw; g_safeH = sh;
+		g_hasExplicitSafeArea = true;
+	}
 }
 
 void SetControllerCount(unsigned count)

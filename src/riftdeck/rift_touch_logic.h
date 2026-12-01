@@ -105,6 +105,15 @@ static int RiftTouchLayoutValid(const RiftTouchCircle *circles, int n)
     return 1;
 }
 
+/* Keep the default safe area aligned with the current framebuffer. */
+static void RiftTouchSyncSafe(int *x, int *y, int *w, int *h,
+                              int explicitArea, int screenW, int screenH)
+{
+    if (!explicitArea || *w <= 1 || *h <= 1) {
+        *x = 0; *y = 0; *w = screenW; *h = screenH;
+    }
+}
+
 /* Limit the common scale so visible circles and their hitboxes do not
    heavily overlap. The same fitted unit must be used for both. */
 static float RiftTouchFitUnit(const RiftTouchLayout *layouts, int n,

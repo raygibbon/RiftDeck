@@ -88,6 +88,14 @@ int main(void)
     two[1] = (RiftTouchCircle){400, 100, 50};
     assert(RiftTouchLayoutValid(two, 2));  /* separated */
 
+    /* Framebuffer changes after initialization update the default area. */
+    int safeX = 0, safeY = 0, safeW = 640, safeH = 480;
+    RiftTouchSyncSafe(&safeX, &safeY, &safeW, &safeH, 0, 1340, 800);
+    assert(safeW == 1340 && safeH == 800);
+    safeX = 20; safeY = 10; safeW = 1200; safeH = 700;
+    RiftTouchSyncSafe(&safeX, &safeY, &safeW, &safeH, 1, 1340, 800);
+    assert(safeX == 20 && safeY == 10 && safeW == 1200 && safeH == 700);
+
     /* Oversized controls fit without changing the geometry used for hit tests. */
     RiftTouchLayout pair[2] = {{0.4f, 0.5f, 0.2f, 1.0f}, {0.6f, 0.5f, 0.2f, 1.0f}};
     float fitted = RiftTouchFitUnit(pair, 2, 0, 0, 800, 600, 1200);
