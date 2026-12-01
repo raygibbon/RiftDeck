@@ -211,3 +211,18 @@ Physical acceptance and independent human review remain pending. Next: verify
 USB/Bluetooth and native touch behavior on an available device, implement
 standalone package and import lifecycle support, and continue R2–R9. The SDL
 patch and touch changes are not full controller or touch implementations.
+
+R1 continuation: commits `4d45f4075` and `98becdb5b` add structural
+`.iwad`, `.pk3`, and `.ipk3` candidate imports, preserve Unicode filenames,
+reject unsafe ZIP entry paths and bound archive metadata, and test cancellation
+after a staged copy begins. UZDoom still determines whether a candidate is an
+actual supported game; `.ipk7`, interactive SAF cancellation/recreation,
+standalone gameplay and companion-resource handling remain NOT RUN or
+unimplemented. PASS Java host fixtures including ZIP traversal; PASS Android
+debug APK packaging and APK verification. The latest APK SHA-256 is
+`3325d6d2dce65f632f2a70818ed01228f6d09706fed42308ff8fc4e664bf81e5`;
+its native engine is from `b6894cb41056` and its launcher contains the
+subsequent package-import edits. It has NOT been installed or exercised on a
+device. Next: implement lifecycle-safe import and standalone package device
+validation, then complete mod catalog and ordered profile integration; retain
+all outstanding R0–R9/AR0–AR5 work and human/physical acceptance requirements.
