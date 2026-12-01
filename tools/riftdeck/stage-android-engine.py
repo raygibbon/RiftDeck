@@ -38,7 +38,9 @@ try:
             data = src.read_bytes()
             digest.update(b'F' + len(data).to_bytes(8, 'big') + data)
             digest.update(bytes([bool(src.stat().st_mode & 0o111)]))
-            shutil.copy2(src, dst)
+            # Hash and write the same bytes, even if the checkout changes mid-copy.
+            dst.write_bytes(data)
+            shutil.copystat(src, dst)
     key = digest.hexdigest()
     marker = stage / '.riftdeck-staged'
     if marker.is_file() and marker.read_text().strip() == key:
