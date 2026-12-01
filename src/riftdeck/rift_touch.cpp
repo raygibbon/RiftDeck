@@ -236,8 +236,23 @@ static float SafeH() { SyncSafeFromScreen(); return (float)(g_safeH > 0 ? g_safe
 
 static float Unit()
 {
-	float shortest = SafeW() < SafeH() ? SafeW() : SafeH();
-	return shortest * Clampf(touch_scale, 0.5f, 2.0f) * Clampf(touch_size, 0.5f, 2.0f);
+	float w = SafeW(), h = SafeH(), x = SafeX(), y = SafeY();
+	float shortest = w < h ? w : h;
+	float requested = shortest * Clampf(touch_scale, 0.5f, 2.0f) * Clampf(touch_size, 0.5f, 2.0f);
+	static float oldX = -1, oldY = -1, oldW = -1, oldH = -1, oldRequested = -1, fitted = 0;
+	if (x != oldX || y != oldY || w != oldW || h != oldH || requested != oldRequested)
+	{
+		RiftTouchLayout layouts[NUM_ROLES];
+		int n = 0;
+		for (int i = 1; i <= ROLE_MENU; ++i)
+		{
+			const ControlLayout &L = g_layout[i];
+			layouts[n++] = {L.fx, L.fy, L.radius, L.scale};
+		}
+		fitted = RiftTouchFitUnit(layouts, n, x, y, w, h, requested);
+		oldX = x; oldY = y; oldW = w; oldH = h; oldRequested = requested;
+	}
+	return fitted;
 }
 
 static void Centre(TouchRole role, float &x, float &y, float &radius)

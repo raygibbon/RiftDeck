@@ -105,6 +105,26 @@ static int RiftTouchLayoutValid(const RiftTouchCircle *circles, int n)
     return 1;
 }
 
+/* Limit the common scale so visible circles and their hitboxes do not
+   heavily overlap. The same fitted unit must be used for both. */
+static float RiftTouchFitUnit(const RiftTouchLayout *layouts, int n,
+                              float x, float y, float w, float h, float requested)
+{
+    RiftTouchCircle circles[32];
+    float lo = 0.0f, hi = requested;
+    int iteration, i;
+    if (!layouts || n <= 0 || n > 32 || !isfinite(requested) || requested <= 0.0f) return 0.0f;
+    for (iteration = 0; iteration < 22; ++iteration) {
+        float unit = iteration == 0 ? hi : (lo + hi) * 0.5f;
+        for (i = 0; i < n; ++i) circles[i] = RiftTouchCentre(layouts[i], x, y, w, h, unit);
+        if (RiftTouchLayoutValid(circles, n)) {
+            lo = unit;
+            if (iteration == 0) return unit;
+        } else hi = unit;
+    }
+    return lo;
+}
+
 #ifdef __cplusplus
 }
 #endif

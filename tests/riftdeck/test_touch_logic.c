@@ -88,6 +88,15 @@ int main(void)
     two[1] = (RiftTouchCircle){400, 100, 50};
     assert(RiftTouchLayoutValid(two, 2));  /* separated */
 
+    /* Oversized controls fit without changing the geometry used for hit tests. */
+    RiftTouchLayout pair[2] = {{0.4f, 0.5f, 0.2f, 1.0f}, {0.6f, 0.5f, 0.2f, 1.0f}};
+    float fitted = RiftTouchFitUnit(pair, 2, 0, 0, 800, 600, 1200);
+    assert(fitted > 0 && fitted < 1200);
+    two[0] = RiftTouchCentre(pair[0], 0, 0, 800, 600, fitted);
+    two[1] = RiftTouchCentre(pair[1], 0, 0, 800, 600, fitted);
+    assert(RiftTouchLayoutValid(two, 2));
+    assert(closef(RiftTouchFitUnit(pair, 2, 0, 0, 800, 600, 100), 100));
+
     printf("test_touch_logic: OK\n");
     return 0;
 }
