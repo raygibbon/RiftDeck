@@ -199,6 +199,12 @@ public final class LauncherActivity extends Activity {
         SeekBar opacity = settingSlider(panel, "Opacity", 5, 100, prefs.getInt("touch.opacity", 35));
         SeekBar size = settingSlider(panel, "Control size", 50, 200, prefs.getInt("touch.size", 100));
         SeekBar sensitivity = settingSlider(panel, "Aim sensitivity", 5, 400, prefs.getInt("touch.sensitivity", 100));
+        SeekBar aimVertical = settingSlider(panel, "Vertical aim relative to horizontal", 5, 400, prefs.getInt("touch.aim_vertical", 100));
+        SeekBar aimStart = settingSlider(panel, "Swipe area starts from left", 0, 100, prefs.getInt("touch.aim_start", 45));
+        android.widget.CheckBox invertVertical = new android.widget.CheckBox(this); invertVertical.setText("Invert vertical swipe");
+        invertVertical.setChecked(prefs.getBoolean("touch.invert_vertical", false)); panel.addView(invertVertical);
+        android.widget.CheckBox floating = new android.widget.CheckBox(this); floating.setText("Floating movement stick");
+        floating.setChecked(prefs.getBoolean("touch.floating", false)); panel.addView(floating);
         SeekBar turnSpeed = settingSlider(panel, "Turn speed", 5, 400, prefs.getInt("touch.turn_speed", 100));
         SeekBar moveSpeed = settingSlider(panel, "Movement sensitivity", 5, 400, prefs.getInt("touch.move_sensitivity", 100));
         SeekBar runOn = settingSlider(panel, "Run starts", 1, 100, prefs.getInt("touch.run_on", 80));
@@ -219,6 +225,9 @@ public final class LauncherActivity extends Activity {
             .setPositiveButton("Save", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
                 .putInt("touch.opacity", opacity.getProgress() + 5).putInt("touch.size", size.getProgress() + 50)
                 .putInt("touch.sensitivity", sensitivity.getProgress() + 5)
+                .putInt("touch.aim_vertical", aimVertical.getProgress() + 5).putBoolean("touch.invert_vertical", invertVertical.isChecked())
+                .putInt("touch.aim_start", aimStart.getProgress())
+                .putBoolean("touch.floating", floating.isChecked())
                 .putInt("touch.turn_speed", turnSpeed.getProgress() + 5).putInt("touch.deadzone", deadzone.getProgress())
                 .putInt("touch.move_sensitivity", moveSpeed.getProgress() + 5).putInt("touch.run_on", runOn.getProgress() + 1)
                 .putInt("touch.run_off", Math.min(runOff.getProgress(), runOn.getProgress() + 1))
@@ -226,6 +235,8 @@ public final class LauncherActivity extends Activity {
                 .putInt("touch.visibility", visibility.getSelectedItemPosition()).apply())
             .setNeutralButton("Restore defaults", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
                 .putInt("touch.opacity", 35).putInt("touch.size", 100).putInt("touch.sensitivity", 100)
+                .putInt("touch.aim_vertical", 100).putBoolean("touch.invert_vertical", false).putBoolean("touch.floating", false)
+                .putInt("touch.aim_start", 45)
                 .putInt("touch.turn_speed", 100).putInt("touch.deadzone", 15).putInt("touch.mode", 0)
                 .putInt("touch.move_sensitivity", 100).putInt("touch.run_on", 80).putInt("touch.run_off", 72)
                 .putInt("touch.visibility", 0).apply())
@@ -292,7 +303,9 @@ public final class LauncherActivity extends Activity {
             TouchOptions.arguments(prefs.getInt("touch.opacity", 35), prefs.getInt("touch.size", 100),
                 prefs.getInt("touch.sensitivity", 100), prefs.getInt("touch.visibility", 0),
                 prefs.getInt("touch.mode", 0), prefs.getInt("touch.turn_speed", 100), prefs.getInt("touch.deadzone", 15),
-                prefs.getInt("touch.move_sensitivity", 100), prefs.getInt("touch.run_on", 80), prefs.getInt("touch.run_off", 72)));
+                prefs.getInt("touch.move_sensitivity", 100), prefs.getInt("touch.run_on", 80), prefs.getInt("touch.run_off", 72),
+                prefs.getBoolean("touch.floating", false), prefs.getInt("touch.aim_vertical", 100), prefs.getBoolean("touch.invert_vertical", false),
+                prefs.getInt("touch.aim_start", 45)));
         if (prefs.getBoolean("layout.configured", false)) java.util.Collections.addAll(args, loadTouchLayout().arguments());
         return args.toArray(new String[0]);
     }

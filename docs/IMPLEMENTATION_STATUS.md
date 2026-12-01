@@ -484,3 +484,19 @@ horizontal/vertical swipe settings, floating stick, capability-driven actions,
 compact combined weapon selector, native-resolution drawing, full migration
 coverage, physical controller and multiscreen device evidence remain open. No
 commercial-quality or milestone acceptance is claimed.
+
+Overlay device checkpoint: APK SHA-256
+`dfa619f7e115a8776213449b85acd326903f61512a3256c2c1a28099e2686c0e`
+was built and installed with a data-preserving update. On the Redmi tablet the
+launcher and editing dialog opened, displaying global opacity and selected
+control size/opacity sliders; gameplay title/menu rendering showed the overlay.
+The existing user layout was retained. The observed gameplay outlines were too
+thin and the editor remains visually basic. The follow-up adds thicker outlines,
+optional floating movement, and configurable vertical swipe/inversion and
+right-side swipe boundary; those changes have host tests but require a new build
+and device validation. The game was in use during inspection, so no further
+input was injected. Gameplay running, resizing persistence, multitouch,
+controller transitions, multiple screen sizes and 30/60/90/120 Hz remain NOT
+RUN. The native-display-resolution renderer, shared editor geometry, complete
+portable input/action core, combined weapon selector, full accessibility and
+capability filtering remain unfinished.

@@ -88,6 +88,10 @@ CVAR(Float, touch_turn_speed, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Float, touch_move_sensitivity, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Float, touch_run_on, 0.80f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Float, touch_run_off, 0.72f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Bool, touch_floating, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, touch_aim_vertical, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Bool, touch_aim_invert_vertical, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, touch_aim_start, 0.45f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 // Normalized control centers, persisted by UZDoom and editable in the launcher.
 #define TOUCH_POSITION(name, x, y) \
     CVAR(Float, touch_##name##_x, x, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
@@ -239,6 +243,7 @@ struct Finger
 	float lastX, lastY;     // screen-space pixels
 	float lastNX, lastNY;   // last normalized window coords (swipe deltas)
 	float aimRemainderX, aimRemainderY;
+	float originX, originY;
 };
 
 // menu-mode plain tap (not on a control): forwarded as GUI click
@@ -441,6 +446,7 @@ static void RecomputeMove()
 		Finger &f = g_fingers[i];
 		if (!f.active || f.role != ROLE_MOVE) continue;
 		float cx, cy, r; Centre(ROLE_MOVE, cx, cy, r);
+		if (touch_floating && !g_menuMode) { cx = f.originX; cy = f.originY; }
 		float dx = (f.lastX - cx) / (r > 1.0f ? r : 1.0f);
 		float dy = (f.lastY - cy) / (r > 1.0f ? r : 1.0f);
 		float len = sqrtf(dx * dx + dy * dy);
@@ -531,7 +537,7 @@ static void SwipeAim(Finger &finger, float dnx, float dny)
 	if (g_menuMode) return;
 	float sens = Clampf(touch_sensitivity, 0.05f, 8.0f);
 	float dx = dnx * AIM_REFERENCE * sens;
-	float dy = dny * AIM_REFERENCE * sens;
+	float dy = dny * AIM_REFERENCE * sens * Clampf(touch_aim_vertical, 0.05f, 4.0f) * (touch_aim_invert_vertical ? -1.0f : 1.0f);
 	int ix = RiftTouchAimDelta(dx, &finger.aimRemainderX);
 	int iy = RiftTouchAimDelta(dy, &finger.aimRemainderY);
 	if (ix || iy) PostMouseMove(ix, iy);
@@ -613,6 +619,9 @@ void FingerDown(FingerID id, float nx, float ny)
 	float px, py; WindowToScreen(nx, ny, px, py);
 
 	TouchRole role = Pick(px, py);
+	if (role == ROLE_NONE && !g_menuMode && touch_floating && !RoleHeld(ROLE_MOVE) && nx < 0.45f && ny > 0.35f)
+		role = ROLE_MOVE;
+	if (role == ROLE_MOVE && !g_menuMode && touch_floating && RoleHeld(ROLE_MOVE)) return;
 	if (role == ROLE_NONE)
 	{
 		if (g_menuMode)
@@ -627,7 +636,8 @@ void FingerDown(FingerID id, float nx, float ny)
 			D_PostEvent(&ev);
 			return;
 		}
-		role = ROLE_SWIPE; // unoccupied area = implicit swipe-to-aim surface
+		if (nx < Clampf(touch_aim_start, 0.0f, 1.0f)) return;
+		role = ROLE_SWIPE; // unoccupied right-side aim surface
 	}
 
 	for (int i = 0; i < MAX_FINGERS; ++i)
@@ -637,6 +647,7 @@ void FingerDown(FingerID id, float nx, float ny)
 			g_fingers[i].id = id;
 			g_fingers[i].role = role;
 			g_fingers[i].lastX = px; g_fingers[i].lastY = py;
+			g_fingers[i].originX = px; g_fingers[i].originY = py;
 			g_fingers[i].lastNX = nx; g_fingers[i].lastNY = ny;
 			g_fingers[i].aimRemainderX = g_fingers[i].aimRemainderY = 0.0f;
 
@@ -803,7 +814,7 @@ static void AddCircleOutline(F2DDrawer *d, float cx, float cy, float r, uint32_t
 	{
 		float ang = 6.28318530718f * (float)i / (float)SEG;
 		DVector2 cur(cx + cosf(ang) * r, cy + sinf(ang) * r);
-		if (i > 0) d->AddLine(prev, cur, nullptr, color, alpha);
+		if (i > 0) d->AddThickLine(prev, cur, 1.5, color, alpha);
 		prev = cur;
 	}
 }
@@ -828,7 +839,7 @@ static void AddFilledCircle(F2DDrawer *d, float cx, float cy, float r, uint32_t 
 
 static void AddLineC(F2DDrawer *d, float x1, float y1, float x2, float y2, uint32_t color, uint8_t alpha)
 {
-	d->AddLine(DVector2(x1, y1), DVector2(x2, y2), nullptr, color, alpha);
+	d->AddThickLine(DVector2(x1, y1), DVector2(x2, y2), 1.7, color, alpha);
 }
 
 static const int FG_RGB = 0xE1EBF0;   // light stroke
@@ -837,6 +848,9 @@ static const int FILL_RGB = 0x181E24;  // translucent charcoal
 static void DrawControl(F2DDrawer *d, TouchRole role, float opacity)
 {
 	float cx, cy, r; Centre(role, cx, cy, r);
+	if (role == ROLE_MOVE && touch_floating && !g_menuMode)
+		for (int i = 0; i < MAX_FINGERS; ++i) if (g_fingers[i].active && g_fingers[i].role == ROLE_MOVE)
+		{ cx = g_fingers[i].originX; cy = g_fingers[i].originY; break; }
 	bool held = RoleHeld(role);
 	bool moveLive = role == ROLE_MOVE && (g_moveX != 0.0f || g_moveY != 0.0f);
 	bool active = held || moveLive;
