@@ -183,3 +183,31 @@ build and script-level incremental checks in a workspace with adequate free
 space; improve standalone package handling and import lifecycle, investigate
 SDL2 HID receiver registration, and continue independent R2–R9 work. No
 independent human or physical milestone acceptance is claimed.
+
+### Continued engineering evidence
+
+PASS: clean default-directory full `tools/riftdeck/build-android.sh` with pinned
+NDK and wrapper, including checksum-keyed dependency staging, native touch
+compilation and patched SDL Java; then PASS: two full build-script invocations
+on unchanged checkout `b6894cb41056`, the second reporting all five dependency
+snapshots and engine snapshot unchanged. Logs: `/tmp/riftdeck-verified-build.log`,
+`/tmp/riftdeck-current-build.log`, `/tmp/riftdeck-incremental-build.log`.
+Engine snapshot `766ca7e618656e7cc9e9cb575369d3ed5a74b04ec153bb07aae02130bcb116e2`;
+generated description `5.0.3-riftdeck-gb6894cb41056-src766ca7e61865`.
+PASS APK signature/ARM64/DT_NEEDED/export/resource verification; APK SHA-256
+`a7d5ae1595aae77ee12778be00267071f1d4d36d7c3e37ed30bd4d1d12c48aee`.
+This last APK has not been installed or run on a device. An earlier APK with
+the same touch and SDL patch was installed with `adb install -r`; launcher
+startup passed on Redmi Android 16, but device was subsequently in active use,
+so engine and controller tests were not performed. No data was cleared.
+PASS: dependency checksum/cache invalidation fixture; PASS: touch menu-owner
+state under ASan/UBSan, including cancellation and competing fingers; PASS:
+ordered spaces and Unicode arguments through a host JNI roundtrip. These tests
+do not prove physical touch, Android SDL argv or gameplay. PASS: adjacent
+Cart checkout `./build/linux/cart test`, 10 passed, 0 failed; its pre-existing
+uncommitted changes were retained. Commits `d00a49611` (dependency cache),
+`93fa794b7` (SDL receiver), `9614a1de2` (JNI tests), `b6894cb41` (touch).
+Physical acceptance and independent human review remain pending. Next: verify
+USB/Bluetooth and native touch behavior on an available device, implement
+standalone package and import lifecycle support, and continue R2–R9. The SDL
+patch and touch changes are not full controller or touch implementations.
