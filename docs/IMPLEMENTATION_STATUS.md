@@ -307,3 +307,23 @@ analog behavior after reconnect, lifecycle and simultaneous touch/controller
 acceptance are NOT RUN; no milestone is accepted. Next: test on an authorized
 free device and controller, then complete layout editing, safe areas, mod-pack
 management, audio/graphics and release work.
+
+Device presentation continuation: an authorized Redmi Pad SE 8.7 running
+Android 16 received a data-preserving upgrade of APK SHA-256
+`35673cb589eaa81b3dc33c7f255a9f1c66878ed3c25979a359da8945d639003f`.
+TNT.WAD, 18,195,736 bytes, SHA-256
+`c0a9c29d023af2737953663d0e03177d9b7b7b64146c158dcc2a07f9ec18f353`,
+was launched from the existing app library. Before `c76b58a85`, a device
+screenshot showed controls restricted to the left side of the display. After
+the fix, screenshots showed the overlay across both sides, and a single ADB
+menu tap opened skill selection and reached a level. PASS: that bounded visual
+and single-pointer menu observation; PASS host stale-framebuffer regression,
+full ARM64 build (`/tmp/riftdeck-safearea-build.log`) and APK verification.
+The SDL HID initializer appeared in the captured log without the previously
+reported receiver-export exception, but no physical controller was tested.
+The game activity exited before the attempted fire check; fire, movement,
+full hitbox agreement, simultaneous multi-touch, level completion, save/load,
+audible output, and human physical acceptance remain NOT RUN. Commercial
+screenshots remain only in temporary storage and were not committed. Next:
+validate controls and controller ownership on an available device, then continue
+remaining R2–R9 work; no milestone is accepted.
