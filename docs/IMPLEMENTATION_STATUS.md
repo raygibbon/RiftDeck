@@ -247,3 +247,21 @@ human acceptance remains PENDING. Next: rebuild from the current checkout,
 validate WAD/PK3/DEH/BEX launch and save separation on device with authorized
 fixtures, complete R2/R3 input ownership, then expand pack library and continue
 R5–R9; never infer compatibility from host fixtures.
+
+R4 continuation: `9c33147a4` adds basic ordered per-game mod selection with
+separate hash-derived save/config directories, WAD/PK3 and external DEH/BEX
+imports, checksum checks, and tokenized native arguments. This is not a full
+mod-pack library and has not been gameplay-tested. UZDoom's command processing
+loads `-file` resources before external `-deh` patches, so order is preserved
+within each category rather than across the two categories. PASS host
+ASan/UBSan, Java selection/import tests and JNI argument roundtrip; PASS APK
+packaging. `9f1875362` adds a filename-based unexpected-game-archive APK check
+with negative fixture; it does not prove the licensing of archive contents.
+The APK SHA-256 from this unit is
+`db0e46932128f2d7595a78d2cdb713d3604f57ef329127cbd070d4de02c3235e`.
+PASS: `adb install -r` and cold launcher startup on Redmi Android 16; no app
+data cleared. The device was subsequently active, so no mod selection,
+controller or gameplay validation was attempted. Those tests remain NOT RUN.
+Next: validate the UI and mod loading with authorized fixtures when the device
+is free, complete touch/controller ownership, and continue R5–R9. Review and
+physical acceptance remain pending.
