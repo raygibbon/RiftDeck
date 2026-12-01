@@ -54,8 +54,8 @@ version_code = 1
 version_name = "0.1.0"
 
 [android.icon]
-source = "assets/unbound/launcher/icon.png"
-foreground = "assets/unbound/launcher/foreground.png"
+source = "assets/unbound/icon.png"
+foreground = "assets/unbound/icon-foreground.png"
 background_color = "#200b0b"
 adaptive = true
 generate_fallbacks = true
