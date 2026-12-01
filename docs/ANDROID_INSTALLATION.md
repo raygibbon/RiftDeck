@@ -6,8 +6,9 @@ APK does not supply Doom IWADs or third-party mods. Graphics, sound, controllers
 saves and mod compatibility still need the tests listed in
 [the implementation status](IMPLEMENTATION_STATUS.md).
 
-For a development build, configure the Android SDK and NDK 27.0.12077973 and
-run `sh tools/riftdeck/build-android.sh`. Run
+For a development build, configure the Android SDK and NDK 27.0.12077973, run
+`sh tools/riftdeck/setup-cart.sh` once, then use
+`./build/tools/cart android run debug` to build, install and launch. Run
 `sh tools/riftdeck/verify-android.sh` before installing; see
 [Cart integration](RIFTDECK_CART.md) for the corresponding Cart commands.
 The debug APK is `android/app/build/outputs/apk/debug/app-debug.apk`.

@@ -5,6 +5,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/riftdeck-host-tests.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 cd "$root"
+sh tests/riftdeck/test_cart_adapter.sh
 for test in test_engine_stage.py test_dependency_stage.py test_apk_verifier.py test_metrics_harness.py test_touch_layout_contract.py; do
     python3 "tests/riftdeck/$test"
 done
