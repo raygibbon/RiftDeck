@@ -277,3 +277,18 @@ mod archive filenames; a full release licence/content audit remains NOT RUN.
 Next: collect authorized device evidence when available; implement remaining
 Cart backend, input controls, gameplay/lifecycle, graphics/audio and release
 requirements. Physical and independent human acceptance remain pending.
+
+R1/R2 continuation: `dbffe6202` stages engine resources with atomic
+replacement; PASS host interruption and cleanup fixture and APK compile.
+`535098ba2` exposes persisted opacity, control size, aim sensitivity and
+visibility settings with reset; PASS bounded tokenized-argument host test and
+APK compile. `1008d9641` fits control size to avoid severe overlap while sharing
+geometry between drawing and hit tests; PASS ASan/UBSan geometry fixtures and
+full ARM64 `tools/riftdeck/build-android.sh` (log
+`/tmp/riftdeck-touch-fit-build.log`). PASS Cart `android-verify`; APK SHA-256
+`c09e6e3a0a1812177f273f2f326a95904c09c3ece63d267716d9f34df8618dd5`.
+The build snapshot included the uncommitted touch fix before its commit; device
+execution, physical touch, controller ownership, editable layouts and safe-area
+integration remain NOT RUN or incomplete. No milestone is accepted. Next:
+validate settings and touch on an available device, resolve touch/controller
+key ownership across buttons and analog axes, and continue R4–R9.
