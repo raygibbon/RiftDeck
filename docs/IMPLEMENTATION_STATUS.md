@@ -1,7 +1,27 @@
 # Android implementation status
 
-Updated 2026-11-30. This is an incomplete implementation; no APK or playable
-launcher has been produced.
+Updated 2026-12-01. The Android debug APK and playable launcher have been built
+and installed on the Redmi Pad SE 8.7. The implementation and release gates
+remain incomplete; historical entries below describe the state at their dates.
+
+## Current continuation checkpoint — 2026-12-01
+
+The checkout on `feature/android-platform` is the authoritative engine source.
+The remote branch was fetched and contained no additional commits; the seven
+local menu-input and diagnostic commits through `71b96c5c1` were pushed.
+Cart built and verified debug APK SHA-256
+`fa6f56b6f94200b6a30db9b10971779c073bdf0d368dfb14f6bcd85bcf96958e`;
+the host regression suite passed, and Cart installed the APK on the tablet
+without clearing app data. Physical menu, controller and gameplay regression
+checks on this APK remain NOT RUN pending user testing.
+
+The preceding trace recorded vertical joystick-axis menu events after touch
+input had ended, while Android listed no connected physical controller. SDL2's
+Android backend exposes the accelerometer as a joystick by default; the new
+build disables that virtual joystick while retaining physical controllers.
+Device validation is needed before declaring the ghost-input issue fixed.
+The compatibility matrix, milestone acceptance, clean-checkout and desktop
+builds, sustained performance profiling and release approval remain open.
 
 ## Baseline and provenance
 

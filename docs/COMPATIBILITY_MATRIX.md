@@ -1,11 +1,11 @@
 # Compatibility matrix
 
-Baseline from implementation ledger at 42eac47576aef45bf69141593860919210e34c7e, not independent device verification. All milestone acceptance cases remain NOT RUN until tested on reproducible R0 APK. Reported earlier observations are retained separately. Use legally acquired files; never commit them.
+Observations below are user reports or earlier device observations, not complete milestone acceptance. Current debug APK `fa6f56b6f94200b6a30db9b10971779c073bdf0d368dfb14f6bcd85bcf96958e` was installed on the Redmi tablet; gameplay and compatibility testing on this APK remain NOT RUN. Use legally acquired files; never commit them.
 
 | Content | Base / launch | Earlier reported observation | New gate |
 |---|---|---|---|
 | Doom / Ultimate Doom | doom.wad | Ultimate Doom E1M1 movement/turn/fire | NOT RUN |
-| Doom II | doom2.wad | User reports launch; music plays; individual effects require separate retest | NOT RUN |
+| Doom II | doom2.wad | User reports Doom II with Brutal Doom launches and effects and music are audible on an earlier APK | NOT RUN |
 | TNT | tnt.wad | Title/menu | NOT RUN |
 | Plutonia | plutonia.wad | Title | NOT RUN |
 | Freedoom Phase 1 | freedoom1.wad | Not validated | NOT RUN |
