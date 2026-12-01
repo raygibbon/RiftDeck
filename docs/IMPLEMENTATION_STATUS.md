@@ -354,3 +354,19 @@ remain NOT RUN. The reader deliberately supports only the documented emitted
 TOML subset. Next: device-test import/export and pack persistence; finish
 missing-dependency UX, artwork, pack settings, touch editing, audio/graphics,
 performance, Cart backend and release gates. No acceptance is claimed.
+
+R2 layout editor: `cb6065625` adds a launcher drag preview, persisted
+normalized positions and default restoration, with native CVARs used by both
+rendering and touch hit testing. The preview cancels a drag if another pointer
+intervenes. PASS host layout token/default contract, bounds, overlap and
+ownership tests, host regression suite, full ARM64 build
+(`/tmp/riftdeck-layout-full-build.log`) and Cart APK verification. APK SHA-256
+`c19391d8c8ab6110bd672f4c6edc880025c823cd5548e9c14d5e90bd992739d1` was
+installed as a data-preserving upgrade and launcher start returned success.
+Device editor drag/save/relaunch/hitbox tests, safe-area insets from Android,
+physical multi-touch and controller feel remain NOT RUN. The device changed to
+another foreground application during validation, so no layout settings were
+modified. Next: test the editor on a free authorized device without changing
+owner settings, complete physical controller and mod gameplay tests, and
+continue audio, graphics, performance, Cart and release engineering. No human
+or physical milestone acceptance is claimed.
