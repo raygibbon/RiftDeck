@@ -15,6 +15,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import java.io.File;
 import java.io.FileInputStream;
@@ -32,7 +33,7 @@ public final class LauncherActivity extends Activity {
     private final ArrayList<ManagedGames.Game> games = new ArrayList<>();
     private TextView status;
     private Spinner selector;
-    private Button folder, rescan, files, modImport, modSelect, play, cancel;
+    private Button folder, rescan, files, modImport, modSelect, touchSettings, play, cancel;
     private final AtomicBoolean cancelImport = new AtomicBoolean();
     private boolean busy;
     private File library() { return new File(getFilesDir(), "iwads"); }
@@ -75,6 +76,8 @@ public final class LauncherActivity extends Activity {
             catch (Exception e) { showGames("Cannot open mod picker: " + message(e)); }
         });
         layout.addView(modImport);
+        touchSettings = new Button(this); touchSettings.setText("Touch controls");
+        touchSettings.setOnClickListener(v -> showTouchSettings()); layout.addView(touchSettings);
         modSelect = new Button(this); modSelect.setText("Select mods for game");
         modSelect.setOnClickListener(v -> selectMods()); layout.addView(modSelect);
         cancel = new Button(this); cancel.setText("Cancel import");
@@ -93,6 +96,7 @@ public final class LauncherActivity extends Activity {
         rescan.setEnabled(!busy && getPreferences(MODE_PRIVATE).contains("game_folder"));
         cancel.setEnabled(busy && !cancelImport.get());
         selector.setEnabled(!busy && !games.isEmpty()); play.setEnabled(!busy && !games.isEmpty());
+        touchSettings.setEnabled(!busy);
         modImport.setEnabled(!busy); modSelect.setEnabled(!busy && !games.isEmpty());
     }
     private void refresh(String text) {
@@ -164,6 +168,46 @@ public final class LauncherActivity extends Activity {
             runOnUiThread(() -> { if (!isDestroyed()) { busy = false; refresh(result); } });
         }, "iwad-import").start();
     }
+    private SeekBar settingSlider(LinearLayout panel, String label, int min, int max, int value) {
+        TextView title = new TextView(this); panel.addView(title);
+        SeekBar slider = new SeekBar(this); slider.setMax(max - min); slider.setProgress(Math.max(0, Math.min(max - min, value - min)));
+        title.setText(label + ": " + (slider.getProgress() + min) + "%");
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) { title.setText(label + ": " + (progress + min) + "%"); }
+            public void onStartTrackingTouch(SeekBar bar) { }
+            public void onStopTrackingTouch(SeekBar bar) { }
+        });
+        panel.addView(slider); return slider;
+    }
+    private void showTouchSettings() {
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int)(16 * getResources().getDisplayMetrics().density); panel.setPadding(pad, 0, pad, 0);
+        SeekBar opacity = settingSlider(panel, "Opacity", 5, 100, prefs.getInt("touch.opacity", 55));
+        SeekBar size = settingSlider(panel, "Control size", 50, 200, prefs.getInt("touch.size", 100));
+        SeekBar sensitivity = settingSlider(panel, "Aim sensitivity", 5, 400, prefs.getInt("touch.sensitivity", 100));
+        TextView title = new TextView(this); title.setText("Overlay visibility"); panel.addView(title);
+        Spinner visibility = new Spinner(this);
+        visibility.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"Automatic with controller", "Always visible", "Always hidden"}));
+        visibility.setSelection(Math.max(0, Math.min(2, prefs.getInt("touch.visibility", 0)))); panel.addView(visibility);
+        ScrollView scroll = new ScrollView(this); scroll.addView(panel);
+        new AlertDialog.Builder(this).setTitle("Touch controls").setView(scroll)
+            .setPositiveButton("Save", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
+                .putInt("touch.opacity", opacity.getProgress() + 5).putInt("touch.size", size.getProgress() + 50)
+                .putInt("touch.sensitivity", sensitivity.getProgress() + 5)
+                .putInt("touch.visibility", visibility.getSelectedItemPosition()).apply())
+            .setNeutralButton("Restore defaults", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
+                .putInt("touch.opacity", 55).putInt("touch.size", 100).putInt("touch.sensitivity", 100)
+                .putInt("touch.visibility", 0).apply())
+            .setNegativeButton("Cancel", null).show();
+    }
+    private String[] touchArguments() {
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        if (!prefs.getBoolean("touch.configured", false)) return new String[0];
+        return TouchOptions.arguments(prefs.getInt("touch.opacity", 55), prefs.getInt("touch.size", 100),
+            prefs.getInt("touch.sensitivity", 100), prefs.getInt("touch.visibility", 0));
+    }
     private static String modId(ManagedGames.Game mod) { return mod.hash + "/" + mod.wad.getName(); }
     private ArrayList<String> selectedMods(ManagedGames.Game game) {
         return ModSelection.decode(getPreferences(MODE_PRIVATE).getString("mods." + game.hash, ""));
@@ -195,6 +239,7 @@ public final class LauncherActivity extends Activity {
         if (busy || selected < 0 || selected >= games.size()) return;
         ManagedGames.Game game = games.get(selected);
         ArrayList<String> requestedMods = selectedMods(game);
+        String[] touchOptions = touchArguments();
         busy = true; showGames("Preparing " + game.info.name + "…"); cancel.setEnabled(false);
         new Thread(() -> {
             String error = null; ArrayList<String> modPaths = new ArrayList<>(); File profile = new File(getFilesDir(), "profiles/" + ModSelection.profileId(game.hash, requestedMods));
@@ -226,7 +271,7 @@ public final class LauncherActivity extends Activity {
                     Log.i(TAG, "Launching " + game.wad.getName() + ", " + game.info.size + " bytes; preliminary identification " + game.info.name + "; arguments -iwad <selected> -config <profile> -savedir <profile> +vid_preferbackend 2");
                     Intent intent = new Intent(this, GameActivity.class).putExtra("iwad", game.wad.getAbsolutePath())
                         .putExtra("config", config.getAbsolutePath()).putExtra("saves", saves.getAbsolutePath())
-                        .putExtra("mods", modPaths.toArray(new String[0]));
+                        .putExtra("mods", modPaths.toArray(new String[0])).putExtra("touch_options", touchOptions);
                     startActivity(intent);
                 }
             });

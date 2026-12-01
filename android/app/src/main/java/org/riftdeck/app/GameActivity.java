@@ -23,12 +23,15 @@ public final class GameActivity extends SDLActivity {
         String saves = getIntent().getStringExtra("saves");
         String[] mods = getIntent().getStringArrayExtra("mods");
         String[] args = NativeLaunch.buildArgs(iwad, mods, config, saves);
-        String[] withRenderer = java.util.Arrays.copyOf(args, args.length + 2);
+        String[] touchOptions = getIntent().getStringArrayExtra("touch_options");
+        if (touchOptions == null) touchOptions = new String[0];
+        String[] withRenderer = java.util.Arrays.copyOf(args, args.length + 2 + touchOptions.length);
         // OpenGL ES renderer (UZDoom BACKEND_OPENGLES=2). The touch overlay
         // uses UZDoom's renderer-agnostic 2D layer, not SDL_Renderer, so it
         // also works if Vulkan (BACKEND_VULKAN=1) is selected.
         withRenderer[args.length] = "+vid_preferbackend";
         withRenderer[args.length + 1] = "2";
+        System.arraycopy(touchOptions, 0, withRenderer, args.length + 2, touchOptions.length);
         return withRenderer;
     }
     @Override protected void onPause() {
