@@ -110,7 +110,8 @@ TOUCH_POSITION(strafe, .500f, .680f)
 #undef TOUCH_POSITION
 #define TOUCH_STYLE(name) \
     CVAR(Float, touch_##name##_scale, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
-    CVAR(Float, touch_##name##_opacity, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+    CVAR(Float, touch_##name##_opacity, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
+    CVAR(Bool, touch_##name##_enabled, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 TOUCH_STYLE(move) TOUCH_STYLE(fire) TOUCH_STYLE(altfire) TOUCH_STYLE(use)
 TOUCH_STYLE(jump) TOUCH_STYLE(crouch) TOUCH_STYLE(prev) TOUCH_STYLE(next)
 TOUCH_STYLE(pause) TOUCH_STYLE(menu) TOUCH_STYLE(strafe)
@@ -227,6 +228,21 @@ static float ControlOpacity(int role)
 	}
 #undef TOUCH_ROLE_OPACITY
 	return isfinite(opacity) ? (opacity < 0.05f ? 0.05f : opacity > 1.0f ? 1.0f : opacity) : 1.0f;
+}
+
+static bool ControlEnabled(int role)
+{
+#define TOUCH_ROLE_ENABLED(id, name) case id: return touch_##name##_enabled;
+	switch (role) {
+		TOUCH_ROLE_ENABLED(ROLE_MOVE, move) TOUCH_ROLE_ENABLED(ROLE_FIRE, fire)
+		TOUCH_ROLE_ENABLED(ROLE_ALTFIRE, altfire) TOUCH_ROLE_ENABLED(ROLE_USE, use)
+		TOUCH_ROLE_ENABLED(ROLE_JUMP, jump) TOUCH_ROLE_ENABLED(ROLE_CROUCH, crouch)
+		TOUCH_ROLE_ENABLED(ROLE_WEAPON_PREV, prev) TOUCH_ROLE_ENABLED(ROLE_WEAPON_NEXT, next)
+		TOUCH_ROLE_ENABLED(ROLE_PAUSE, pause) TOUCH_ROLE_ENABLED(ROLE_MENU, menu)
+		TOUCH_ROLE_ENABLED(ROLE_STRAFE, strafe)
+		default: return true;
+	}
+#undef TOUCH_ROLE_ENABLED
 }
 
 // ----------------------------------------------------------------------
@@ -505,7 +521,7 @@ static TouchRole Pick(float px, float py)
 		ROLE_WEAPON_PREV, ROLE_WEAPON_NEXT, ROLE_PAUSE, ROLE_MENU, ROLE_STRAFE, ROLE_MOVE
 	};
 	for (unsigned i = 0; i < sizeof(order) / sizeof(order[0]); ++i)
-		if (Inside(order[i], px, py)) return order[i];
+		if (ControlEnabled(order[i]) && Inside(order[i], px, py)) return order[i];
 	return ROLE_NONE;
 }
 
@@ -617,7 +633,7 @@ void FingerDown(FingerID id, float nx, float ny)
 	float px, py; WindowToScreen(nx, ny, px, py);
 
 	TouchRole role = Pick(px, py);
-	int surface = !g_menuMode && role == ROLE_NONE ? rd_overlay_surface(nx, ny, touch_floating, RoleHeld(ROLE_MOVE), touch_aim_start) : RD_SURFACE_NONE;
+	int surface = !g_menuMode && role == ROLE_NONE ? rd_overlay_surface(nx, ny, touch_floating && ControlEnabled(ROLE_MOVE), RoleHeld(ROLE_MOVE), touch_aim_start) : RD_SURFACE_NONE;
 	if (surface == RD_SURFACE_STICK) role = ROLE_MOVE;
 	if (role == ROLE_MOVE && !g_menuMode && touch_floating && RoleHeld(ROLE_MOVE)) return;
 	if (role == ROLE_NONE)
@@ -735,6 +751,9 @@ void ClearAll()
 
 void Pump()
 {
+	for (int i = 0; i < MAX_FINGERS; ++i)
+		if (g_fingers[i].owner.active && !ControlEnabled(g_fingers[i].owner.control))
+			FingerUp(g_fingers[i].owner.finger, true);
 	if (!touch_enabled || !Visible())
 	{
 		g_analogX = g_analogY = 0.0f;
@@ -937,6 +956,7 @@ void Draw(F2DDrawer *drawer)
 	float blend = 1.0f - expf(-12.0f * dt);
 	for (int role = 1; role <= ROLE_STRAFE; ++role)
 	{
+		if (!ControlEnabled(role)) { press[role] = 0.0f; continue; }
 		float target = RoleHeld((TouchRole)role) ? 1.0f : 0.0f;
 		press[role] += (target - press[role]) * blend;
 		DrawControl(drawer, (TouchRole)role, opacity * ControlOpacity(role), press[role]);

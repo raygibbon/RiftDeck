@@ -44,6 +44,7 @@ final class TouchLayoutView extends View {
         for (int i = 0; i < TouchLayout.NAMES.length; i++) {
             float x = circles[i*3], y = circles[i*3+1], r = circles[i*3+2];
             int alpha = 255 * previewOpacity * Math.max(5, Math.min(100, layout.opacity[i])) / 10000;
+            if (!layout.enabled[i]) alpha = Math.max(20, alpha / 3);
             paint.setStyle(Paint.Style.FILL); paint.setColor(Color.argb(alpha, 24, 30, 36)); canvas.drawCircle(x, y, r, paint);
             paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(i == selected ? 3 : 1.5f);
             paint.setColor(i == selected ? Color.rgb(151, 210, 247) : Color.argb(alpha, 225, 235, 240)); canvas.drawCircle(x, y, r, paint);

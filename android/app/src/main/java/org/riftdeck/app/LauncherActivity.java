@@ -184,6 +184,7 @@ public final class LauncherActivity extends Activity {
     private SeekBar settingSlider(LinearLayout panel, String label, int min, int max, int value) {
         TextView title = new TextView(this); panel.addView(title);
         SeekBar slider = new SeekBar(this); slider.setMax(max - min); slider.setProgress(Math.max(0, Math.min(max - min, value - min)));
+        slider.setTag(title);
         title.setText(label + ": " + (slider.getProgress() + min) + "%");
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) { title.setText(label + ": " + (progress + min) + "%"); }
@@ -250,6 +251,7 @@ public final class LauncherActivity extends Activity {
             layout.y[i] = TouchLayout.clamp(prefs.getInt("layout." + TouchLayout.NAMES[i] + ".y", layout.y[i]));
             layout.scale[i] = Math.max(50, Math.min(200, prefs.getInt("layout." + TouchLayout.NAMES[i] + ".scale", 100)));
             layout.opacity[i] = Math.max(5, Math.min(100, prefs.getInt("layout." + TouchLayout.NAMES[i] + ".opacity", 100)));
+            layout.enabled[i] = prefs.getBoolean("layout." + TouchLayout.NAMES[i] + ".enabled", true);
         }
         return layout;
     }
@@ -260,6 +262,7 @@ public final class LauncherActivity extends Activity {
             edit.putInt("layout." + TouchLayout.NAMES[i] + ".y", TouchLayout.clamp(layout.y[i]));
             edit.putInt("layout." + TouchLayout.NAMES[i] + ".scale", Math.max(50, Math.min(200, layout.scale[i])));
             edit.putInt("layout." + TouchLayout.NAMES[i] + ".opacity", Math.max(5, Math.min(100, layout.opacity[i])));
+            edit.putBoolean("layout." + TouchLayout.NAMES[i] + ".enabled", layout.enabled[i]);
         }
         edit.apply();
     }
@@ -273,28 +276,36 @@ public final class LauncherActivity extends Activity {
         SeekBar global = settingSlider(panel, "Global opacity", 5, 100, prefs.getInt("touch.opacity", 35));
         SeekBar scale = settingSlider(panel, "Selected size", 50, 200, 100);
         SeekBar opacity = settingSlider(panel, "Selected opacity", 5, 100, 100);
+        android.widget.CheckBox enabled = new android.widget.CheckBox(this); enabled.setText("Selected control enabled");
+        enabled.setEnabled(false); panel.addView(enabled);
         preview.setPreviewOpacity(global.getProgress() + 5);
         preview.setPreviewSize(prefs.getInt("touch.size", 100));
-        preview.setSelectionListener(index -> { selected.setText(TouchLayout.LABELS[index]); scale.setProgress(layout.scale[index] - 50); opacity.setProgress(layout.opacity[index] - 5); });
+        preview.setSelectionListener(index -> { selected.setText(TouchLayout.LABELS[index]); scale.setProgress(layout.scale[index] - 50); opacity.setProgress(layout.opacity[index] - 5); enabled.setEnabled(true); enabled.setChecked(layout.enabled[index]); });
+        enabled.setOnClickListener(v -> { int i = preview.selected(); if (i >= 0) { layout.enabled[i] = enabled.isChecked(); preview.invalidate(); } });
         scale.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar b, int p, boolean user) { if (user && preview.selected() >= 0) { layout.scale[preview.selected()] = p + 50; preview.invalidate(); } }
+            public void onProgressChanged(SeekBar b, int p, boolean user) { ((TextView)b.getTag()).setText("Selected size: " + (p + 50) + "%"); if (user && preview.selected() >= 0) { layout.scale[preview.selected()] = p + 50; preview.invalidate(); } }
             public void onStartTrackingTouch(SeekBar b) { } public void onStopTrackingTouch(SeekBar b) { }
         });
         opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar b, int p, boolean user) { if (user && preview.selected() >= 0) { layout.opacity[preview.selected()] = p + 5; preview.invalidate(); } }
+            public void onProgressChanged(SeekBar b, int p, boolean user) { ((TextView)b.getTag()).setText("Selected opacity: " + (p + 5) + "%"); if (user && preview.selected() >= 0) { layout.opacity[preview.selected()] = p + 5; preview.invalidate(); } }
             public void onStartTrackingTouch(SeekBar b) { } public void onStopTrackingTouch(SeekBar b) { }
         });
         global.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar b, int p, boolean user) { preview.setPreviewOpacity(p + 5); }
+            public void onProgressChanged(SeekBar b, int p, boolean user) { ((TextView)b.getTag()).setText("Global opacity: " + (p + 5) + "%"); preview.setPreviewOpacity(p + 5); }
             public void onStartTrackingTouch(SeekBar b) { } public void onStopTrackingTouch(SeekBar b) { }
         });
         Button resetSelected = new Button(this); resetSelected.setText("Reset selected control");
-        resetSelected.setOnClickListener(v -> { int i = preview.selected(); if (i >= 0) { layout.x[i] = TouchLayout.DEFAULT_X[i]; layout.y[i] = TouchLayout.DEFAULT_Y[i]; layout.scale[i] = layout.opacity[i] = 100; scale.setProgress(50); opacity.setProgress(95); preview.invalidate(); } });
+        resetSelected.setOnClickListener(v -> { int i = preview.selected(); if (i >= 0) { layout.reset(i); enabled.setChecked(true); scale.setProgress(50); opacity.setProgress(95); preview.invalidate(); } });
         panel.addView(resetSelected);
+        Button resetAll = new Button(this); resetAll.setText("Reset all controls");
+        resetAll.setOnClickListener(v -> {
+            layout.resetAll();
+            global.setProgress(30); scale.setProgress(50); opacity.setProgress(95); enabled.setChecked(true); preview.invalidate();
+        });
+        panel.addView(resetAll);
         ScrollView scroll = new ScrollView(this); scroll.addView(panel);
         new AlertDialog.Builder(this).setTitle("Drag controls to reposition")
             .setView(scroll).setPositiveButton("Save", (dialog, which) -> { saveTouchLayout(layout); prefs.edit().putBoolean("touch.configured", true).putInt("touch.opacity", global.getProgress() + 5).apply(); })
-            .setNeutralButton("Restore defaults", (dialog, which) -> saveTouchLayout(new TouchLayout()))
             .setNegativeButton("Cancel", null).show();
     }
     private String[] touchArguments() {
