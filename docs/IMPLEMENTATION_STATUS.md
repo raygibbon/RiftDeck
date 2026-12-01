@@ -6,6 +6,14 @@ remain incomplete; historical entries below describe the state at their dates.
 
 ## Current continuation checkpoint — 2026-12-01
 
+P0 Horde performance incident: the user reports smooth Hell on Earth gameplay
+but an extremely slow Horde Level 3 workload and starting menu. Commit
+`f1df0e395` adds selectable optimized native build profiles; the host suite and
+ARM64 APK build/verification passed. A baseline CPU sample and exact APK hash,
+limitations and outstanding device comparison are documented in
+[R07 performance](milestones/R07_PERFORMANCE.md). The optimized APK has not
+been installed or gameplay-tested; no performance improvement is yet claimed.
+
 The checkout on `feature/android-platform` is the authoritative engine source.
 The remote branch was fetched and contained no additional commits; the seven
 local menu-input and diagnostic commits through `71b96c5c1` were pushed.

@@ -76,4 +76,30 @@ Compare [Emile's Android fork at 6f0a067](https://github.com/emileb/gzdoom/tree/
 - [ ] Independent human review and explicit acceptance before public release; implementation may advance under the roadmap execution policy.
 
 ## Evidence / unresolved defects
-No acceptance evidence recorded for this milestone yet. Existing prototype observations are baseline only. Add dated evidence with commit links and mark PASS, FAIL, BLOCKED or NOT RUN per test. Never commit proprietary game data or private device logs.
+2026-12-01: The previous engine and SDL, OpenAL, mpg123 and FluidLite native
+builds used Debug without compiler optimization. Codec libraries used Release.
+ARM64 does not enable the existing x86-64 VM JIT and falls back to `VMExec`.
+Upstream's existing per-file fast-math options are unchanged; no global
+fast-math option was added. Existing optimized UZDoom configurations also enable
+ThinLTO when the toolchain supports it.
+
+Commit `f1df0e395` adds Debug, Release (-O3), RelWithDebInfo (-O2 with debug
+symbols, default) and Profiling (-O2 with debug symbols and frame pointers)
+native profiles, independent of debug APK signing. CMake reconfigures affected
+native targets when profiles change. Host regression suite and Cart ARM64 debug
+APK build/verification passed; effective engine flags include `-O2 -g -DNDEBUG`
+and `-flto=thin`. OpenAL's upstream RelWithDebInfo configuration intentionally
+uses `_DEBUG` instead of `NDEBUG`. Unstripped engine symbols remain in the build
+tree. APK SHA-256 `4bcc5df0fe2c24b9654abe113c86cf14d2425256d384f66fc0570ca4bcdd325b`
+has not been installed or device-tested.
+
+On the Redmi Pad SE 8.7, Android 16, user supplied the slow Horde Level 3 menu
+or gameplay workload on the earlier installed debug-native APK. A 10-second
+Simpleperf app CPU sample recorded 2,460 samples with no reported loss. Its
+largest sampled functions included OpenAL cubic resampling (22.28%), OPL3 slot
+processing (15.04%), OpenAL atomic load and mix wait (6.30% and 5.57%), and
+checked VM execution (1.50%). Percentages cover sampled CPU time across all
+app threads and do not establish frame time, GPU cost or causal bottlenecks.
+Exact mod/IWAD versions, scene and settings, comparable optimized-build sample,
+frame-time distributions, CPU/GPU isolation and gameplay regressions are NOT
+RUN. Raw diagnostic and profile files remain in temporary storage, not Git.

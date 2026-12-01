@@ -27,6 +27,13 @@ The adapter also supports `android build debug`, `android install debug`
 (installs an existing APK), `android log`, and forwards other commands such as
 `test` to Cart. Only debug builds are currently supported; release is rejected.
 
+Debug APK signing is independent of native compiler optimization. By default,
+native engine and CMake-based SDL/audio dependencies use RelWithDebInfo (`-O2`,
+debug symbols). Set `RIFTDECK_NATIVE_PROFILE=Debug`, `Release` (`-O3`),
+`RelWithDebInfo`, or `Profiling` (`-O2`, symbols and frame pointers) before
+the Cart build command to select another native profile. The unstripped engine
+binary remains in the engine build tree for profiling and symbolization.
+
 ## Goal
 Use Cart as the developer entry point (doctor, build, android build/install/run/log, test), while preserving upstream UZDoom CMake, native dependencies, host-generated tools and Gradle packaging as appropriate. Do not translate the entire engine into Cart source lists.
 
