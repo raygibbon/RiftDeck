@@ -15,4 +15,9 @@ with tempfile.TemporaryDirectory() as temp:
     result = subprocess.run([sys.executable, str(verifier), str(apk), '--ndk', temp,
                              '--apksigner', '/bin/true'], capture_output=True, text=True)
     assert result.returncode != 0 and 'Missing libraries or engine assets' in result.stderr
-print('PASS: incomplete APK is rejected')
+    with zipfile.ZipFile(apk, 'w') as out:
+        out.writestr('assets/doom.wad', b'fixture')
+    result = subprocess.run([sys.executable, str(verifier), str(apk), '--ndk', temp,
+                             '--apksigner', '/bin/true'], capture_output=True, text=True)
+    assert result.returncode != 0 and 'Unexpected game or mod archive' in result.stderr
+print('PASS: incomplete APK and unexpected game asset are rejected')

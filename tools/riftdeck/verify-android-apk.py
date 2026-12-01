@@ -27,6 +27,13 @@ with zipfile.ZipFile(a.apk) as apk, tempfile.TemporaryDirectory() as tmp:
     names = apk.namelist()
     if len(names) != len(set(names)):
         raise ValueError('APK contains duplicate ZIP entries')
+    # Engine resources are the only game archives authorized in an APK.
+    # This is a filename/package check, not proof of content licensing.
+    for entry in names:
+        lower = entry.lower()
+        if lower.endswith(('.wad', '.iwad', '.pk3', '.ipk3', '.pk7', '.ipk7', '.deh', '.bex')):
+            if entry not in {'assets/engine/' + name for name in resources if name.endswith('.pk3')}:
+                raise ValueError('Unexpected game or mod archive in APK: ' + entry)
     libs = {n.rsplit('/', 1)[1]: n for n in names if n.startswith('lib/arm64-v8a/') and n.endswith('.so')}
     missing = required_libs - libs.keys()
     missing_assets = {x for x in resources if 'assets/engine/' + x not in names}
