@@ -6,6 +6,11 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/riftdeck-host-tests.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 cd "$root"
 sh tests/riftdeck/test_cart_adapter.sh
+cc -std=c17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay -c src/riftdeck/overlay/overlay.c -o "$tmp/overlay.o"
+cc -std=c17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay tests/riftdeck/test_overlay_core.c "$tmp/overlay.o" -lm -o "$tmp/overlay"
+"$tmp/overlay"
+c++ -std=c++17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay tests/riftdeck/test_overlay_cpp.cpp "$tmp/overlay.o" -lm -o "$tmp/overlay-cpp"
+"$tmp/overlay-cpp"
 for test in test_engine_stage.py test_dependency_stage.py test_apk_verifier.py test_metrics_harness.py test_touch_layout_contract.py; do
     python3 "tests/riftdeck/$test"
 done

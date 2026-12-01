@@ -47,6 +47,7 @@
 
 #include "rift_touch.h"
 #include "rift_touch_logic.h"
+#include "overlay/overlay.h"
 #include "rift_input_ownership.h"
 
 #include <math.h>
@@ -72,29 +73,39 @@ namespace
 CVAR(Bool, touch_enabled, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 // 0 = automatic (hide when a controller is connected), 1 = always, 2 = hidden
 CVAR(Int, touch_visibility, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
-CVAR(Float, touch_opacity, 0.55f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, touch_opacity, 0.35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Float, touch_scale, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)       // global size multiplier
 CVAR(Float, touch_size, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)        // per-button size multiplier
 CVAR(Float, touch_sensitivity, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) // swipe aim sensitivity
 CVAR(Float, touch_deadzone, 0.15f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)   // stick radial deadzone 0..0.85
 CVAR(Int, touch_move_mode, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) // 0 classic turn, 1 modern strafe
 CVAR(Float, touch_turn_speed, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, touch_move_sensitivity, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, touch_run_on, 0.80f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, touch_run_off, 0.72f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 // Normalized control centers, persisted by UZDoom and editable in the launcher.
 #define TOUCH_POSITION(name, x, y) \
     CVAR(Float, touch_##name##_x, x, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
     CVAR(Float, touch_##name##_y, y, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
-TOUCH_POSITION(move, .150f, .640f)
-TOUCH_POSITION(fire, .880f, .820f)
-TOUCH_POSITION(altfire, .960f, .640f)
-TOUCH_POSITION(use, .700f, .880f)
-TOUCH_POSITION(jump, .880f, .500f)
-TOUCH_POSITION(crouch, .780f, .640f)
-TOUCH_POSITION(prev, .240f, .880f)
-TOUCH_POSITION(next, .340f, .880f)
-TOUCH_POSITION(pause, .960f, .120f)
-TOUCH_POSITION(menu, .960f, .260f)
-TOUCH_POSITION(strafe, .560f, .880f)
+TOUCH_POSITION(move, .150f, .600f)
+TOUCH_POSITION(fire, .880f, .680f)
+TOUCH_POSITION(altfire, .960f, .500f)
+TOUCH_POSITION(use, .700f, .680f)
+TOUCH_POSITION(jump, .880f, .360f)
+TOUCH_POSITION(crouch, .780f, .500f)
+TOUCH_POSITION(prev, .720f, .180f)
+TOUCH_POSITION(next, .810f, .180f)
+TOUCH_POSITION(pause, .960f, .100f)
+TOUCH_POSITION(menu, .960f, .230f)
+TOUCH_POSITION(strafe, .500f, .680f)
 #undef TOUCH_POSITION
+#define TOUCH_STYLE(name) \
+    CVAR(Float, touch_##name##_scale, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
+    CVAR(Float, touch_##name##_opacity, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+TOUCH_STYLE(move) TOUCH_STYLE(fire) TOUCH_STYLE(altfire) TOUCH_STYLE(use)
+TOUCH_STYLE(jump) TOUCH_STYLE(crouch) TOUCH_STYLE(prev) TOUCH_STYLE(next)
+TOUCH_STYLE(pause) TOUCH_STYLE(menu) TOUCH_STYLE(strafe)
+#undef TOUCH_STYLE
 
 
 // ----------------------------------------------------------------------
@@ -151,25 +162,25 @@ struct ControlLayout
 // Default landscape arrangement; fractions of the safe area (resolution free).
 static const ControlLayout g_layout[NUM_ROLES] = {
 	{0,0,0,1},                              // NONE
-	{0.150f, 0.640f, 0.125f, 1.0f},         // MOVE
-	{0.880f, 0.820f, 0.085f, 1.0f},         // FIRE
-	{0.960f, 0.640f, 0.070f, 1.0f},         // ALTFIRE
-	{0.700f, 0.880f, 0.070f, 1.0f},         // USE
-	{0.880f, 0.500f, 0.062f, 1.0f},         // JUMP
-	{0.780f, 0.640f, 0.062f, 1.0f},         // CROUCH
-	{0.240f, 0.880f, 0.050f, 1.0f},         // WEAPON_PREV
-	{0.340f, 0.880f, 0.050f, 1.0f},         // WEAPON_NEXT
-	{0.960f, 0.120f, 0.050f, 1.0f},         // PAUSE
-	{0.960f, 0.260f, 0.050f, 1.0f},         // MENU
-	{0.560f, 0.880f, 0.050f, 1.0f},         // STRAFE
+	{0.150f, 0.600f, 0.125f, 1.0f},         // MOVE
+	{0.880f, 0.680f, 0.085f, 1.0f},         // FIRE
+	{0.960f, 0.500f, 0.070f, 1.0f},         // ALTFIRE
+	{0.700f, 0.680f, 0.070f, 1.0f},         // USE
+	{0.880f, 0.360f, 0.062f, 1.0f},         // JUMP
+	{0.780f, 0.500f, 0.062f, 1.0f},         // CROUCH
+	{0.720f, 0.180f, 0.050f, 1.0f},         // WEAPON_PREV
+	{0.810f, 0.180f, 0.050f, 1.0f},         // WEAPON_NEXT
+	{0.960f, 0.100f, 0.050f, 1.0f},         // PAUSE
+	{0.960f, 0.230f, 0.050f, 1.0f},         // MENU
+	{0.500f, 0.680f, 0.050f, 1.0f},         // STRAFE
 	{0,0,0,1},                              // SWIPE
 };
 
 static ControlLayout ControlForRole(int role)
 {
 	ControlLayout result = g_layout[role];
-	float x = result.fx, y = result.fy;
-#define TOUCH_ROLE_POSITION(id, name) case id: x = touch_##name##_x; y = touch_##name##_y; break;
+	float x = result.fx, y = result.fy, scale = 1.0f;
+#define TOUCH_ROLE_POSITION(id, name) case id: x = touch_##name##_x; y = touch_##name##_y; scale = touch_##name##_scale; break;
 	switch (role)
 	{
 		TOUCH_ROLE_POSITION(ROLE_MOVE, move)
@@ -188,7 +199,25 @@ static ControlLayout ControlForRole(int role)
 #undef TOUCH_ROLE_POSITION
 	if (isfinite(x)) result.fx = x < 0 ? 0 : x > 1 ? 1 : x;
 	if (isfinite(y)) result.fy = y < 0 ? 0 : y > 1 ? 1 : y;
+	if (isfinite(scale)) result.scale = scale < 0.5f ? 0.5f : scale > 2.0f ? 2.0f : scale;
 	return result;
+}
+
+static float ControlOpacity(int role)
+{
+	float opacity = 1.0f;
+#define TOUCH_ROLE_OPACITY(id, name) case id: opacity = touch_##name##_opacity; break;
+	switch (role) {
+		TOUCH_ROLE_OPACITY(ROLE_MOVE, move) TOUCH_ROLE_OPACITY(ROLE_FIRE, fire)
+		TOUCH_ROLE_OPACITY(ROLE_ALTFIRE, altfire) TOUCH_ROLE_OPACITY(ROLE_USE, use)
+		TOUCH_ROLE_OPACITY(ROLE_JUMP, jump) TOUCH_ROLE_OPACITY(ROLE_CROUCH, crouch)
+		TOUCH_ROLE_OPACITY(ROLE_WEAPON_PREV, prev) TOUCH_ROLE_OPACITY(ROLE_WEAPON_NEXT, next)
+		TOUCH_ROLE_OPACITY(ROLE_PAUSE, pause) TOUCH_ROLE_OPACITY(ROLE_MENU, menu)
+		TOUCH_ROLE_OPACITY(ROLE_STRAFE, strafe)
+		default: break;
+	}
+#undef TOUCH_ROLE_OPACITY
+	return isfinite(opacity) ? (opacity < 0.05f ? 0.05f : opacity > 1.0f ? 1.0f : opacity) : 1.0f;
 }
 
 // ----------------------------------------------------------------------
@@ -341,6 +370,7 @@ static unsigned g_controllerCount = 0;
 
 static float g_moveX = 0.0f, g_moveY = 0.0f; // raw stick, screen-Y down
 static float g_analogX = 0.0f, g_analogY = 0.0f; // cleaned, forward=+Y
+static RDOverlayState g_overlayState = {};
 
 // held virtual keys (balanced up/down; release everything on ClearAll)
 enum { MAX_HELD = 32 };
@@ -686,6 +716,7 @@ void ClearAll()
 		D_PostEvent(&ev);
 	}
 	g_moveX = g_moveY = 0.0f; g_analogX = g_analogY = 0.0f;
+	rd_overlay_reset(&g_overlayState);
 #ifndef __ANDROID__
 	buttonMap.ResetButtonStates();
 #endif
@@ -696,6 +727,7 @@ void Pump()
 	if (!touch_enabled || !Visible())
 	{
 		g_analogX = g_analogY = 0.0f;
+		rd_overlay_reset(&g_overlayState);
 		SetKey(KEY_PAD_LTHUMB_UP, false);   SetKey(KEY_PAD_LTHUMB_DOWN, false);
 		SetKey(KEY_PAD_LTHUMB_LEFT, false); SetKey(KEY_PAD_LTHUMB_RIGHT, false);
 	}
@@ -707,16 +739,21 @@ void AddAxes(float *axes)
 	if (!axes || !touch_enabled || !Visible() || g_menuMode) return;
 	// Classic uses the normal right-stick yaw bindings; modern uses the left
 	// stick strafe bindings. Polling every tic keeps a stationary hold active.
-	float horizontal = g_analogX;
+	RDOverlayConfig config = {Clampf(touch_deadzone, 0.0f, 0.85f), Clampf(touch_move_sensitivity, 0.05f, 4.0f),
+		Clampf(touch_turn_speed, 0.05f, 4.0f), touch_run_on, touch_run_off, touch_move_mode == 1,
+		RD_OVERLAY_MOVE | RD_OVERLAY_TURN | RD_OVERLAY_STRAFE | RD_OVERLAY_RUN};
+	RDOverlayMovement movement = rd_overlay_move(&g_overlayState, &config, g_moveX, g_moveY, RoleHeld(ROLE_STRAFE));
 	bool strafe = touch_move_mode == 1 || RoleHeld(ROLE_STRAFE);
-	if (!strafe) horizontal *= Clampf(touch_turn_speed, 0.05f, 4.0f);
+	float horizontal = strafe ? movement.strafe : movement.turn;
 	int right = strafe ? AXIS_CODE_PAD_LTHUMB_RIGHT : AXIS_CODE_PAD_RTHUMB_RIGHT;
 	int left = strafe ? AXIS_CODE_PAD_LTHUMB_LEFT : AXIS_CODE_PAD_RTHUMB_LEFT;
 	axes[right] += horizontal > 0.0f ? horizontal : 0.0f;
 	axes[left] += horizontal < 0.0f ? -horizontal : 0.0f;
-	axes[AXIS_CODE_PAD_LTHUMB_DOWN]  += g_analogY < 0.0f ? -g_analogY : 0.0f; // forward=+Y
-	axes[AXIS_CODE_PAD_LTHUMB_UP]    += g_analogY > 0.0f ? g_analogY : 0.0f;
+	axes[AXIS_CODE_PAD_LTHUMB_DOWN]  += movement.forward < 0.0f ? -movement.forward : 0.0f;
+	axes[AXIS_CODE_PAD_LTHUMB_UP]    += movement.forward > 0.0f ? movement.forward : 0.0f;
 }
+
+bool Running() { return touch_enabled && Visible() && !g_menuMode && g_overlayState.running; }
 
 bool Visible()
 {
@@ -753,7 +790,7 @@ static PalEntry OverlayColor(bool active, bool faint, int rgb, uint8_t &alphaOut
 static void AddCircleOutline(F2DDrawer *d, float cx, float cy, float r, uint32_t color, uint8_t alpha)
 {
 	if (r <= 1.0f) return;
-	const int SEG = 32;
+	const int SEG = 64;
 	DVector2 prev;
 	for (int i = 0; i <= SEG; ++i)
 	{
@@ -767,7 +804,7 @@ static void AddCircleOutline(F2DDrawer *d, float cx, float cy, float r, uint32_t
 static void AddFilledCircle(F2DDrawer *d, float cx, float cy, float r, uint32_t color, uint8_t alpha)
 {
 	if (r <= 1.0f) return;
-	const int STRIPS = 12; // Wolf3D Revive FillCircle model
+	const int STRIPS = 32;
 	for (int i = 0; i < STRIPS; ++i)
 	{
 		float y0 = -r + 2.0f * r * (float)i / (float)STRIPS;
@@ -788,7 +825,7 @@ static void AddLineC(F2DDrawer *d, float x1, float y1, float x2, float y2, uint3
 }
 
 static const int FG_RGB = 0xE1EBF0;   // light stroke
-static const int FILL_RGB = 0xE6E6EB;  // light fill
+static const int FILL_RGB = 0x181E24;  // translucent charcoal
 
 static void DrawControl(F2DDrawer *d, TouchRole role, float opacity)
 {
@@ -798,7 +835,9 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity)
 	bool active = held || moveLive;
 
 	uint8_t aStroke, aFill;
-	PalEntry stroke = OverlayColor(active, false, FG_RGB, aStroke, opacity);
+	int accent = role == ROLE_MOVE ? 0xA5D3EF : role == ROLE_FIRE ? 0xEAA4A4 :
+		(role == ROLE_WEAPON_PREV || role == ROLE_WEAPON_NEXT) ? 0xE8CC9C : FG_RGB;
+	PalEntry stroke = OverlayColor(active, false, accent, aStroke, opacity);
 	PalEntry fill = OverlayColor(false, true, FILL_RGB, aFill, opacity);
 	uint32_t sc = stroke; uint8_t sa = aStroke;
 
@@ -812,7 +851,7 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity)
 		float tx = cx + g_moveX * r * 0.55f;
 		float ty = cy + g_moveY * r * 0.55f; // screen-Y down matches stick down
 		AddFilledCircle(d, tx, ty, r * 0.24f, fill, aFill);
-		AddCircleOutline(d, tx, ty, r * 0.24f, sc, active ? 255 : sa);
+		AddCircleOutline(d, tx, ty, r * 0.24f, sc, sa);
 		break;
 	}
 	case ROLE_FIRE:
@@ -878,7 +917,7 @@ void Draw(F2DDrawer *drawer)
 
 	float opacity = Clampf(touch_opacity, 0.0f, 1.0f);
 	for (int role = 1; role <= ROLE_STRAFE; ++role)
-		DrawControl(drawer, (TouchRole)role, opacity);
+		DrawControl(drawer, (TouchRole)role, opacity * ControlOpacity(role));
 }
 
 } // namespace RiftDeckTouch

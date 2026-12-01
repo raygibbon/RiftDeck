@@ -27,3 +27,10 @@ Initial priority: clean reproducible engine staging, then diagnose IWAD failures
 ## Reference-driven Android acceptance supplement
 
 See [Android reference-driven acceptance gates](milestones/ANDROID_REFERENCE_GATES.md) for EC7Wolf-inspired device validation, source references and staged acceptance. Existing milestones and recorded evidence remain authoritative; new gates are OPEN.
+
+## Touch overlay campaign
+
+The T00–T11 overlay milestones are tracked in `docs/milestones/`; the current
+implementation and outstanding device evidence are recorded in
+[the implementation ledger](IMPLEMENTATION_STATUS.md). They do not change the
+existing independent human or physical-device acceptance requirements.

@@ -469,3 +469,18 @@ been validated on-device. It does not yet automate cold starts, game switching,
 failed-then-valid launches, background transitions, or gameplay verification,
 and no 20-cycle success is claimed. Free workspace disk was approximately
 1.6 GB after preserving prior build trees.
+
+Overlay campaign, engineering in progress: T00–T11 milestone records were
+created. The first portable C17 component supplies capability-gated movement,
+classic turn/modern strafe and forward run hysteresis; RiftDeck adapts its
+output into existing axis and speed paths. C and C++ host tests and the full
+host suite pass. New settings default to 35% opacity, with per-control size and
+opacity in the existing editor; saved coordinates and preferences are retained.
+The default layout has been moved away from the status bar. The renderer still
+uses UZDoom's 2D framebuffer, and the portable module currently covers movement
+rather than all pointer routing, rendering and platform services. The editor
+preview uses approximate geometry and has no resize handles. Independent
+horizontal/vertical swipe settings, floating stick, capability-driven actions,
+compact combined weapon selector, native-resolution drawing, full migration
+coverage, physical controller and multiscreen device evidence remain open. No
+commercial-quality or milestone acceptance is claimed.

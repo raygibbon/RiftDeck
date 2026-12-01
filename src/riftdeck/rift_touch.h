@@ -81,6 +81,7 @@ void Pump();
 // `axes` is the engine's float array; touch adds to it without overwriting
 // physical controller values.
 void AddAxes(float *axes);
+bool Running();
 
 // Whether the overlay should currently be drawn.
 bool Visible();

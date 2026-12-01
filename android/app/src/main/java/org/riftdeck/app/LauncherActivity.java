@@ -196,10 +196,13 @@ public final class LauncherActivity extends Activity {
         android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(16 * getResources().getDisplayMetrics().density); panel.setPadding(pad, 0, pad, 0);
-        SeekBar opacity = settingSlider(panel, "Opacity", 5, 100, prefs.getInt("touch.opacity", 55));
+        SeekBar opacity = settingSlider(panel, "Opacity", 5, 100, prefs.getInt("touch.opacity", 35));
         SeekBar size = settingSlider(panel, "Control size", 50, 200, prefs.getInt("touch.size", 100));
         SeekBar sensitivity = settingSlider(panel, "Aim sensitivity", 5, 400, prefs.getInt("touch.sensitivity", 100));
         SeekBar turnSpeed = settingSlider(panel, "Turn speed", 5, 400, prefs.getInt("touch.turn_speed", 100));
+        SeekBar moveSpeed = settingSlider(panel, "Movement sensitivity", 5, 400, prefs.getInt("touch.move_sensitivity", 100));
+        SeekBar runOn = settingSlider(panel, "Run starts", 1, 100, prefs.getInt("touch.run_on", 80));
+        SeekBar runOff = settingSlider(panel, "Run stops", 0, 100, prefs.getInt("touch.run_off", 72));
         SeekBar deadzone = settingSlider(panel, "Stick deadzone", 0, 85, prefs.getInt("touch.deadzone", 15));
         TextView modeTitle = new TextView(this); modeTitle.setText("Movement mode"); panel.addView(modeTitle);
         Spinner mode = new Spinner(this);
@@ -217,11 +220,14 @@ public final class LauncherActivity extends Activity {
                 .putInt("touch.opacity", opacity.getProgress() + 5).putInt("touch.size", size.getProgress() + 50)
                 .putInt("touch.sensitivity", sensitivity.getProgress() + 5)
                 .putInt("touch.turn_speed", turnSpeed.getProgress() + 5).putInt("touch.deadzone", deadzone.getProgress())
+                .putInt("touch.move_sensitivity", moveSpeed.getProgress() + 5).putInt("touch.run_on", runOn.getProgress() + 1)
+                .putInt("touch.run_off", Math.min(runOff.getProgress(), runOn.getProgress() + 1))
                 .putInt("touch.mode", mode.getSelectedItemPosition())
                 .putInt("touch.visibility", visibility.getSelectedItemPosition()).apply())
             .setNeutralButton("Restore defaults", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
-                .putInt("touch.opacity", 55).putInt("touch.size", 100).putInt("touch.sensitivity", 100)
+                .putInt("touch.opacity", 35).putInt("touch.size", 100).putInt("touch.sensitivity", 100)
                 .putInt("touch.turn_speed", 100).putInt("touch.deadzone", 15).putInt("touch.mode", 0)
+                .putInt("touch.move_sensitivity", 100).putInt("touch.run_on", 80).putInt("touch.run_off", 72)
                 .putInt("touch.visibility", 0).apply())
             .setNegativeButton("Cancel", null).show();
     }
@@ -231,6 +237,8 @@ public final class LauncherActivity extends Activity {
         for (int i = 0; i < TouchLayout.NAMES.length; i++) {
             layout.x[i] = TouchLayout.clamp(prefs.getInt("layout." + TouchLayout.NAMES[i] + ".x", layout.x[i]));
             layout.y[i] = TouchLayout.clamp(prefs.getInt("layout." + TouchLayout.NAMES[i] + ".y", layout.y[i]));
+            layout.scale[i] = Math.max(50, Math.min(200, prefs.getInt("layout." + TouchLayout.NAMES[i] + ".scale", 100)));
+            layout.opacity[i] = Math.max(5, Math.min(100, prefs.getInt("layout." + TouchLayout.NAMES[i] + ".opacity", 100)));
         }
         return layout;
     }
@@ -239,14 +247,41 @@ public final class LauncherActivity extends Activity {
         for (int i = 0; i < TouchLayout.NAMES.length; i++) {
             edit.putInt("layout." + TouchLayout.NAMES[i] + ".x", TouchLayout.clamp(layout.x[i]));
             edit.putInt("layout." + TouchLayout.NAMES[i] + ".y", TouchLayout.clamp(layout.y[i]));
+            edit.putInt("layout." + TouchLayout.NAMES[i] + ".scale", Math.max(50, Math.min(200, layout.scale[i])));
+            edit.putInt("layout." + TouchLayout.NAMES[i] + ".opacity", Math.max(5, Math.min(100, layout.opacity[i])));
         }
         edit.apply();
     }
     private void showTouchLayout() {
         TouchLayout layout = loadTouchLayout();
         TouchLayoutView preview = new TouchLayoutView(this, layout);
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(preview);
+        TextView selected = new TextView(this); selected.setText("Tap a control to adjust it"); panel.addView(selected);
+        SeekBar global = settingSlider(panel, "Global opacity", 5, 100, prefs.getInt("touch.opacity", 35));
+        SeekBar scale = settingSlider(panel, "Selected size", 50, 200, 100);
+        SeekBar opacity = settingSlider(panel, "Selected opacity", 5, 100, 100);
+        preview.setPreviewOpacity(global.getProgress() + 5);
+        preview.setSelectionListener(index -> { selected.setText(TouchLayout.LABELS[index]); scale.setProgress(layout.scale[index] - 50); opacity.setProgress(layout.opacity[index] - 5); });
+        scale.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int p, boolean user) { if (user && preview.selected() >= 0) { layout.scale[preview.selected()] = p + 50; preview.invalidate(); } }
+            public void onStartTrackingTouch(SeekBar b) { } public void onStopTrackingTouch(SeekBar b) { }
+        });
+        opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int p, boolean user) { if (user && preview.selected() >= 0) { layout.opacity[preview.selected()] = p + 5; preview.invalidate(); } }
+            public void onStartTrackingTouch(SeekBar b) { } public void onStopTrackingTouch(SeekBar b) { }
+        });
+        global.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int p, boolean user) { preview.setPreviewOpacity(p + 5); }
+            public void onStartTrackingTouch(SeekBar b) { } public void onStopTrackingTouch(SeekBar b) { }
+        });
+        Button resetSelected = new Button(this); resetSelected.setText("Reset selected control");
+        resetSelected.setOnClickListener(v -> { int i = preview.selected(); if (i >= 0) { layout.x[i] = TouchLayout.DEFAULT_X[i]; layout.y[i] = TouchLayout.DEFAULT_Y[i]; layout.scale[i] = layout.opacity[i] = 100; scale.setProgress(50); opacity.setProgress(95); preview.invalidate(); } });
+        panel.addView(resetSelected);
+        ScrollView scroll = new ScrollView(this); scroll.addView(panel);
         new AlertDialog.Builder(this).setTitle("Drag controls to reposition")
-            .setView(preview).setPositiveButton("Save", (dialog, which) -> saveTouchLayout(layout))
+            .setView(scroll).setPositiveButton("Save", (dialog, which) -> { saveTouchLayout(layout); prefs.edit().putBoolean("touch.configured", true).putInt("touch.opacity", global.getProgress() + 5).apply(); })
             .setNeutralButton("Restore defaults", (dialog, which) -> saveTouchLayout(new TouchLayout()))
             .setNegativeButton("Cancel", null).show();
     }
@@ -254,9 +289,10 @@ public final class LauncherActivity extends Activity {
         android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
         ArrayList<String> args = new ArrayList<>();
         if (prefs.getBoolean("touch.configured", false)) java.util.Collections.addAll(args,
-            TouchOptions.arguments(prefs.getInt("touch.opacity", 55), prefs.getInt("touch.size", 100),
+            TouchOptions.arguments(prefs.getInt("touch.opacity", 35), prefs.getInt("touch.size", 100),
                 prefs.getInt("touch.sensitivity", 100), prefs.getInt("touch.visibility", 0),
-                prefs.getInt("touch.mode", 0), prefs.getInt("touch.turn_speed", 100), prefs.getInt("touch.deadzone", 15)));
+                prefs.getInt("touch.mode", 0), prefs.getInt("touch.turn_speed", 100), prefs.getInt("touch.deadzone", 15),
+                prefs.getInt("touch.move_sensitivity", 100), prefs.getInt("touch.run_on", 80), prefs.getInt("touch.run_off", 72)));
         if (prefs.getBoolean("layout.configured", false)) java.util.Collections.addAll(args, loadTouchLayout().arguments());
         return args.toArray(new String[0]);
     }

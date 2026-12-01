@@ -47,6 +47,7 @@
 #include "filesystem.h"
 #include "fs_findfile.h"
 #include "g_game.h"
+#include "riftdeck/rift_touch.h"
 #include "g_hub.h"
 #include "g_levellocals.h"
 #include "gi.h"
@@ -652,7 +653,7 @@ void G_BuildTiccmd (usercmd_t *cmd)
 	buttonMap.GetAxes();
 
 	strafe = buttonMap.ButtonDown(Button_Strafe);
-	speed = buttonMap.ButtonDown(Button_Speed) ^ (int)cl_run;
+	speed = (buttonMap.ButtonDown(Button_Speed) ^ (int)cl_run) || RiftDeckTouch::Running();
 
 	// buttons
 	if (buttonMap.ButtonDown(Button_Attack))     cmd->buttons |= BT_ATTACK;
@@ -668,7 +669,7 @@ void G_BuildTiccmd (usercmd_t *cmd)
 	if (buttonMap.ButtonDown(Button_User3))      cmd->buttons |= BT_USER3;
 	if (buttonMap.ButtonDown(Button_User4))      cmd->buttons |= BT_USER4;
 
-	if (buttonMap.ButtonDown(Button_Speed))      cmd->buttons |= BT_SPEED;
+	if (buttonMap.ButtonDown(Button_Speed) || RiftDeckTouch::Running()) cmd->buttons |= BT_SPEED;
 	if (buttonMap.ButtonDown(Button_Strafe))     cmd->buttons |= BT_STRAFE;
 	if (buttonMap.ButtonDown(Button_MoveRight))  cmd->buttons |= BT_MOVERIGHT;
 	if (buttonMap.ButtonDown(Button_MoveLeft))   cmd->buttons |= BT_MOVELEFT;
