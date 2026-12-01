@@ -30,7 +30,7 @@ import java.util.UUID;
 
 /** App-private game library; originals remain in the user's document provider. */
 public final class LauncherActivity extends Activity {
-    private static final int SELECT_FOLDER = 0x5244, SELECT_FILES = 0x5245, SELECT_MODS = 0x5246, IMPORT_PACK = 0x5247, EXPORT_PACK = 0x5248, RUN_GAME = 0x5249;
+    private static final int SELECT_FOLDER = 0x5244, SELECT_FILES = 0x5245, SELECT_MODS = 0x5246, IMPORT_PACK = 0x5247, EXPORT_PACK = 0x5248, RUN_GAME = 0x5249, SELECT_ARTWORK = 0x524a;
     private static final String TAG = "Unbound";
     private final ArrayList<ManagedGames.Game> games = new ArrayList<>();
     private TextView status, launchSummary;
@@ -42,6 +42,8 @@ public final class LauncherActivity extends Activity {
     private android.widget.ImageView detailsArtwork;
     private int currentSection;
     private UnboundTheme theme;
+    private ArtworkOverrides overrides;
+    private String pendingArtworkKind, pendingArtworkHash;
     private final ArrayList<Button> navigation = new ArrayList<>();
     private boolean controllerADown, controllerBDown;
     private boolean busy;
@@ -52,7 +54,8 @@ public final class LauncherActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        theme = new UnboundTheme(this);
+        theme = new UnboundTheme(this); overrides = new ArtworkOverrides(this);
+        if (state != null) { pendingArtworkKind = state.getString("art_kind"); pendingArtworkHash = state.getString("art_hash"); }
         selectedId = state != null ? state.getString("selected_game") : getPreferences(MODE_PRIVATE).getString("selected_game", null);
         if (state != null) { pendingExport = state.getString("pending_export"); currentSection = state.getInt("section", 0); }
         if (state != null) { gameStarting = state.getBoolean("game_starting"); busy = gameStarting; }
@@ -114,28 +117,12 @@ public final class LauncherActivity extends Activity {
     private int dp(float value) { return theme.dp(value); }
     private android.graphics.drawable.Drawable artwork(String path) { return theme.artwork(path); }
     private String coverName(ManagedGames.Game game) {
-        String name = game.wad.getName().toLowerCase(java.util.Locale.ROOT);
-        if (name.equals("doom.wad")) return "covers/games/doom";
-        if (name.equals("doom2.wad")) return "covers/games/doom2";
-        if (name.equals("tnt.wad")) return "covers/games/tnt";
-        if (name.equals("plutonia.wad")) return "covers/games/plutonia";
-        if (name.equals("heretic.wad")) return "covers/games/heretic";
-        if (name.equals("hexen.wad")) return "covers/games/hexen";
-        if (name.equals("strife1.wad")) return "covers/games/strife";
-        if (name.equals("chex.wad")) return "covers/games/chex";
-        return "covers/unknown";
+        String path = theme.config.game(game.wad.getName());
+        return path.isEmpty() ? theme.config.asset("fallback", "covers/unknown") : path;
     }
     private String modCoverName(String filename) {
-        String name = filename.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
-        if (name.contains("projectbrutality")) return "covers/mods/project_brutality";
-        if (name.contains("brutaldoom")) return "covers/mods/brutal_doom";
-        if (name.contains("doomrpg")) return "covers/mods/doom_rpg";
-        if (name.contains("raytraceddoom")) return "covers/mods/raytraced_doom";
-        if (name.contains("sigil")) return "covers/mods/sigil";
-        if (name.contains("ancientaliens")) return "covers/mods/ancient_aliens";
-        if (name.contains("evilution2")) return "covers/mods/evilution_2";
-        if (name.contains("doom64remastered")) return "covers/mods/doom64_remastered";
-        return "covers/unknown";
+        String path = theme.config.mod(filename);
+        return path.isEmpty() ? theme.config.asset("fallback", "covers/unknown") : path;
     }
     private TextView label(String text, int size) { return theme.label(text, size); }
     private void styleButton(Button button, boolean primary) { theme.styleButton(button, primary); }
@@ -144,24 +131,24 @@ public final class LauncherActivity extends Activity {
         styleButton(button, button == play); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(42)); lp.setMargins(dp(3), dp(3), dp(3), dp(3)); parent.addView(button, lp);
     }
     private void buildLauncher() {
-        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackground(theme.tiledStone());
-        android.widget.FrameLayout header = new android.widget.FrameLayout(this); header.setBackground(artwork("backgrounds/hellscape"));
-        android.widget.ImageView logo = new android.widget.ImageView(this); logo.setImageDrawable(artwork("branding/logo"));
+        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); if (theme.appearance.get("background_visible", true)) root.setBackground(theme.tiledStone()); else root.setBackgroundColor(0xff151210);
+        android.widget.FrameLayout header = new android.widget.FrameLayout(this); header.setBackground(theme.asset("header", "backgrounds/hellscape"));
+        android.widget.ImageView logo = new android.widget.ImageView(this); logo.setImageDrawable(theme.asset("logo", "branding/logo"));
         logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); header.addView(logo, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        root.addView(header, new LinearLayout.LayoutParams(-1, dp(88)));
+        root.addView(header, new LinearLayout.LayoutParams(-1, dp(theme.appearance.get("header_height", theme.dimension("header_height", 88), 48, 150))));
         LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.HORIZONTAL); root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout nav = new LinearLayout(this); nav.setOrientation(LinearLayout.VERTICAL); nav.setBackgroundColor(0xff211a18); body.addView(nav, new LinearLayout.LayoutParams(dp(106), -1));
         String[] sections = {"Library", "Mods", "Game Packs", "Settings", "About"};
         String[] icons = {"library", "mods", "packs", "settings", "about"};
-        for (int i = 0; i < sections.length; i++) { final int section = i; Button b = new Button(this); b.setText(sections[i]); b.setOnClickListener(v -> showSection(section)); addButton(nav, b); navigation.add(b);
-            android.graphics.drawable.Drawable icon = artwork("icons/" + icons[i]); if (icon != null) { icon.setBounds(0, 0, dp(24), dp(38)); b.setCompoundDrawables(icon, null, null, null); } }
+        for (int i = 0; i < sections.length; i++) { final int section = i; Button b = new Button(this); b.setText(theme.appearance.get("nav_labels", true) ? sections[i] : ""); b.setOnClickListener(v -> showSection(section)); addButton(nav, b); navigation.add(b);
+            android.graphics.drawable.Drawable icon = theme.asset("nav_" + icons[i], "icons/" + icons[i]); if (icon != null) { icon.setBounds(0, 0, dp(theme.appearance.get("nav_icon_size", theme.dimension("nav_icon_width", 24), 16, 40)), dp(theme.appearance.get("nav_icon_size", theme.dimension("nav_icon_width", 24), 16, 40) * theme.dimension("nav_icon_height", 38) / theme.dimension("nav_icon_width", 24))); b.setCompoundDrawables(icon, null, null, null); } }
         contentPanel = new LinearLayout(this); contentPanel.setOrientation(LinearLayout.VERTICAL); contentPanel.setPadding(dp(8), dp(4), dp(8), dp(4)); body.addView(contentPanel, new LinearLayout.LayoutParams(0, -1, 1));
         detailsPanel = new LinearLayout(this); detailsPanel.setOrientation(LinearLayout.VERTICAL); detailsPanel.setBackgroundColor(0xff211c19); detailsPanel.setPadding(dp(5), dp(4), dp(5), dp(4));
         body.addView(detailsPanel, new LinearLayout.LayoutParams(dp(205), -1));
         detailsArtwork = new android.widget.ImageView(this); detailsArtwork.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); detailsPanel.addView(detailsArtwork, new LinearLayout.LayoutParams(-1, 0, 1));
         launchSummary.setTextColor(android.graphics.Color.WHITE); launchSummary.setTextSize(12); detailsPanel.addView(launchSummary);
         addButton(detailsPanel, play); addButton(detailsPanel, modSelect); addButton(detailsPanel, profileSettings);
-        TextView hints = label("A SELECT    B BACK    D-PAD NAVIGATE", 10); hints.setBackgroundColor(0xff332b25); root.addView(hints);
+        TextView hints = label("A SELECT    B BACK    D-PAD NAVIGATE", 10); hints.setBackgroundColor(0xff332b25); if (theme.appearance.get("hints_visible", true)) root.addView(hints);
         setContentView(root);
     }
     private void showSection(int section) {
@@ -176,16 +163,21 @@ public final class LauncherActivity extends Activity {
             gameCards.clear();
             android.widget.GridLayout grid = new android.widget.GridLayout(this);
             int widthDp = (int)(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density);
-            int columns = Math.max(1, Math.min(5, (widthDp - 330) / 135)); grid.setColumnCount(columns); panel.addView(grid);
+            int cellDp = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 150) + 32;
+            int available = Math.max(1, (widthDp - 330) * 100 / theme.appearance.get("interface_scale", 100, 75, 125));
+            int maxColumns = Math.max(1, Math.min(5, available / cellDp)); int columns = theme.appearance.get("grid_columns", 0, 0, 5);
+            if (columns == 0 || columns > maxColumns) columns = maxColumns; grid.setColumnCount(columns); panel.addView(grid);
             for (ManagedGames.Game game : games) {
                 LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(4), dp(4), dp(4), dp(4));
                 card.setFocusable(true); card.setClickable(true); card.setBackground(cardBackground()); card.setSelected(gameId(game).equals(selectedId));
-                android.widget.ImageView image = new android.widget.ImageView(this); image.setImageDrawable(artwork(coverName(game))); image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-                card.addView(image, new LinearLayout.LayoutParams(-1, dp(104)));
-                TextView name = label(game.wad.getName(), 11); name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(name);
+                android.widget.ImageView image = new android.widget.ImageView(this); image.setImageDrawable(contentArtwork("game", game, coverName(game))); image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                int coverSize = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 150);
+                card.addView(image, new LinearLayout.LayoutParams(-1, dp(coverSize)));
+                TextView name = label(overrides.name("game", game.hash, game.wad.getName()), 11); name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(name);
                 card.setContentDescription("Select " + game.wad.getName());
+                card.setOnLongClickListener(v -> { contentMenu("game", game); return true; });
                 card.setOnClickListener(v -> { if (!busy) { selectGame(game); for (android.view.View c : gameCards) c.setSelected(c == card); } });
-                android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(130); cell.height = dp(150); cell.setMargins(dp(3), dp(3), dp(3), dp(3)); grid.addView(card, cell); gameCards.add(card);
+                android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(coverSize + 26); cell.height = dp(coverSize + 46); cell.setMargins(dp(3), dp(3), dp(3), dp(3)); grid.addView(card, cell); gameCards.add(card);
             }
         } else if (section == 1) {
             addButton(panel, modImport); Button chooseMods = new Button(this); chooseMods.setText("Select mods and load order"); chooseMods.setOnClickListener(v -> selectMods()); addButton(panel, chooseMods);
@@ -195,8 +187,9 @@ public final class LauncherActivity extends Activity {
             Runnable render = () -> { list.removeAllViews(); String query = search.getText().toString().toLowerCase(java.util.Locale.ROOT);
                 for (ManagedGames.Game mod : mods) if (mod.wad.getName().toLowerCase(java.util.Locale.ROOT).contains(query)) {
                     LinearLayout row = new LinearLayout(this); row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                    android.widget.ImageView cover = new android.widget.ImageView(this); cover.setImageDrawable(artwork(modCoverName(mod.wad.getName()))); cover.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); row.addView(cover, new LinearLayout.LayoutParams(dp(72), dp(72)));
-                    row.addView(label(mod.wad.getName() + "\n" + (mod.info.size / 1048576) + " MB · Compatibility not verified", 12), new LinearLayout.LayoutParams(0, -2, 1)); list.addView(row);
+                    android.widget.ImageView cover = new android.widget.ImageView(this); cover.setImageDrawable(contentArtwork("mod", mod, modCoverName(mod.wad.getName()))); cover.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); row.addView(cover, new LinearLayout.LayoutParams(dp(72), dp(72)));
+                    row.setOnLongClickListener(v -> { contentMenu("mod", mod); return true; });
+                    row.addView(label(overrides.name("mod", mod.hash, mod.wad.getName()) + "\n" + (mod.info.size / 1048576) + " MB · Compatibility not verified", 12), new LinearLayout.LayoutParams(0, -2, 1)); list.addView(row);
                 }
             }; render.run();
             new Thread(() -> { ArrayList<ManagedGames.Game> found = ManagedGames.listMods(modLibrary());
@@ -205,7 +198,7 @@ public final class LauncherActivity extends Activity {
             search.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence x, int start, int count, int after) {} public void onTextChanged(CharSequence x, int start, int before, int count) { render.run(); } public void afterTextChanged(android.text.Editable x) {} });
         }
         else if (section == 2) { addButton(panel, packButton); Button options = new Button(this); options.setText("Configure"); options.setOnClickListener(v -> showProfileSettings()); addButton(panel, options); panel.addView(label("Packs are saved per base game.", 14)); }
-        else if (section == 3) { addButton(panel, touchSettings); addButton(panel, editLayout); Button options = new Button(this); options.setText("Configure"); options.setOnClickListener(v -> showProfileSettings()); addButton(panel, options); }
+        else if (section == 3) { Button appearance = new Button(this); appearance.setText("Appearance"); appearance.setOnClickListener(v -> showAppearance()); addButton(panel, appearance); addButton(panel, touchSettings); addButton(panel, editLayout); Button options = new Button(this); options.setText("Configure"); options.setOnClickListener(v -> showProfileSettings()); addButton(panel, options); }
         else panel.addView(label("UNBOUND\nPowered by UZDoom", 16));
         if (status.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup)status.getParent()).removeView(status);
         status.setTextColor(0xffd9c9b8); status.setTextSize(12); panel.addView(status); addButton(panel, cancel);
@@ -235,6 +228,49 @@ public final class LauncherActivity extends Activity {
         }
         return super.dispatchKeyEvent(event);
     }
+    private android.graphics.drawable.Drawable contentArtwork(String kind, ManagedGames.Game game, String fallback) {
+        android.graphics.drawable.Drawable custom = overrides.get(kind, game.hash); if (custom != null) return custom;
+        android.graphics.drawable.Drawable themed = artwork(fallback); return themed != null ? themed : theme.asset("fallback", "covers/unknown");
+    }
+    private void contentMenu(String kind, ManagedGames.Game game) {
+        if (busy) return;
+        new AlertDialog.Builder(this).setTitle(overrides.name(kind, game.hash, game.wad.getName()))
+            .setItems(new String[]{"Change artwork", "Change display name", "Restore default artwork", "Content information"}, (dialog, which) -> {
+                if (which == 0) {
+                    pendingArtworkKind = kind; pendingArtworkHash = game.hash;
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+                    try { startActivityForResult(intent, SELECT_ARTWORK); } catch (Exception e) { pendingArtworkKind = null; pendingArtworkHash = null; showGames("Cannot open image picker: " + message(e)); }
+                } else if (which == 1) {
+                    EditText input = new EditText(this); input.setSingleLine(true); input.setText(overrides.name(kind, game.hash, game.wad.getName()));
+                    new AlertDialog.Builder(this).setTitle("Display name").setView(input).setPositiveButton("Save", (d, w) -> {
+                        String name = input.getText().toString().trim(); if (name.isEmpty() || name.length() > 100 || name.chars().anyMatch(Character::isISOControl)) { showGames("Display name must be 1–100 characters."); return; }
+                        overrides.setName(kind, game.hash, name); updateLaunchSummary(); showSection(currentSection);
+                    }).setNegativeButton("Cancel", null).show();
+                } else if (which == 2) {
+                    try { overrides.remove(kind, game.hash); updateLaunchSummary(); showSection(currentSection); } catch (IOException e) { showGames(message(e)); }
+                } else new AlertDialog.Builder(this).setTitle("Content information").setMessage(game.wad.getName() + "\n" + game.info.size + " bytes\nSHA-256: " + game.hash + "\nCompatibility is not verified.").setPositiveButton("Close", null).show();
+            }).setNegativeButton("Cancel", null).show();
+    }
+    private void showAppearance() {
+        LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); int padding = dp(12); panel.setPadding(padding, 0, padding, 0);
+        panel.addView(label("Theme: Classic Inferno", 14));
+        SeekBar scale = settingSlider(panel, "Interface scale", 75, 125, theme.appearance.get("interface_scale", 100, 75, 125));
+        SeekBar icons = settingSlider(panel, "Navigation icon size", 16, 40, theme.appearance.get("nav_icon_size", theme.dimension("nav_icon_width", 24), 16, 40), " dp");
+        SeekBar cover = settingSlider(panel, "Game artwork size", 64, 150, theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 150), " dp");
+        SeekBar font = settingSlider(panel, "Font size", 75, 140, theme.appearance.get("font_size", 100, 75, 140));
+        SeekBar header = settingSlider(panel, "Header height", 48, 150, theme.appearance.get("header_height", theme.dimension("header_height", 88), 48, 150), " dp");
+        TextView densityLabel = label("Grid columns (0 = automatic)", 14); panel.addView(densityLabel);
+        SeekBar density = new SeekBar(this); density.setMax(5); density.setProgress(theme.appearance.get("grid_columns", 0, 0, 5)); panel.addView(density);
+        android.widget.CheckBox labels = new android.widget.CheckBox(this); labels.setText("Show navigation labels"); labels.setChecked(theme.appearance.get("nav_labels", true)); panel.addView(labels);
+        android.widget.CheckBox background = new android.widget.CheckBox(this); background.setText("Show background texture"); background.setChecked(theme.appearance.get("background_visible", true)); panel.addView(background);
+        android.widget.CheckBox hints = new android.widget.CheckBox(this); hints.setText("Show controller hints"); hints.setChecked(theme.appearance.get("hints_visible", true)); panel.addView(hints);
+        ScrollView scroll = new ScrollView(this); scroll.addView(panel);
+        new AlertDialog.Builder(this).setTitle("Appearance").setView(scroll).setPositiveButton("Apply", (dialog, which) -> {
+            AppearanceOptions options = theme.appearance; options.put("interface_scale", scale.getProgress() + 75); options.put("nav_icon_size", icons.getProgress() + 16);
+            options.put("cover_size", cover.getProgress() + 64); options.put("font_size", font.getProgress() + 75); options.put("header_height", header.getProgress() + 48);
+            options.put("grid_columns", density.getProgress()); options.put("nav_labels", labels.isChecked()); options.put("background_visible", background.isChecked()); options.put("hints_visible", hints.isChecked()); recreate();
+        }).setNeutralButton("Reset all", (dialog, which) -> { theme.appearance.reset(); recreate(); }).setNegativeButton("Cancel", null).show();
+    }
     private static String message(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
     private void showGames(String text) {
         status.setText(text); folder.setEnabled(!busy); files.setEnabled(!busy);
@@ -251,8 +287,8 @@ public final class LauncherActivity extends Activity {
         if (launchSummary == null) return;
         ManagedGames.Game game = selectedGame();
         if (game == null) { launchSummary.setText("No base game selected"); if (detailsArtwork != null) detailsArtwork.setImageDrawable(null); return; }
-        launchSummary.setText(game.wad.getName() + "\nEngine: UZDoom\nProfile: " + currentPackName(game) + "\nActive mods: " + selectedMods(game).size());
-        if (detailsArtwork != null) detailsArtwork.setImageDrawable(artwork(coverName(game)));
+        launchSummary.setText(overrides.name("game", game.hash, game.wad.getName()) + "\nEngine: UZDoom\nProfile: " + currentPackName(game) + "\nActive mods: " + selectedMods(game).size());
+        if (detailsArtwork != null) detailsArtwork.setImageDrawable(contentArtwork("game", game, coverName(game)));
     }
     private void refresh(String text) {
         games.clear(); games.addAll(ManagedGames.list(library()));
@@ -325,13 +361,14 @@ public final class LauncherActivity extends Activity {
             runOnUiThread(() -> { if (!isDestroyed()) { busy = false; refresh(result); } });
         }, "iwad-import").start();
     }
-    private SeekBar settingSlider(LinearLayout panel, String label, int min, int max, int value) {
+    private SeekBar settingSlider(LinearLayout panel, String label, int min, int max, int value) { return settingSlider(panel, label, min, max, value, "%"); }
+    private SeekBar settingSlider(LinearLayout panel, String label, int min, int max, int value, String suffix) {
         TextView title = new TextView(this); panel.addView(title);
         SeekBar slider = new SeekBar(this); slider.setMax(max - min); slider.setProgress(Math.max(0, Math.min(max - min, value - min)));
         slider.setTag(title);
-        title.setText(label + ": " + (slider.getProgress() + min) + "%");
+        title.setText(label + ": " + (slider.getProgress() + min) + suffix);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) { title.setText(label + ": " + (progress + min) + "%"); }
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) { title.setText(label + ": " + (progress + min) + suffix); }
             public void onStartTrackingTouch(SeekBar bar) { }
             public void onStopTrackingTouch(SeekBar bar) { }
         });
@@ -737,6 +774,7 @@ public final class LauncherActivity extends Activity {
         if (pendingExport != null) out.putString("pending_export", pendingExport);
         out.putBoolean("game_starting", gameStarting);
         out.putString("selected_game", selectedId);
+        out.putString("art_kind", pendingArtworkKind); out.putString("art_hash", pendingArtworkHash);
         out.putInt("section", currentSection);
     }
     @Override protected void onDestroy() {
@@ -745,6 +783,16 @@ public final class LauncherActivity extends Activity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SELECT_ARTWORK) {
+            String kind = pendingArtworkKind, hash = pendingArtworkHash; pendingArtworkKind = null; pendingArtworkHash = null;
+            if (result == RESULT_OK && data != null && data.getData() != null && kind != null && hash != null) {
+                Uri uri = data.getData(); busy = true; showGames("Importing artwork…");
+                new Thread(() -> { String error = null; try { overrides.importImage(kind, hash, uri); } catch (Exception e) { error = message(e); }
+                    String problem = error; runOnUiThread(() -> { if (!isDestroyed()) { busy = false; showGames(problem == null ? "Artwork saved." : "Cannot import artwork: " + problem); showSection(currentSection); } });
+                }, "artwork-import").start();
+            }
+            return;
+        }
         if (request == RUN_GAME) {
             gameStarting = false; busy = false;
             String engineError = data == null ? null : data.getStringExtra("engine_error");
