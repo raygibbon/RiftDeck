@@ -327,3 +327,17 @@ audible output, and human physical acceptance remain NOT RUN. Commercial
 screenshots remain only in temporary storage and were not committed. Next:
 validate controls and controller ownership on an available device, then continue
 remaining R2–R9 work; no milestone is accepted.
+
+R6 initial named packs: `06eb9f0ee` adds create/select/delete metadata for
+multiple named packs per base game, retaining shared files and existing saves
+when deleting metadata. Pack-specific mod selection uses a stable UUID save and
+config directory even when its mod list changes; the existing default profile
+mapping remains intact. PASS host selection/profile-identity tests, host suite,
+Android Java/APK build and APK verification. APK SHA-256
+`27fe1583e1f216e23f6a22578692eab972e5f8bfbf9f056fdb0acd09b60f6ab6`.
+The APK has not been installed or device-tested. Pack editing remains limited
+to mod selection; portable manifests, artwork, settings, graphical polish,
+dependency hints and migration/device tests are incomplete. The base game and
+all existing saves remain in app-private storage. Human and physical acceptance
+are pending. Next: exercise two packs with legal fixtures, test persistence and
+save isolation, implement portable import/export and continue R2–R9.
