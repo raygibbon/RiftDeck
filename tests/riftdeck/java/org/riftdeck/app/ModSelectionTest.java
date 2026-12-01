@@ -11,6 +11,9 @@ public final class ModSelectionTest {
         ModSelection.set(ids, "a/first mod.pk3", true);
         if (!ids.equals(Arrays.asList("b/雪.wad", "a/first mod.pk3"))) throw new AssertionError(ids);
         if (!ids.equals(ModSelection.decode(ModSelection.encode(ids)))) throw new AssertionError("order lost");
+        String summary = ModSelection.launchSummary("doom2.wad", "My pack", ids);
+        if (!summary.contains("Base game: doom2.wad") || !summary.contains("Profile: My pack") || !summary.contains("1. 雪.wad\n2. first mod.pk3")) throw new AssertionError(summary);
+        if (!ModSelection.launchSummary("game", "Default", new ArrayList<>()).contains("Mods in load order: none")) throw new AssertionError("missing empty selection");
         if (!ModSelection.profileId("game", new ArrayList<>()).equals("game")) throw new AssertionError("base profile changed");
         String first = ModSelection.profileId("game", ids);
         ArrayList<String> reversed = new ArrayList<>(ids); java.util.Collections.reverse(reversed);

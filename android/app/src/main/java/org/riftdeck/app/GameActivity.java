@@ -57,6 +57,7 @@ public final class GameActivity extends SDLActivity {
         withRenderer[args.length + 1] = "2";
         System.arraycopy(touchOptions, 0, withRenderer, args.length + 2, touchOptions.length);
         System.arraycopy(profileOptions, 0, withRenderer, args.length + 2 + touchOptions.length, profileOptions.length);
+        android.util.Log.i("RiftDeck", "session=" + session + " effective launch arguments=" + java.util.Arrays.toString(withRenderer));
         return withRenderer;
     }
     @Override protected void onPause() {

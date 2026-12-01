@@ -33,7 +33,7 @@ public final class LauncherActivity extends Activity {
     private static final int SELECT_FOLDER = 0x5244, SELECT_FILES = 0x5245, SELECT_MODS = 0x5246, IMPORT_PACK = 0x5247, EXPORT_PACK = 0x5248, RUN_GAME = 0x5249;
     private static final String TAG = "RiftDeck";
     private final ArrayList<ManagedGames.Game> games = new ArrayList<>();
-    private TextView status;
+    private TextView status, launchSummary;
     private Spinner selector;
     private Button folder, rescan, files, modImport, modSelect, packButton, profileSettings, touchSettings, editLayout, play, cancel;
     private final AtomicBoolean cancelImport = new AtomicBoolean();
@@ -96,7 +96,12 @@ public final class LauncherActivity extends Activity {
         cancel.setOnClickListener(v -> { cancelImport.set(true); cancel.setEnabled(false); status.setText("Cancelling import…"); });
         layout.addView(cancel);
         selector = new Spinner(this); layout.addView(selector);
-        play = new Button(this); play.setText("Play selected game");
+        launchSummary = new TextView(this); layout.addView(launchSummary);
+        selector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) { updateLaunchSummary(); }
+            public void onNothingSelected(android.widget.AdapterView<?> parent) { updateLaunchSummary(); }
+        });
+        play = new Button(this); play.setText("Play selected configuration");
         play.setOnClickListener(v -> startSelectedGame()); layout.addView(play);
         ScrollView scroll = new ScrollView(this); scroll.addView(layout);
         setContentView(scroll);
@@ -111,6 +116,13 @@ public final class LauncherActivity extends Activity {
         touchSettings.setEnabled(!busy); editLayout.setEnabled(!busy);
         modImport.setEnabled(!busy); modSelect.setEnabled(!busy && !games.isEmpty());
         packButton.setEnabled(!busy && !games.isEmpty()); profileSettings.setEnabled(!busy && !games.isEmpty());
+        updateLaunchSummary();
+    }
+    private void updateLaunchSummary() {
+        if (launchSummary == null || selector == null) return;
+        ManagedGames.Game game = selectedGame();
+        if (game == null) { launchSummary.setText("No base game selected"); return; }
+        launchSummary.setText(ModSelection.launchSummary(game.wad.getName(), currentPackName(game), selectedMods(game)));
     }
     private void refresh(String text) {
         games.clear(); games.addAll(ManagedGames.list(library()));
@@ -551,7 +563,6 @@ public final class LauncherActivity extends Activity {
                 busy = false; showGames(problem == null ? "Starting game…" : "Cannot prepare game: " + problem);
                 if (problem == null) {
                     Log.i(TAG, "session=" + session + " phase=STARTING iwad_sha256=" + game.hash);
-                    Log.i(TAG, "Launching " + game.wad.getName() + ", " + game.info.size + " bytes; preliminary identification " + game.info.name + "; arguments -iwad <selected> -config <profile> -savedir <profile> +vid_preferbackend 2");
                     Intent intent = new Intent(this, GameActivity.class).putExtra("iwad", game.wad.getAbsolutePath())
                         .putExtra("config", config.getAbsolutePath()).putExtra("saves", saves.getAbsolutePath())
                         .putExtra("mods", modPaths.toArray(new String[0])).putExtra("touch_options", touchOptions).putExtra("profile_options", profileOptions)

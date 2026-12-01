@@ -8,6 +8,15 @@ import java.security.NoSuchAlgorithmException;
 
 /** Ordered, per-game mod identities; identities are managed hashes and safe filenames. */
 final class ModSelection {
+    static String launchSummary(String game, String profile, List<String> ids) {
+        StringBuilder text = new StringBuilder("Base game: ").append(game).append("\nProfile: ").append(profile).append("\nMods in load order:");
+        if (ids.isEmpty()) return text.append(" none").toString();
+        for (int i = 0; i < ids.size(); i++) {
+            String id = ids.get(i); int slash = id.indexOf('/');
+            text.append("\n").append(i + 1).append(". ").append(slash < 0 ? id : id.substring(slash + 1));
+        }
+        return text.toString();
+    }
     static ArrayList<String> decode(String value) {
         ArrayList<String> result = new ArrayList<>();
         if (value == null || value.isEmpty()) return result;
