@@ -82,6 +82,8 @@ public final class LauncherActivity extends Activity {
         layout.addView(modImport);
         touchSettings = new Button(this); touchSettings.setText("Touch controls");
         touchSettings.setOnClickListener(v -> showTouchSettings()); layout.addView(touchSettings);
+        editLayout = new Button(this); editLayout.setText("Edit touch layout");
+        editLayout.setOnClickListener(v -> showTouchLayout()); layout.addView(editLayout);
         packButton = new Button(this); packButton.setText("Game packs");
         packButton.setOnClickListener(v -> managePacks()); layout.addView(packButton);
         profileSettings = new Button(this); profileSettings.setText("Pack audio and frame cap");

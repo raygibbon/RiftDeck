@@ -47,7 +47,13 @@ if [ "$action" = run ]; then
     "$adb" shell am start -n org.riftdeck.app/.LauncherActivity
 fi
 if [ "$action" = run ] || [ "$action" = log ]; then
-    pid=$("$adb" shell pidof org.riftdeck.app | tr -d '\r' | awk '{print $1}')
+    pid=
+    attempts=0
+    while [ -z "$pid" ] && [ "$attempts" -lt 10 ]; do
+        pid=$("$adb" shell pidof org.riftdeck.app | tr -d '\r' | awk '{print $1}')
+        attempts=$((attempts + 1))
+        if [ -z "$pid" ] && [ "$action" = run ]; then sleep 1; else break; fi
+    done
     if [ -z "$pid" ]; then
         echo 'RiftDeck is not running; cannot follow its log.' >&2
         exit 1
