@@ -438,3 +438,20 @@ while Modern mode maps it to strafe; a held touch modifier provides strafe in
 Classic mode. Existing settings default to Classic, and swipe remains enabled.
 Host regression tests pass. Actual gameplay, startup failure diagnostics,
 process handoff, and the requested 20-cycle device acceptance remain pending.
+
+Device follow-up: Cart built snapshot
+`360a2bdad0784e4182c6883bff870681dd41189ac574ca3ccba344a324917d9f`
+(commit `31b851b46`), compiled `rift_touch.cpp`, and verified the ARM64 debug
+APK (SHA-256 `1e1afddffcdf14adbde3785789ba722de1c8b7d960b63c9e13e34325cb53b882`).
+It was installed with `adb install -r`. The device logs recorded one session
+ending in PID 25917 and a subsequent game starting in PID 25994, with different
+base-game hashes; the latter was observed in an active level. This demonstrates
+one handoff, not 20 successful cycles or proof of touch-turn direction. The
+prior logs also show a `PLAYPAL` missing error; mod WADs without a palette or
+IWADINFO are now labelled as needing a base game and refused as standalone.
+This heuristic does not establish compatibility for every standalone package.
+The session protocol is still incomplete: there is no native READY/RUNNING
+notification, bounded startup watchdog, or propagation of native fatal errors
+to the launcher. Those, the automated 20-cycle harness and actual multi-touch
+and controller acceptance remain open. The user was using the tablet during
+validation, so no automated controls were injected into the active game.
