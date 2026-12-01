@@ -6,6 +6,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/riftdeck-host-tests.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 cd "$root"
 sh tests/riftdeck/test_cart_adapter.sh
+sh tests/riftdeck/test_native_profile.sh
 cc -std=c17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay -c src/riftdeck/overlay/overlay.c -o "$tmp/overlay.o"
 cc -std=c17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay tests/riftdeck/test_overlay_core.c "$tmp/overlay.o" -lm -o "$tmp/overlay"
 "$tmp/overlay"

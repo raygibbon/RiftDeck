@@ -2,6 +2,7 @@
 # Build pinned host generators and ARM64 dependencies for the UZDoom probe.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+. "$root/tools/riftdeck/native-profile.sh"
 work=${RIFTDECK_DEPS_DIR:-"$root/build/riftdeck-deps"}
 mkdir -p "$work"
 work=$(CDPATH= cd -- "$work" && pwd)
@@ -57,25 +58,33 @@ export PKG_CONFIG_LIBDIR="$work/empty-pkgconfig"
 unset PKG_CONFIG_PATH
 cmake -S "$work/src/sdl2" -B "$work/build/sdl2-android" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
-    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE=Debug \
+    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE="$riftdeck_build_type" \
+    -DCMAKE_C_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" \
+    -DCMAKE_C_FLAGS_RELEASE="$riftdeck_release_flags" -DCMAKE_CXX_FLAGS_RELEASE="$riftdeck_release_flags" \
     -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF
 cmake --build "$work/build/sdl2-android" -j "${RIFTDECK_JOBS:-4}"
 cmake -S "$work/src/openal" -B "$work/build/openal-android" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DCMAKE_POLICY_DEFAULT_CMP0057=NEW -DANDROID_ABI=arm64-v8a \
-    -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE=Debug \
+    -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE="$riftdeck_build_type" \
+    -DCMAKE_C_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" \
+    -DCMAKE_C_FLAGS_RELEASE="$riftdeck_release_flags" -DCMAKE_CXX_FLAGS_RELEASE="$riftdeck_release_flags" \
     -DALSOFT_UTILS=OFF -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF
 cmake --build "$work/build/openal-android" -j "${RIFTDECK_JOBS:-4}"
 # The fork ships a corrected Android header; its generic copy has an unmatched #endif.
 cp "$work/src/mpg123/android/mpg123.h" "$work/src/mpg123/src/include/mpg123.h"
 cmake -S "$work/src/mpg123/ports/cmake" -B "$work/build/mpg123-android" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
-    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE=Debug \
+    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE="$riftdeck_build_type" \
+    -DCMAKE_C_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" \
+    -DCMAKE_C_FLAGS_RELEASE="$riftdeck_release_flags" -DCMAKE_CXX_FLAGS_RELEASE="$riftdeck_release_flags" \
     -DBUILD_LIBOUT123=OFF -DBUILD_SHARED_LIBS=ON
 cmake --build "$work/build/mpg123-android" --target libmpg123 -j "${RIFTDECK_JOBS:-4}"
 cmake -S "$work/src/audiolibs/fluidsynth-lite" -B "$work/build/fluidlite-android" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
-    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE=Debug \
+    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE="$riftdeck_build_type" \
+    -DCMAKE_C_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" \
+    -DCMAKE_C_FLAGS_RELEASE="$riftdeck_release_flags" -DCMAKE_CXX_FLAGS_RELEASE="$riftdeck_release_flags" \
     -DBUILD_SHARED_LIBS=OFF \
     '-DCMAKE_C_FLAGS=-Wno-error=single-bit-bitfield-constant-conversion -Wno-error=unused-but-set-variable'
 cmake --build "$work/build/fluidlite-android" -j "${RIFTDECK_JOBS:-4}"

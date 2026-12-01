@@ -2,6 +2,7 @@
 # Stage the current checkout and cross-compile it for ARM64.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+. "$root/tools/riftdeck/native-profile.sh"
 work=${RIFTDECK_DEPS_DIR:-"$root/build/riftdeck-deps"}
 mkdir -p "$work"
 work=$(CDPATH= cd -- "$work" && pwd)
@@ -28,6 +29,11 @@ export PKG_CONFIG_LIBDIR="$work/empty-pkgconfig"
 unset PKG_CONFIG_PATH
 cmake -S "$stage" -B "$engine_build" \
     -DBUILD_NONFREE="$nonfree" \
+    -DCMAKE_BUILD_TYPE="$riftdeck_build_type" \
+    -DCMAKE_C_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" \
+    -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" \
+    -DCMAKE_C_FLAGS_RELEASE="$riftdeck_release_flags" \
+    -DCMAKE_CXX_FLAGS_RELEASE="$riftdeck_release_flags" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 \
     -DIMPORT_EXECUTABLES="$work/build/host/ImportExecutables.cmake" \
