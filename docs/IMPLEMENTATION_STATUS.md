@@ -151,3 +151,35 @@ results before requesting independent review. No milestone is accepted.
 
 R0 build evidence for this unit: PASS: clean dependency and ARM64 engine build
 using `ANDROID_HOME=$HOME/Android/Sdk ANDROID_NDK_HOME=$HOME/Android/Sdk/ndk/27.0.12077973 RIFTDECK_DEPS_DIR=/tmp/riftdeck-campaign-deps RIFTDECK_JOBS=4 sh tools/riftdeck/build-android.sh` through engine link; `rift_touch.cpp.o` was compiled. The overall command FAILed at APK packaging because the wrapper file changed during this work to Gradle 9.7.1 while retaining the 8.7 checksum. That unrelated working-tree change was preserved. PASS: packaging separately with `RIFTDECK_GRADLE` set to the cached Gradle 8.7 binary; signature verification; APK SHA-256 `f198b2884375c89f3567d93bd66934ddf7c65d5d9a3151554590d2c16715a118`. APK contains six ARM64 engine/runtime libraries plus `libriftlaunch.so`, five engine PK3s and the engine soundfont. `llvm-readelf` identifies `libmain.so` as AArch64 and `llvm-nm` shows `SDL_main` and the launch JNI export. Direct DT_NEEDED entries of packaged libraries are either packaged or Android platform libraries; dynamically loaded libraries and runtime loading remain unverified. The engine link completed with the FluidSynth-lite configuration; audible audio is NOT RUN. The binary's generated description is `5.0.3-riftdeck-g42eac47576ae-dirty-src0951f292d2af` (snapshot captured before the concurrent wrapper edit). PASS: direct incremental `cmake --build` of that same staged tree. Full build-script incremental behavior with unchanged checkout, APK execution, device evidence, source-identification compatibility and review remain NOT RUN. ADB sees an authorized `24075RP89G`; no installation or user data change was made in this unit. Next: reconcile wrapper configuration, automate APK/ELF checks, run the full incremental entry point and validate the artifact on device without clearing or overwriting user data; independently review R0 before acceptance.
+
+## Campaign checkpoint — 2026-12-01
+
+Current tasks: R0 integrity and R1 imports; independent engineering continues
+without milestone acceptance stops. Last verified implementation commits:
+`0916e56b2` (Gradle/policy), `ea7e0de50` (WAD validation/import), and
+`8c801dc57` (APK verification/snapshot). The documents missing in the prior
+checkpoint are now present. Human acceptance is pending for every milestone.
+
+| Milestone | Implementation | Engineering verification | Physical acceptance | Remaining defects |
+| --- | --- | --- | --- | --- |
+| R0 | IN PROGRESS | NOT RUN | NOT RUN | Complete script-level incremental and fresh-checkout tests; runtime identity/touch and dependency cache identity |
+| R1 | IN PROGRESS | NOT RUN | NOT RUN | SAF lifecycle/cancellation testing, standalone packages, gameplay and saves |
+| R2 | IN PROGRESS | NOT RUN | NOT RUN | Configurable complete touch controls and multitouch verification |
+| R3 | IN PROGRESS | NOT RUN | NOT RUN | Android 16 HID exception, controller mapping and physical validation |
+| R4 | IN PROGRESS | NOT RUN | NOT RUN | Mod catalog, profiles and compatibility |
+| R5 | IN PROGRESS | NOT RUN | NOT RUN | Playback, lifecycle, scaling and Vulkan fallback |
+| R6 | IN PROGRESS | NOT RUN | NOT RUN | Complete graphical pack library |
+| R7 | NOT STARTED | NOT RUN | NOT RUN | Instrumentation and sustained measurements |
+| R8 | IN PROGRESS | NOT RUN | NOT RUN | Cart native SDL2/external CMake integration and regression suite |
+| R9 | NOT STARTED | NOT RUN | NOT RUN | Release engineering and all required acceptance |
+
+Evidence: PASS `./android/gradlew --version` with Gradle 8.7; the distribution
+checksum matches `https://services.gradle.org/distributions/gradle-8.7-bin.zip.sha256`.
+PASS full `ANDROID_HOME=$HOME/Android/Sdk ANDROID_NDK_HOME=$HOME/Android/Sdk/ndk/27.0.12077973 RIFTDECK_DEPS_DIR=/tmp/riftdeck-campaign-deps RIFTDECK_JOBS=4 sh tools/riftdeck/build-android.sh` using the wrapper; log `/tmp/riftdeck-campaign-rerun.log`.
+The staged native source hash is `0cad2fd32ddb145cb91f6aea765ad700aa3d23173a58ad4bbfdff417ae8a4d93`; the snapshot predates subsequent commits made while it compiled, so it is not evidence of a clean build of those commits. PASS APK verifier and signature, APK SHA-256 `39532856f745a29044ced65b889c58cd5959b5dab608e8b3bbe3321926ca20fa`. PASS data-preserving `adb install -r` and cold launcher start on Redmi Pad SE 8.7 Android 16. The activity later entered `GameActivity` and logged a DOOM.WAD launch; actual native revision, title, input and gameplay were not verified. No app data was cleared. PASS host staging and APK negative tests, host WAD validation/import/cancellation tests, and structural reading of locally installed Doom, Doom II, TNT, Plutonia and rerelease ID1 WADs. Structural validation does not establish native compatibility. Source files were not modified. Dynamic loading, physical inputs, gameplay and audible output are NOT RUN. Separate review found the snapshot previously hashed one read but copied a second; it now writes the bytes that were hashed. Remaining risk: dependency extraction markers are not revision-aware; do not treat dependency cache identity as verified.
+
+Next: make dependency extraction/cache identity revision-aware, then rerun full
+build and script-level incremental checks in a workspace with adequate free
+space; improve standalone package handling and import lifecycle, investigate
+SDL2 HID receiver registration, and continue independent R2–R9 work. No
+independent human or physical milestone acceptance is claimed.
