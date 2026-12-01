@@ -4,8 +4,12 @@ import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
+import java.util.Enumeration;
+import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
-/** Structural WAD validation. UZDoom identifies games at launch. */
+/** Structural game-file validation. UZDoom identifies games at launch. */
 final class WadInfo {
     final String name;
     final long size;
@@ -13,7 +17,11 @@ final class WadInfo {
     private static long littleInt(RandomAccessFile f) throws IOException {
         return Integer.toUnsignedLong(Integer.reverseBytes(f.readInt()));
     }
-    static WadInfo read(File file) throws IOException {
+    static WadInfo read(File file) throws IOException { return read(file, file.getName()); }
+    static WadInfo read(File file, String filename) throws IOException {
+        String lower = filename.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".pk3") || lower.endsWith(".ipk3")) return readZip(file);
+        if (!lower.endsWith(".wad") && !lower.endsWith(".iwad")) throw new IOException("Unsupported game file type");
         long size = file.length();
         if (size < 12 || size > 0xffffffffL) throw new IOException("Invalid WAD file size");
         try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
@@ -32,5 +40,25 @@ final class WadInfo {
             }
         }
         return new WadInfo("Game (identified by UZDoom)", size);
+    }
+    private static WadInfo readZip(File file) throws IOException {
+        long total = 0; int count = 0;
+        try (ZipFile zip = new ZipFile(file)) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (name.isEmpty() || name.startsWith("/") || name.indexOf('\\') >= 0 || name.indexOf('\0') >= 0)
+                    throw new IOException("Unsafe package entry name");
+                for (String part : name.split("/"))
+                    if (part.equals("..") || part.equals(".")) throw new IOException("Unsafe package entry path");
+                long size = entry.getSize();
+                if (++count > 200000 || size < 0 || size > 0x7fffffffL || total > 8L * 1024 * 1024 * 1024 - size)
+                    throw new IOException("Package exceeds safety limits");
+                total += size;
+            }
+            if (count == 0) throw new IOException("Empty package");
+        }
+        return new WadInfo("Game package (identified by UZDoom)", file.length());
     }
 }

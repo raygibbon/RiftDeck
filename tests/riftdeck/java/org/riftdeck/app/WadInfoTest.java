@@ -2,6 +2,8 @@ package org.riftdeck.app;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 public final class WadInfoTest {
     static void le(DataOutputStream out, int n) throws IOException { out.writeInt(Integer.reverseBytes(n)); }
@@ -16,6 +18,13 @@ public final class WadInfoTest {
             }
         }
         return f;
+    }
+    static File zip(File dir, String name, String entry) throws Exception {
+        File file = new File(dir, name);
+        try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(file))) {
+            out.putNextEntry(new ZipEntry(entry)); out.write(new byte[]{1, 2, 3}); out.closeEntry();
+        }
+        return file;
     }
     static void rejects(File f) throws Exception {
         try { WadInfo.read(f); throw new AssertionError("accepted " + f); } catch (IOException expected) { }
@@ -35,6 +44,14 @@ public final class WadInfoTest {
         if (!ManagedGames.safeName("Jeu 雪 01.wad").equals("Jeu 雪 01.wad")) throw new AssertionError("Unicode name changed");
         try { ManagedGames.safeName("../evil.wad"); throw new AssertionError("path accepted"); } catch (IOException expected) { }
         try { ManagedGames.safeName("evil\\file.wad"); throw new AssertionError("path accepted"); } catch (IOException expected) { }
+        File standalone = zip(dir, "Standalone 雪.ipk3", "IWADINFO");
+        WadInfo.read(standalone);
+        rejects(zip(dir, "escape.pk3", "../escape"));
+        rejects(zip(dir, "absolute.pk3", "/absolute"));
+        try (InputStream in = new FileInputStream(standalone)) {
+            ManagedGames.Game imported = ManagedGames.importGame(new File(dir, "packages"), standalone.getName(), in, standalone.length(), ignored -> {});
+            if (!imported.wad.getName().equals(standalone.getName()) || ManagedGames.list(new File(dir, "packages")).size() != 1) throw new AssertionError("package import failed");
+        }
         ManagedGames.Game a, b;
         try (InputStream in = new FileInputStream(doom)) { a = ManagedGames.importGame(root, doom.getName(), in, doom.length(), ignored -> {}); }
         try (InputStream in = new FileInputStream(doom2)) { b = ManagedGames.importGame(root, doom2.getName(), in, doom2.length(), ignored -> {}); }

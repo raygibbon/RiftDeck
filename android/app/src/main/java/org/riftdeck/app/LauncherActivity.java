@@ -22,7 +22,6 @@ import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.ArrayList;
-import java.util.Locale;
 
 /** App-private game library; originals remain in the user's document provider. */
 public final class LauncherActivity extends Activity {
@@ -66,7 +65,7 @@ public final class LauncherActivity extends Activity {
         play = new Button(this); play.setText("Play selected game");
         play.setOnClickListener(v -> startSelectedGame()); layout.addView(play);
         setContentView(layout);
-        refresh("Choose a game, or import your WAD files.");
+        refresh("Choose a game, or import game files.");
     }
     private static String message(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
     private void showGames(String text) {
@@ -99,7 +98,7 @@ public final class LauncherActivity extends Activity {
             if (c == null) throw new IOException("Cannot read selected folder");
             while (c.moveToNext()) {
                 String id = c.getString(0), name = c.getString(1), type = c.getString(3);
-                if (id != null && name != null && name.toLowerCase(Locale.ROOT).endsWith(".wad") &&
+                if (id != null && name != null && ManagedGames.supportedName(name) &&
                     !DocumentsContract.Document.MIME_TYPE_DIR.equals(type))
                     result.add(new Source(DocumentsContract.buildDocumentUriUsingTree(tree, id), name,
                         c.isNull(2) ? -1 : c.getLong(2)));
@@ -117,7 +116,7 @@ public final class LauncherActivity extends Activity {
                 else for (Uri uri : selected) {
                     try { sources.add(querySource(uri)); } catch (Exception e) { errors.add(message(e)); }
                 }
-                if (sources.isEmpty()) errors.add("No WAD files found");
+                if (sources.isEmpty()) errors.add("No WAD or PK3 game files found");
                 for (Source source : sources) {
                     if (cancelImport.get()) { errors.add("Import cancelled"); break; }
                     try (InputStream in = getContentResolver().openInputStream(source.uri)) {

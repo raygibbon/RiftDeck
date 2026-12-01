@@ -34,10 +34,15 @@ final class ManagedGames {
         try (InputStream in = new FileInputStream(file)) { while ((n = in.read(buf)) != -1) hash.update(buf, 0, n); }
         return hex(hash.digest());
     }
+    static boolean supportedName(String name) {
+        if (name == null) return false;
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".wad") || lower.endsWith(".iwad") || lower.endsWith(".pk3") || lower.endsWith(".ipk3");
+    }
     static String safeName(String name) throws IOException {
         if (name == null) throw new IOException("Selected file has no name");
-        if (name.equals(".") || name.equals("..") || !name.toLowerCase(Locale.ROOT).endsWith(".wad"))
-            throw new IOException("Expected a WAD filename");
+        if (name.equals(".") || name.equals("..") || !supportedName(name))
+            throw new IOException("Expected a WAD or PK3 game filename");
         if (name.indexOf('/') >= 0 || name.indexOf('\\') >= 0)
             throw new IOException("WAD filename contains a path separator");
         for (int i = 0; i < name.length(); i++)
@@ -63,7 +68,7 @@ final class ManagedGames {
             }
             progress.update(total);
             if (expected >= 0 && expected != total) throw new IOException("Imported size differs from provider size");
-            WadInfo info = WadInfo.read(temp);
+            WadInfo info = WadInfo.read(temp, name);
             String hash = hex(digest.digest());
             if (!hash.equals(hash(temp))) throw new IOException("Imported file checksum verification failed");
             progress.update(total);
@@ -83,7 +88,7 @@ final class ManagedGames {
         for (File dir : dirs) {
             if (!dir.isDirectory() || !dir.getName().matches("[0-9a-f]{64}")) continue;
             File[] files = dir.listFiles(); if (files == null) continue;
-            for (File file : files) if (file.isFile() && file.getName().toLowerCase(Locale.ROOT).endsWith(".wad")) {
+            for (File file : files) if (file.isFile() && supportedName(file.getName())) {
                 try { games.add(new Game(file, WadInfo.read(file), dir.getName())); } catch (IOException ignored) { }
             }
         }
