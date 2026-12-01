@@ -265,3 +265,15 @@ controller or gameplay validation was attempted. Those tests remain NOT RUN.
 Next: validate the UI and mod loading with authorized fixtures when the device
 is free, complete touch/controller ownership, and continue R5–R9. Review and
 physical acceptance remain pending.
+
+R7/R8/R9 independent work: `92522b46c` adds a bounded, read-only JSONL Android
+diagnostics collector with a fake-ADB regression fixture; it captures raw
+memory, graphics and thermal dumps and does not establish frame pacing or
+sustained performance. Device measurement remains NOT RUN. `bce97fcd0` adds
+`cart test --name android-verify`; PASS with pinned NDK/SDK against the current
+APK. It uses Cart's existing command-test runner, not a completed native SDL2
+or external-CMake backend. `9f1875362` tests exclusion of unexpected game and
+mod archive filenames; a full release licence/content audit remains NOT RUN.
+Next: collect authorized device evidence when available; implement remaining
+Cart backend, input controls, gameplay/lifecycle, graphics/audio and release
+requirements. Physical and independent human acceptance remain pending.
