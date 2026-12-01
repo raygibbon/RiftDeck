@@ -24,5 +24,7 @@ released. That key navigates down in the engine menu. Android's input device
 list showed no physical game controller, and SDL2's Android joystick backend
 registers the device accelerometer as a three-axis joystick by default. Android
 joystick initialization now disables this virtual accelerometer joystick while
-retaining normal physical controller support. The host regression suite passes;
-the Android build and physical-device validation of the fix remain pending.
+retaining normal physical controller support. The host regression suite passes,
+and the user confirms the menu cursor stays still while the tablet is untouched
+on the installed fix build. Physical controller and broader regression testing
+remain NOT RUN.
