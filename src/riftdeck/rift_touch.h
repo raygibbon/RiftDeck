@@ -29,6 +29,7 @@
 #pragma once
 
 #include <stdint.h>
+#include "overlay/overlay.h"
 
 class F2DDrawer;
 
@@ -95,6 +96,7 @@ void Draw(F2DDrawer *drawer);
 // Menu mode (menu open / GUI capture): joystick drives menu navigation,
 // no gameplay leakage, fire=confirm, use=back, menu=pause...
 void SetMenuMode(bool menu);
+void SetContext(RDOverlayContext context);
 bool MenuMode();
 
 } // namespace RiftDeckTouch

@@ -76,7 +76,7 @@ namespace
 // ----------------------------------------------------------------------
 
 CVAR(Bool, touch_enabled, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
-// 0 = automatic (hide when a controller is connected), 1 = always, 2 = hidden
+// 0 = automatic, 1 = always, 2 = disable gameplay touch (legacy hidden), 3 = aim only
 CVAR(Int, touch_visibility, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Float, touch_opacity, 0.35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Float, touch_scale, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)       // global size multiplier
@@ -106,7 +106,7 @@ TOUCH_POSITION(prev, .720f, .180f)
 TOUCH_POSITION(next, .810f, .180f)
 TOUCH_POSITION(pause, .960f, .100f)
 TOUCH_POSITION(menu, .960f, .230f)
-TOUCH_POSITION(strafe, .500f, .680f)
+TOUCH_POSITION(strafe, .150f, .370f)
 #undef TOUCH_POSITION
 #define TOUCH_STYLE(name) \
     CVAR(Float, touch_##name##_scale, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
@@ -135,7 +135,7 @@ enum TouchRole
 	ROLE_WEAPON_NEXT, // weapnext
 	ROLE_PAUSE,       // pause
 	ROLE_MENU,        // menu_main
-	ROLE_STRAFE,      // hold to temporarily strafe in classic mode
+	ROLE_STRAFE,      // independent horizontal analogue strafe bar
 	ROLE_SWIPE,       // implicit swipe-to-aim surface (never drawn)
 	NUM_ROLES
 };
@@ -156,7 +156,7 @@ static const int RoleKey[NUM_ROLES] = {
 	KEY_PAD_RSHOULDER,  // WEAPON_NEXT-> weapnext
 	KEY_PAD_GUIDE,      // PAUSE      -> pause
 	KEY_PAD_START,      // MENU       -> menu_main
-	0,                  // STRAFE modifier
+	0,                  // STRAFE analogue
 	0,                  // SWIPE
 };
 
@@ -182,7 +182,7 @@ static const ControlLayout g_layout[NUM_ROLES] = {
 	{0.810f, 0.180f, 0.050f, 1.0f},         // WEAPON_NEXT
 	{0.960f, 0.100f, 0.050f, 1.0f},         // PAUSE
 	{0.960f, 0.230f, 0.050f, 1.0f},         // MENU
-	{0.500f, 0.680f, 0.050f, 1.0f},         // STRAFE
+	{0.150f, 0.370f, 0.090f, 1.0f},         // STRAFE
 	{0,0,0,1},                              // SWIPE
 };
 
@@ -371,6 +371,7 @@ static void Centre(TouchRole role, float &x, float &y, float &radius)
 static bool Inside(TouchRole role, float px, float py)
 {
 	float x, y, r; Centre(role, x, y, r);
+	if (role == ROLE_STRAFE) return rd_overlay_bar_contains(px, py, x, y, r) != 0;
 	float dx = px - x, dy = py - y;
 	return dx * dx + dy * dy <= r * r;
 }
@@ -390,9 +391,11 @@ bool LayoutValid()
 // ----------------------------------------------------------------------
 
 static bool g_menuMode = false;
+static RDOverlayContext g_context = RD_CONTEXT_GAMEPLAY;
 static unsigned g_controllerCount = 0;
 
 static float g_moveX = 0.0f, g_moveY = 0.0f; // raw stick, screen-Y down
+static float g_strafe = 0.0f;
 static float g_analogX = 0.0f, g_analogY = 0.0f; // cleaned, forward=+Y
 static RDOverlayState g_overlayState = {};
 
@@ -475,6 +478,18 @@ static void RecomputeMove()
 		g_moveX = dx; g_moveY = dy;
 	}
 	ApplyStick();
+}
+
+static void RecomputeStrafe()
+{
+	g_strafe = 0.0f;
+	float cx, cy, r; Centre(ROLE_STRAFE, cx, cy, r);
+	for (int i = 0; i < MAX_FINGERS; ++i)
+		if (g_fingers[i].owner.active && g_fingers[i].owner.control == ROLE_STRAFE)
+		{
+			float value = rd_overlay_strafe(g_fingers[i].lastX, cx, r, touch_deadzone);
+			if (fabsf(value) > fabsf(g_strafe)) g_strafe = value;
+		}
 }
 
 // Emit lstick digital + remember analogue for AddAxes. Screen-Y grows
@@ -621,8 +636,8 @@ void ReleaseControllers()
 
 void FingerDown(FingerID id, float nx, float ny)
 {
-	// Hidden controls must not claim touches or activate invisible buttons.
-	if (!Visible()) return;
+	bool menu = g_context == RD_CONTEXT_MENU;
+	if (!menu && !rd_overlay_gameplay_allowed(g_context, touch_enabled, touch_visibility, g_controllerCount)) return;
 	// physical liveness for synthetic-mouse suppression (touch_tracker)
 	if (FindTracked(id) < 0 && g_trackedCount < MAX_TRACKED_TOUCH) g_tracked[g_trackedCount++] = id;
 	g_lastTouchMs = I_msTime();
@@ -631,25 +646,21 @@ void FingerDown(FingerID id, float nx, float ny)
 	if (FindFinger(id)) return;
 
 	float px, py; WindowToScreen(nx, ny, px, py);
-
-	TouchRole role = Pick(px, py);
+	if (menu)
+	{
+		if (!RiftTouchMenuBegin(&g_menuTap, id)) return;
+		g_menuTapX = px; g_menuTapY = py;
+		event_t ev{}; ev.type = EV_GUI_Event; ev.subtype = EV_GUI_LButtonDown;
+		ev.data1 = (int16_t)px; ev.data2 = (int16_t)py;
+		D_PostEvent(&ev);
+		return;
+	}
+	TouchRole role = Visible() ? Pick(px, py) : ROLE_NONE;
 	int surface = !g_menuMode && role == ROLE_NONE ? rd_overlay_surface(nx, ny, touch_floating && ControlEnabled(ROLE_MOVE), RoleHeld(ROLE_MOVE), touch_aim_start) : RD_SURFACE_NONE;
 	if (surface == RD_SURFACE_STICK) role = ROLE_MOVE;
 	if (role == ROLE_MOVE && !g_menuMode && touch_floating && RoleHeld(ROLE_MOVE)) return;
 	if (role == ROLE_NONE)
 	{
-		if (g_menuMode)
-		{
-			// A GUI mouse press has one owner until its matching release.
-			if (!RiftTouchMenuBegin(&g_menuTap, id)) return;
-			// plain tap on empty menu space -> GUI click (menu pixels intact),
-			// not an arbitrary hidden navigation region; no gameplay leakage.
-			g_menuTapX = px; g_menuTapY = py;
-			event_t ev{}; ev.type = EV_GUI_Event; ev.subtype = EV_GUI_LButtonDown;
-			ev.data1 = (int16_t)px; ev.data2 = (int16_t)py;
-			D_PostEvent(&ev);
-			return;
-		}
 		if (surface != RD_SURFACE_AIM) return;
 		role = ROLE_SWIPE; // unoccupied right-side aim surface
 	}
@@ -665,6 +676,7 @@ void FingerDown(FingerID id, float nx, float ny)
 			int key = RoleKey[role];
 			if (key) SetKey(key, true);
 			if (role == ROLE_MOVE) RecomputeMove();
+			if (role == ROLE_STRAFE) RecomputeStrafe();
 			return;
 		}
 }
@@ -674,6 +686,14 @@ void FingerMotion(FingerID id, float nx, float ny)
 	if (FindTracked(id) >= 0) g_lastTouchMs = I_msTime();
 
 	if (nx < 0.0f || nx > 1.0f || ny < 0.0f || ny > 1.0f) return;
+	if (g_menuTap.active && g_menuTap.id == id)
+	{
+		float px, py; WindowToScreen(nx, ny, px, py);
+		g_menuTapX = px; g_menuTapY = py;
+		event_t ev{}; ev.type = EV_GUI_Event; ev.subtype = EV_GUI_MouseMove;
+		ev.data1 = (int16_t)px; ev.data2 = (int16_t)py;
+		D_PostEvent(&ev); return;
+	}
 
 	Finger *f = FindFinger(id);
 	if (!f) return;
@@ -690,6 +710,7 @@ void FingerMotion(FingerID id, float nx, float ny)
 	f->lastX = px; f->lastY = py;
 	f->lastNX = nx; f->lastNY = ny;
 	if (f->owner.control == ROLE_MOVE) RecomputeMove();
+	if (f->owner.control == ROLE_STRAFE) RecomputeStrafe();
 }
 
 void FingerUp(FingerID id, bool cancelled)
@@ -718,6 +739,7 @@ void FingerUp(FingerID id, bool cancelled)
 
 	if (RoleKey[role] && !RoleHeld(role)) SetKey(RoleKey[role], false);
 	if (role == ROLE_MOVE) RecomputeMove();
+	if (role == ROLE_STRAFE) RecomputeStrafe();
 }
 
 bool FingerHeld(FingerID id) { return FindFinger(id) != nullptr; }
@@ -742,7 +764,7 @@ void ClearAll()
 		ev.data1 = (int16_t)g_menuTapX; ev.data2 = (int16_t)g_menuTapY;
 		D_PostEvent(&ev);
 	}
-	g_moveX = g_moveY = 0.0f; g_analogX = g_analogY = 0.0f;
+	g_moveX = g_moveY = g_strafe = 0.0f; g_analogX = g_analogY = 0.0f;
 	rd_overlay_reset(&g_overlayState);
 #ifndef __ANDROID__
 	buttonMap.ResetButtonStates();
@@ -751,6 +773,11 @@ void ClearAll()
 
 void Pump()
 {
+	static bool previousControls = false, previousGameplay = false;
+	bool controls = Visible();
+	bool gameplay = rd_overlay_gameplay_allowed(g_context, touch_enabled, touch_visibility, g_controllerCount) != 0;
+	if (g_context == RD_CONTEXT_GAMEPLAY && ((previousControls && !controls) || (previousGameplay && !gameplay))) ClearAll();
+	previousControls = controls; previousGameplay = gameplay;
 	for (int i = 0; i < MAX_FINGERS; ++i)
 		if (g_fingers[i].owner.active && !ControlEnabled(g_fingers[i].owner.control))
 			FingerUp(g_fingers[i].owner.finger, true);
@@ -766,21 +793,23 @@ void Pump()
 
 void AddAxes(float *axes)
 {
-	if (!axes || !touch_enabled || !Visible() || g_menuMode) return;
+	if (!axes || !rd_overlay_gameplay_allowed(g_context, touch_enabled, touch_visibility, g_controllerCount)) return;
 	// Classic uses the normal right-stick yaw bindings; modern uses the left
 	// stick strafe bindings. Polling every tic keeps a stationary hold active.
 	RDOverlayConfig config = {Clampf(touch_deadzone, 0.0f, 0.85f), Clampf(touch_move_sensitivity, 0.05f, 4.0f),
 		Clampf(touch_turn_speed, 0.05f, 4.0f), touch_run_on, touch_run_off, touch_move_mode == 1,
 		RD_OVERLAY_MOVE | RD_OVERLAY_TURN | RD_OVERLAY_STRAFE | RD_OVERLAY_RUN};
-	RDOverlayMovement movement = rd_overlay_move(&g_overlayState, &config, g_moveX, g_moveY, RoleHeld(ROLE_STRAFE));
+	RDOverlayMovement movement = rd_overlay_move(&g_overlayState, &config, g_moveX, g_moveY, 0);
 	bool running = (buttonMap.ButtonDown(Button_Speed) ^ (int)cl_run) || movement.running;
 	movement.forward *= rd_overlay_walk_scale(cl_analog_run, running, (float)forwardmove[0], (float)forwardmove[1]);
-	bool strafe = touch_move_mode == 1 || RoleHeld(ROLE_STRAFE);
+	bool strafe = touch_move_mode == 1;
 	float horizontal = strafe ? movement.strafe : movement.turn;
 	int right = strafe ? AXIS_CODE_PAD_LTHUMB_RIGHT : AXIS_CODE_PAD_RTHUMB_RIGHT;
 	int left = strafe ? AXIS_CODE_PAD_LTHUMB_LEFT : AXIS_CODE_PAD_RTHUMB_LEFT;
 	axes[right] += horizontal > 0.0f ? horizontal : 0.0f;
 	axes[left] += horizontal < 0.0f ? -horizontal : 0.0f;
+	axes[AXIS_CODE_PAD_LTHUMB_RIGHT] += g_strafe > 0.0f ? g_strafe : 0.0f;
+	axes[AXIS_CODE_PAD_LTHUMB_LEFT] += g_strafe < 0.0f ? -g_strafe : 0.0f;
 	axes[AXIS_CODE_PAD_LTHUMB_DOWN]  += movement.forward < 0.0f ? -movement.forward : 0.0f;
 	axes[AXIS_CODE_PAD_LTHUMB_UP]    += movement.forward > 0.0f ? movement.forward : 0.0f;
 }
@@ -789,18 +818,20 @@ bool Running() { return touch_enabled && Visible() && !g_menuMode && g_overlaySt
 
 bool Visible()
 {
-	if (!touch_enabled) return false;
-	int v = touch_visibility;
-	if (v == 1) return true;   // always
-	if (v == 2) return false;  // hidden
-	return g_controllerCount == 0; // automatic
+	return rd_overlay_controls_visible(g_context, touch_enabled, touch_visibility, g_controllerCount) != 0;
 }
 
 void SetMenuMode(bool menu)
 {
-	if (g_menuMode == menu) return;
-	g_menuMode = menu;
-	ClearAll(); // no stuck inputs across menu transitions (Wolf3D Revive)
+	SetContext(menu ? RD_CONTEXT_MENU : RD_CONTEXT_GAMEPLAY);
+}
+
+void SetContext(RDOverlayContext context)
+{
+	if (g_context == context) return;
+	ClearAll();
+	g_context = context;
+	g_menuMode = context != RD_CONTEXT_GAMEPLAY;
 }
 
 bool MenuMode() { return g_menuMode; }
@@ -873,6 +904,28 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press
 	PalEntry fill = OverlayColor(press, true, FILL_RGB, aFill, opacity);
 	uint32_t sc = stroke; uint8_t sa = aStroke;
 
+	if (role == ROLE_STRAFE)
+	{
+		float h = r * .32f, end = r - h;
+		AddFilledCircle(d, cx - end, cy, h, fill, aFill);
+		AddFilledCircle(d, cx + end, cy, h, fill, aFill);
+		d->AddColorOnlyQuad((int)(cx - end), (int)(cy - h), (int)(2 * end), (int)(2 * h), fill, nullptr);
+		AddLineC(d, cx - end, cy - h, cx + end, cy - h, sc, sa);
+		AddLineC(d, cx - end, cy + h, cx + end, cy + h, sc, sa);
+		for (int i = 0; i < 16; ++i)
+		{
+			float a = -1.5707963f + i * 3.1415926f / 16, b = -1.5707963f + (i + 1) * 3.1415926f / 16;
+			AddLineC(d, cx + end + cosf(a)*h, cy + sinf(a)*h, cx + end + cosf(b)*h, cy + sinf(b)*h, sc, sa);
+			AddLineC(d, cx - end - cosf(a)*h, cy + sinf(a)*h, cx - end - cosf(b)*h, cy + sinf(b)*h, sc, sa);
+		}
+		AddLineC(d, cx - .72f*r, cy, cx - .52f*r, cy - .16f*r, sc, sa);
+		AddLineC(d, cx - .72f*r, cy, cx - .52f*r, cy + .16f*r, sc, sa);
+		AddLineC(d, cx + .72f*r, cy, cx + .52f*r, cy - .16f*r, sc, sa);
+		AddLineC(d, cx + .72f*r, cy, cx + .52f*r, cy + .16f*r, sc, sa);
+		AddLineC(d, cx - .4f*r, cy, cx + .4f*r, cy, sc, sa);
+		AddFilledCircle(d, cx + g_strafe*.4f*r, cy, h*.22f, sc, sa);
+		return;
+	}
 	AddFilledCircle(d, cx, cy, r, fill, aFill);
 	AddCircleOutline(d, cx, cy, r, sc, sa);
 

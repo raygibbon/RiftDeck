@@ -47,6 +47,12 @@
 #include "riftdeck/rift_touch.h"
 
 bool GUICapture;
+extern bool automapactive;
+static void I_UpdateTouchContext()
+{
+	RiftDeckTouch::SetContext(menuactive != MENU_Off || GUICapture ? RD_CONTEXT_MENU :
+		automapactive ? RD_CONTEXT_AUTOMAP : RD_CONTEXT_GAMEPLAY);
+}
 static bool NativeMouse = true;
 
 CVAR (Bool, use_mouse, true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
@@ -749,6 +755,7 @@ void I_GetEvent ()
 
 	while (SDL_PollEvent (&sev))
 	{
+		I_UpdateTouchContext();
 		MessagePump (sev);
 	}
 	if (use_mouse)
@@ -764,7 +771,7 @@ void I_StartTic ()
 	I_GetEvent ();
 	// Publish touch overlay state once per tic after the SDL event pump.
 	// Menu mode = no gameplay leakage; clears held input on transitions.
-	RiftDeckTouch::SetMenuMode(menuactive != MENU_Off || GUICapture);
+	I_UpdateTouchContext();
 	RiftDeckTouch::Pump();
 	// No stuck inputs across pause/resume.
 	{

@@ -7,7 +7,7 @@ final class TouchOptions {
         return new String[]{"+touch_opacity", Float.toString(clamp(opacity, 5, 100) / 100f),
             "+touch_size", Float.toString(clamp(size, 50, 200) / 100f),
             "+touch_sensitivity", Float.toString(clamp(sensitivity, 5, 400) / 100f),
-            "+touch_visibility", Integer.toString(clamp(visibility, 0, 2)),
+            "+touch_visibility", Integer.toString(clamp(visibility, 0, 3)),
             "+touch_move_mode", Integer.toString(clamp(mode, 0, 1)),
             "+touch_turn_speed", Float.toString(clamp(turnSpeed, 5, 400) / 100f),
             "+touch_deadzone", Float.toString(clamp(deadzone, 0, 85) / 100f),

@@ -7,6 +7,9 @@ extern "C" {
 #endif
 enum { RD_OVERLAY_MOVE = 1u, RD_OVERLAY_TURN = 2u, RD_OVERLAY_STRAFE = 4u, RD_OVERLAY_RUN = 8u };
 enum { RD_SURFACE_NONE = 0, RD_SURFACE_STICK = 1, RD_SURFACE_AIM = 2 };
+typedef enum { RD_CONTEXT_GAMEPLAY, RD_CONTEXT_MENU, RD_CONTEXT_AUTOMAP, RD_CONTEXT_INVENTORY,
+    RD_CONTEXT_DIALOGUE, RD_CONTEXT_INTERMISSION, RD_CONTEXT_TEXT, RD_CONTEXT_CONSOLE,
+    RD_CONTEXT_EDITOR, RD_CONTEXT_SUSPENDED, RD_CONTEXT_CONTROLLER } RDOverlayContext;
 typedef struct { float deadzone, move_sensitivity, turn_sensitivity, run_on, run_off; int modern; uint32_t capabilities; } RDOverlayConfig;
 typedef struct { float forward, turn, strafe; int running; } RDOverlayMovement;
 typedef struct { int running; } RDOverlayState;
@@ -23,6 +26,10 @@ void rd_overlay_reset(RDOverlayState *state);
 RDOverlayMovement rd_overlay_move(RDOverlayState *state, const RDOverlayConfig *config, float x, float screen_y, int strafe_modifier);
 float rd_overlay_walk_scale(int analog_always_run, int running, float walk_speed, float run_speed);
 int rd_overlay_surface(float x, float y, int floating, int stick_held, float aim_start);
+int rd_overlay_gameplay_allowed(RDOverlayContext context, int enabled, int visibility, int controllers);
+int rd_overlay_controls_visible(RDOverlayContext context, int enabled, int visibility, int controllers);
+float rd_overlay_strafe(float x, float centre, float half_width, float deadzone);
+int rd_overlay_bar_contains(float x, float y, float centre_x, float centre_y, float radius);
 #ifdef __cplusplus
 }
 #endif

@@ -2,6 +2,30 @@
 #include <math.h>
 
 static float bound(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
+int rd_overlay_gameplay_allowed(RDOverlayContext context, int enabled, int visibility, int controllers)
+{
+    return context == RD_CONTEXT_GAMEPLAY && enabled && visibility != 2 && !(visibility == 0 && controllers > 0);
+}
+int rd_overlay_controls_visible(RDOverlayContext context, int enabled, int visibility, int controllers)
+{
+    return rd_overlay_gameplay_allowed(context, enabled, visibility, controllers) && visibility != 3;
+}
+float rd_overlay_strafe(float x, float centre, float half_width, float deadzone)
+{
+    if (!isfinite(x) || !isfinite(centre) || !isfinite(half_width) || half_width <= 0 || !isfinite(deadzone)) return 0;
+    float value = bound((x - centre) / half_width, -1, 1), magnitude = fabsf(value);
+    deadzone = bound(deadzone, 0, .85f);
+    return magnitude <= deadzone ? 0 : copysignf((magnitude - deadzone) / (1 - deadzone), value);
+}
+int rd_overlay_bar_contains(float x, float y, float cx, float cy, float radius)
+{
+    if (!isfinite(x) || !isfinite(y) || !isfinite(cx) || !isfinite(cy) || !isfinite(radius) || radius <= 0) return 0;
+    float half_height = radius * .32f, dx = fabsf(x - cx), dy = y - cy;
+    float end = radius - half_height;
+    if (dx <= end) return fabsf(dy) <= half_height;
+    dx -= end;
+    return dx * dx + dy * dy <= half_height * half_height;
+}
 RDOverlayCircle rd_overlay_centre(RDOverlayLayout l, float x, float y, float width, float height, float unit)
 {
     RDOverlayCircle c;

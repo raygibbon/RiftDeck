@@ -231,8 +231,8 @@ public final class LauncherActivity extends Activity {
         TextView title = new TextView(this); title.setText("Overlay visibility"); panel.addView(title);
         Spinner visibility = new Spinner(this);
         visibility.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-            new String[]{"Automatic with controller", "Always visible", "Always hidden"}));
-        visibility.setSelection(Math.max(0, Math.min(2, prefs.getInt("touch.visibility", 0)))); panel.addView(visibility);
+            new String[]{"Automatic with controller", "Always visible", "Disable gameplay touch", "Hidden buttons, swipe aim enabled"}));
+        visibility.setSelection(Math.max(0, Math.min(3, prefs.getInt("touch.visibility", 0)))); panel.addView(visibility);
         ScrollView scroll = new ScrollView(this); scroll.addView(panel);
         new AlertDialog.Builder(this).setTitle("Touch controls").setView(scroll)
             .setPositiveButton("Save", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
@@ -290,9 +290,17 @@ public final class LauncherActivity extends Activity {
         SeekBar opacity = settingSlider(panel, "Selected opacity", 5, 100, 100);
         android.widget.CheckBox enabled = new android.widget.CheckBox(this); enabled.setText("Selected control enabled");
         enabled.setEnabled(false); panel.addView(enabled);
+        TextView catalogueLabel = new TextView(this); catalogueLabel.setText("Control catalogue"); panel.addView(catalogueLabel);
+        Spinner catalogue = new Spinner(this);
+        catalogue.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, TouchLayout.LABELS));
+        panel.addView(catalogue);
         preview.setPreviewOpacity(global.getProgress() + 5);
         preview.setPreviewSize(prefs.getInt("touch.size", 100));
-        preview.setSelectionListener(index -> { selected.setText(TouchLayout.LABELS[index]); scale.setProgress(layout.scale[index] - 50); opacity.setProgress(layout.opacity[index] - 5); enabled.setEnabled(true); enabled.setChecked(layout.enabled[index]); });
+        preview.setSelectionListener(index -> { selected.setText(TouchLayout.LABELS[index]); scale.setProgress(layout.scale[index] - 50); opacity.setProgress(layout.opacity[index] - 5); enabled.setEnabled(true); enabled.setChecked(layout.enabled[index]); if (catalogue.getSelectedItemPosition() != index) catalogue.setSelection(index); });
+        catalogue.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int index, long id) { if (preview.selected() != index) preview.select(index); }
+            public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
         enabled.setOnClickListener(v -> { int i = preview.selected(); if (i >= 0) { layout.enabled[i] = enabled.isChecked(); preview.invalidate(); } });
         scale.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar b, int p, boolean user) { ((TextView)b.getTag()).setText("Selected size: " + (p + 50) + "%"); if (user && preview.selected() >= 0) { layout.scale[preview.selected()] = p + 50; preview.invalidate(); } }

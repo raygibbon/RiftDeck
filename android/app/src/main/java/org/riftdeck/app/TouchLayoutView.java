@@ -17,10 +17,14 @@ final class TouchLayoutView extends View {
     private float previewSize = 1.0f;
     interface SelectionListener { void onSelected(int index); }
     private SelectionListener selectionListener;
-    private static final float[] RADII = {.125f, .085f, .070f, .070f, .062f, .062f, .050f, .050f, .050f, .050f, .050f};
+    private static final float[] RADII = {.125f, .085f, .070f, .070f, .062f, .062f, .050f, .050f, .050f, .050f, .090f};
     TouchLayoutView(Context context, TouchLayout layout) { super(context); this.layout = layout; }
     void setSelectionListener(SelectionListener listener) { selectionListener = listener; }
     int selected() { return selected; }
+    void select(int index) {
+        if (index < 0 || index >= TouchLayout.NAMES.length) return;
+        selected = index; if (selectionListener != null) selectionListener.onSelected(index); invalidate();
+    }
     void setPreviewOpacity(int opacity) { previewOpacity = Math.max(5, Math.min(100, opacity)); invalidate(); }
     void setPreviewSize(int size) { previewSize = Math.max(50, Math.min(200, size)) / 100f; invalidate(); }
     private float[] geometry(float w, float h) {
@@ -45,9 +49,11 @@ final class TouchLayoutView extends View {
             float x = circles[i*3], y = circles[i*3+1], r = circles[i*3+2];
             int alpha = 255 * previewOpacity * Math.max(5, Math.min(100, layout.opacity[i])) / 10000;
             if (!layout.enabled[i]) alpha = Math.max(20, alpha / 3);
-            paint.setStyle(Paint.Style.FILL); paint.setColor(Color.argb(alpha, 24, 30, 36)); canvas.drawCircle(x, y, r, paint);
+            paint.setStyle(Paint.Style.FILL); paint.setColor(Color.argb(alpha, 24, 30, 36));
+            if (i == 10) canvas.drawRoundRect(x-r, y-r*.32f, x+r, y+r*.32f, r*.32f, r*.32f, paint); else canvas.drawCircle(x, y, r, paint);
             paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(i == selected ? 3 : 1.5f);
-            paint.setColor(i == selected ? Color.rgb(151, 210, 247) : Color.argb(alpha, 225, 235, 240)); canvas.drawCircle(x, y, r, paint);
+            paint.setColor(i == selected ? Color.rgb(151, 210, 247) : Color.argb(alpha, 225, 235, 240));
+            if (i == 10) canvas.drawRoundRect(x-r, y-r*.32f, x+r, y+r*.32f, r*.32f, r*.32f, paint); else canvas.drawCircle(x, y, r, paint);
             paint.setStyle(Paint.Style.FILL); paint.setTextSize(Math.max(8, Math.min(16, r * .32f)));
             paint.setColor(Color.argb(alpha, 225, 235, 240)); canvas.drawText(TouchLayout.LABELS[i], x, y + paint.getTextSize() * .35f, paint);
         }
@@ -63,7 +69,7 @@ final class TouchLayoutView extends View {
                 if (distance <= radius * radius * 2.25f && distance <= best) { best = distance; held = i; }
             }
             if (held < 0) return false;
-            selected = held; if (selectionListener != null) selectionListener.onSelected(selected);
+            select(held);
             oldX = layout.x[held]; oldY = layout.y[held];
             getParent().requestDisallowInterceptTouchEvent(true); invalidate(); return true;
         }
