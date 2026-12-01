@@ -516,3 +516,12 @@ complete device acceptance remain open.
 The overlay now interpolates pressed feedback over time instead of switching
 instantaneously. This is a visual-only change; refresh-rate behavior and the
 resulting opacity still require Android measurement and visual review.
+
+The shared-geometry revision was subsequently built and verified as APK SHA-256
+`4247096691e37256b71b52168acb29f79b36b2ff6d9aa63e0b00b7cae8a327af`;
+it has not been installed or exercised on the tablet. The editor now supports
+per-control enablement and cancel-safe resets, and the full host suite passes
+with those changes. Disabled controls currently retain space in circle fitting.
+The preview shares circle fitting but does not yet account for all display
+insets or the engine's global touch scale. A later Android build and physical
+checks are still required for the latest changes.
