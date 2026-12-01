@@ -226,3 +226,24 @@ subsequent package-import edits. It has NOT been installed or exercised on a
 device. Next: implement lifecycle-safe import and standalone package device
 validation, then complete mod catalog and ordered profile integration; retain
 all outstanding R0–R9/AR0–AR5 work and human/physical acceptance requirements.
+
+R1/R4 continuation: `a2998d600` stores a persisted SAF tree URI for rescan and
+requests cancellation if the launcher activity is destroyed. `9c33147a4`
+adds an initial separate managed WAD/PK3/DEH/BEX mod catalog, per-game ordered
+selection and selection-specific save/config directories. It checks file hashes
+before launch and sends tokenized paths through JNI. UZDoom applies external
+DEH/BEX patches after resource files; the adapter uses `-deh` for those patches
+and preserves relative order within each category. This is a basic selector,
+not complete mod packs, artwork, drag-and-drop, dependency hints, portable
+profiles or compatibility certification. PASS host WAD/ZIP/patch import tests,
+selection order and save-profile identity tests, ASan/UBSan launch-spec tests,
+JNI mixed-mod and Unicode roundtrip, Android APK build and APK verifier.
+Latest APK SHA-256 `db0e46932128f2d7595a78d2cdb713d3604f57ef329127cbd070d4de02c3235e`;
+its native engine snapshot predates launcher/JNI changes, which were compiled
+separately for APK packaging. Device SAF lifecycle, mod selection, native
+argument delivery, actual mod gameplay, and isolated saves: NOT RUN. The
+associated full engine rebuild remains NOT RUN after these changes. Independent
+human acceptance remains PENDING. Next: rebuild from the current checkout,
+validate WAD/PK3/DEH/BEX launch and save separation on device with authorized
+fixtures, complete R2/R3 input ownership, then expand pack library and continue
+R5–R9; never infer compatibility from host fixtures.
