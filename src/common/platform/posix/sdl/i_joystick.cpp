@@ -686,6 +686,12 @@ static SDLInputJoystickManager *JoystickManager;
 void I_StartupJoysticks()
 {
 #ifndef NO_SDL_JOYSTICK
+#ifdef __ANDROID__
+	// SDL otherwise exposes the tablet's accelerometer as a three-axis
+	// joystick. Tilting or moving the device then generates menu navigation
+	// and gameplay input even when no controller is connected.
+	SDL_SetHintWithPriority(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0", SDL_HINT_OVERRIDE);
+#endif
 	if(SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_HAPTIC | SDL_INIT_GAMECONTROLLER) >= 0)
 		JoystickManager = new SDLInputJoystickManager();
 #endif
