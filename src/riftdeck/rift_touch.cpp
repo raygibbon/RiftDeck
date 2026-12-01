@@ -54,6 +54,7 @@
 #include <string.h>
 
 #include "c_buttons.h"
+#include "c_console.h"
 #include "c_cvars.h"
 #include "d_buttons.h"
 #include "d_eventbase.h"
@@ -76,6 +77,7 @@ namespace
 // ----------------------------------------------------------------------
 
 CVAR(Bool, touch_enabled, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Bool, touch_debug, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 // 0 = automatic, 1 = always, 2 = disable gameplay touch (legacy hidden), 3 = aim only
 CVAR(Int, touch_visibility, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Float, touch_opacity, 0.35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
@@ -137,6 +139,9 @@ enum TouchRole
 	ROLE_MENU,        // menu_main
 	ROLE_STRAFE,      // independent horizontal analogue strafe bar
 	ROLE_SWIPE,       // implicit swipe-to-aim surface (never drawn)
+	ROLE_MENU_DPAD,
+	ROLE_MENU_CONFIRM,
+	ROLE_MENU_BACK,
 	NUM_ROLES
 };
 
@@ -158,6 +163,9 @@ static const int RoleKey[NUM_ROLES] = {
 	KEY_PAD_START,      // MENU       -> menu_main
 	0,                  // STRAFE analogue
 	0,                  // SWIPE
+	0,                  // menu direction handled separately
+	KEY_PAD_A,
+	KEY_PAD_B,
 };
 
 // Visible controls, in draw order. Geometry is data-driven (screen-relative,
@@ -184,6 +192,7 @@ static const ControlLayout g_layout[NUM_ROLES] = {
 	{0.960f, 0.230f, 0.050f, 1.0f},         // MENU
 	{0.150f, 0.370f, 0.090f, 1.0f},         // STRAFE
 	{0,0,0,1},                              // SWIPE
+	{0,0,0,1}, {0,0,0,1}, {0,0,0,1},       // dedicated menu controller
 };
 
 static ControlLayout ControlForRole(int role)
@@ -398,6 +407,13 @@ static float g_moveX = 0.0f, g_moveY = 0.0f; // raw stick, screen-Y down
 static float g_strafe = 0.0f;
 static float g_analogX = 0.0f, g_analogY = 0.0f; // cleaned, forward=+Y
 static RDOverlayState g_overlayState = {};
+static int g_menuDirectionKey = 0;
+static unsigned long long g_traceSequence = 0;
+static void Trace(const char *event, int64_t finger, int role, float x, float y)
+{
+	if (touch_debug) Printf("RiftTouch seq=%llu ms=%llu event=%s source=touch finger=%lld context=%d role=%d x=%.4f y=%.4f\n",
+		++g_traceSequence, (unsigned long long)I_msTime(), event, (long long)finger, (int)g_context, role, x, y);
+}
 
 // held virtual keys (balanced up/down; release everything on ClearAll)
 enum { MAX_HELD = 32 };
@@ -438,6 +454,8 @@ static void SetKey(int key, bool down)
 			if (g_heldKeys[i] == key) { g_heldKeys[i] = g_heldKeys[--g_heldCount]; break; }
 	}
 	EmitKey(key, down);
+	if (touch_debug) Printf("RiftTouch seq=%llu ms=%llu event=key key=%d state=%s context=%d\n", ++g_traceSequence,
+		(unsigned long long)I_msTime(), key, down ? "down" : "up", (int)g_context);
 }
 
 static const float STICK_DIGITAL = 0.5f; // digital threshold, like a physical pad
@@ -490,6 +508,23 @@ static void RecomputeStrafe()
 			float value = rd_overlay_strafe(g_fingers[i].lastX, cx, r, touch_deadzone);
 			if (fabsf(value) > fabsf(g_strafe)) g_strafe = value;
 		}
+}
+
+static void RecomputeMenuDirection()
+{
+	int direction = RD_MENU_NEUTRAL;
+	for (int i = 0; i < MAX_FINGERS; ++i)
+		if (g_fingers[i].owner.active && g_fingers[i].owner.control == ROLE_MENU_DPAD)
+		{
+			direction = rd_overlay_menu_direction(g_fingers[i].lastX, g_fingers[i].lastY, ScreenW(), ScreenH());
+			break;
+		}
+	int key = direction == RD_MENU_UP ? KEY_PAD_DPAD_UP : direction == RD_MENU_DOWN ? KEY_PAD_DPAD_DOWN :
+		direction == RD_MENU_LEFT ? KEY_PAD_DPAD_LEFT : direction == RD_MENU_RIGHT ? KEY_PAD_DPAD_RIGHT : 0;
+	if (key == g_menuDirectionKey) return;
+	if (g_menuDirectionKey) SetKey(g_menuDirectionKey, false);
+	g_menuDirectionKey = key;
+	if (g_menuDirectionKey) SetKey(g_menuDirectionKey, true);
 }
 
 // Emit lstick digital + remember analogue for AddAxes. Screen-Y grows
@@ -581,6 +616,12 @@ static void SwipeAim(Finger &finger, float dnx, float dny)
 namespace RiftDeckTouch
 {
 
+void TraceSDLEvent(const char *kind, int64_t device, FingerID id, float nx, float ny)
+{
+	if (touch_debug) Printf("RiftTouch seq=%llu ms=%llu source=SDL2 event=%s device=%lld finger=%lld context=%d nx=%.4f ny=%.4f window_x=%.1f window_y=%.1f\n",
+		++g_traceSequence, (unsigned long long)I_msTime(), kind, (long long)device, (long long)id, (int)g_context, nx, ny, nx*g_winW, ny*g_winH);
+}
+
 void SetWindowSize(int width, int height)
 {
 	// A resize invalidates window-relative insets; a repeated finger-down with
@@ -636,6 +677,7 @@ void ReleaseControllers()
 
 void FingerDown(FingerID id, float nx, float ny)
 {
+	Trace("down", id, 0, nx, ny);
 	bool menu = g_context == RD_CONTEXT_MENU;
 	if (!menu && !rd_overlay_gameplay_allowed(g_context, touch_enabled, touch_visibility, g_controllerCount)) return;
 	// physical liveness for synthetic-mouse suppression (touch_tracker)
@@ -643,12 +685,29 @@ void FingerDown(FingerID id, float nx, float ny)
 	g_lastTouchMs = I_msTime();
 
 	if (nx < 0.0f || nx > 1.0f || ny < 0.0f || ny > 1.0f) return;
-	if (FindFinger(id)) return;
+	if (FindFinger(id) || (g_menuTap.active && g_menuTap.id == id)) { Trace("duplicate-down", id, 0, nx, ny); return; }
 
 	float px, py; WindowToScreen(nx, ny, px, py);
 	if (menu)
 	{
+		int hit = rd_overlay_menu_hit(px, py, ScreenW(), ScreenH());
+		TouchRole menuRole = hit == RD_MENU_DPAD ? ROLE_MENU_DPAD : hit == RD_MENU_CONFIRM ? ROLE_MENU_CONFIRM : hit == RD_MENU_BACK ? ROLE_MENU_BACK : ROLE_NONE;
+		if (menuRole != ROLE_NONE)
+		{
+			if (menuRole == ROLE_MENU_DPAD && RoleHeld(ROLE_MENU_DPAD)) return;
+			for (int i = 0; i < MAX_FINGERS; ++i)
+				if (rd_overlay_claim(&g_fingers[i].owner, id, menuRole))
+				{
+					g_fingers[i].lastX = px; g_fingers[i].lastY = py;
+					Trace("claim", id, menuRole, nx, ny);
+					if (menuRole == ROLE_MENU_DPAD) RecomputeMenuDirection();
+					else SetKey(RoleKey[menuRole], true);
+					return;
+				}
+			return;
+		}
 		if (!RiftTouchMenuBegin(&g_menuTap, id)) return;
+		Trace("claim-direct-menu", id, 0, nx, ny);
 		g_menuTapX = px; g_menuTapY = py;
 		event_t ev{}; ev.type = EV_GUI_Event; ev.subtype = EV_GUI_LButtonDown;
 		ev.data1 = (int16_t)px; ev.data2 = (int16_t)py;
@@ -668,6 +727,7 @@ void FingerDown(FingerID id, float nx, float ny)
 	for (int i = 0; i < MAX_FINGERS; ++i)
 		if (rd_overlay_claim(&g_fingers[i].owner, id, role))
 		{
+			Trace("claim", id, role, nx, ny);
 			g_fingers[i].lastX = px; g_fingers[i].lastY = py;
 			g_fingers[i].originX = px; g_fingers[i].originY = py;
 			g_fingers[i].lastNX = nx; g_fingers[i].lastNY = ny;
@@ -683,6 +743,7 @@ void FingerDown(FingerID id, float nx, float ny)
 
 void FingerMotion(FingerID id, float nx, float ny)
 {
+	Trace("move", id, 0, nx, ny);
 	if (FindTracked(id) >= 0) g_lastTouchMs = I_msTime();
 
 	if (nx < 0.0f || nx > 1.0f || ny < 0.0f || ny > 1.0f) return;
@@ -711,10 +772,12 @@ void FingerMotion(FingerID id, float nx, float ny)
 	f->lastNX = nx; f->lastNY = ny;
 	if (f->owner.control == ROLE_MOVE) RecomputeMove();
 	if (f->owner.control == ROLE_STRAFE) RecomputeStrafe();
+	if (f->owner.control == ROLE_MENU_DPAD) RecomputeMenuDirection();
 }
 
 void FingerUp(FingerID id, bool cancelled)
 {
+	Trace(cancelled ? "cancel" : "up", id, 0, 0, 0);
 	int t = FindTracked(id);
 	if (t >= 0)
 	{
@@ -740,6 +803,7 @@ void FingerUp(FingerID id, bool cancelled)
 	if (RoleKey[role] && !RoleHeld(role)) SetKey(RoleKey[role], false);
 	if (role == ROLE_MOVE) RecomputeMove();
 	if (role == ROLE_STRAFE) RecomputeStrafe();
+	if (role == ROLE_MENU_DPAD) RecomputeMenuDirection();
 }
 
 bool FingerHeld(FingerID id) { return FindFinger(id) != nullptr; }
@@ -752,6 +816,7 @@ bool TouchSuppressed()
 
 void ClearAll()
 {
+	Trace("clear-all", 0, 0, 0, 0);
 	// Release every held virtual key so nothing is stuck after pause/resume,
 	// focus loss, controller changes, or lifecycle transitions.
 	for (int i = g_heldCount - 1; i >= 0; --i) EmitKey(g_heldKeys[i], false);
@@ -761,10 +826,11 @@ void ClearAll()
 	if (RiftTouchMenuCancel(&g_menuTap))
 	{
 		event_t ev{}; ev.type = EV_GUI_Event; ev.subtype = EV_GUI_LButtonUp;
-		ev.data1 = (int16_t)g_menuTapX; ev.data2 = (int16_t)g_menuTapY;
+		// A cancellation must not activate the menu item under the old finger.
+		ev.data1 = -1; ev.data2 = -1;
 		D_PostEvent(&ev);
 	}
-	g_moveX = g_moveY = g_strafe = 0.0f; g_analogX = g_analogY = 0.0f;
+	g_moveX = g_moveY = g_strafe = 0.0f; g_analogX = g_analogY = 0.0f; g_menuDirectionKey = 0;
 	rd_overlay_reset(&g_overlayState);
 #ifndef __ANDROID__
 	buttonMap.ResetButtonStates();
@@ -997,7 +1063,35 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press
 
 void Draw(F2DDrawer *drawer)
 {
-	if (!drawer || !touch_enabled) return;
+	if (!drawer) return;
+	if (g_context == RD_CONTEXT_MENU)
+	{
+		float w = ScreenW(), h = ScreenH(), r = (w < h ? w : h) * .12f;
+		float x = r * 1.35f, y = h - r * 1.35f, confirmX = w - r * 1.2f, backX = w - r * 2.8f, buttonY = h - r * 1.25f;
+		uint8_t alpha = (uint8_t)(Clampf(touch_opacity, 0.05f, 1.0f) * 255.0f);
+		PalEntry fill = PalEntry(((uint32_t)(alpha * 3 / 4) << 24) | FILL_RGB);
+		AddFilledCircle(drawer, x, y, r, fill, alpha * 3 / 4);
+		AddCircleOutline(drawer, x, y, r, FG_RGB, alpha);
+		AddLineC(drawer, x, y - r*.68f, x - r*.2f, y - r*.43f, FG_RGB, alpha);
+		AddLineC(drawer, x, y - r*.68f, x + r*.2f, y - r*.43f, FG_RGB, alpha);
+		AddLineC(drawer, x, y + r*.68f, x - r*.2f, y + r*.43f, FG_RGB, alpha);
+		AddLineC(drawer, x, y + r*.68f, x + r*.2f, y + r*.43f, FG_RGB, alpha);
+		AddLineC(drawer, x - r*.68f, y, x - r*.43f, y - r*.2f, FG_RGB, alpha);
+		AddLineC(drawer, x - r*.68f, y, x - r*.43f, y + r*.2f, FG_RGB, alpha);
+		AddLineC(drawer, x + r*.68f, y, x + r*.43f, y - r*.2f, FG_RGB, alpha);
+		AddLineC(drawer, x + r*.68f, y, x + r*.43f, y + r*.2f, FG_RGB, alpha);
+		AddFilledCircle(drawer, confirmX, buttonY, r*.7f, fill, alpha * 3 / 4);
+		AddCircleOutline(drawer, confirmX, buttonY, r*.7f, 0xA8DBB0, alpha);
+		AddLineC(drawer, confirmX - r*.32f, buttonY, confirmX - r*.08f, buttonY + r*.22f, FG_RGB, alpha);
+		AddLineC(drawer, confirmX - r*.08f, buttonY + r*.22f, confirmX + r*.34f, buttonY - r*.25f, FG_RGB, alpha);
+		AddFilledCircle(drawer, backX, buttonY, r*.6f, fill, alpha * 3 / 4);
+		AddCircleOutline(drawer, backX, buttonY, r*.6f, FG_RGB, alpha);
+		AddLineC(drawer, backX - r*.25f, buttonY, backX + r*.25f, buttonY, FG_RGB, alpha);
+		AddLineC(drawer, backX - r*.25f, buttonY, backX, buttonY - r*.22f, FG_RGB, alpha);
+		AddLineC(drawer, backX - r*.25f, buttonY, backX, buttonY + r*.22f, FG_RGB, alpha);
+		return;
+	}
+	if (!touch_enabled) return;
 	if (!Visible()) return;
 
 	float opacity = Clampf(touch_opacity, 0.0f, 1.0f);

@@ -61,6 +61,7 @@ void ReleaseControllers();
 // SDL2 has no SDL_FINGERCANCELED (SDL3-only); a cancelled flag is accepted
 // for symmetry and treated as release. Finger coordinates are normalized.
 void FingerDown(FingerID id, float nx, float ny);
+void TraceSDLEvent(const char *kind, int64_t device, FingerID id, float nx, float ny);
 void FingerMotion(FingerID id, float nx, float ny);
 void FingerUp(FingerID id, bool cancelled);
 bool FingerHeld(FingerID id);

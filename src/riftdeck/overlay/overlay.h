@@ -7,6 +7,8 @@ extern "C" {
 #endif
 enum { RD_OVERLAY_MOVE = 1u, RD_OVERLAY_TURN = 2u, RD_OVERLAY_STRAFE = 4u, RD_OVERLAY_RUN = 8u };
 enum { RD_SURFACE_NONE = 0, RD_SURFACE_STICK = 1, RD_SURFACE_AIM = 2 };
+enum { RD_MENU_NONE = 0, RD_MENU_DPAD = 1, RD_MENU_CONFIRM = 2, RD_MENU_BACK = 3 };
+enum { RD_MENU_NEUTRAL = 0, RD_MENU_UP = 1, RD_MENU_DOWN = 2, RD_MENU_LEFT = 3, RD_MENU_RIGHT = 4 };
 typedef enum { RD_CONTEXT_GAMEPLAY, RD_CONTEXT_MENU, RD_CONTEXT_AUTOMAP, RD_CONTEXT_INVENTORY,
     RD_CONTEXT_DIALOGUE, RD_CONTEXT_INTERMISSION, RD_CONTEXT_TEXT, RD_CONTEXT_CONSOLE,
     RD_CONTEXT_EDITOR, RD_CONTEXT_SUSPENDED, RD_CONTEXT_CONTROLLER } RDOverlayContext;
@@ -30,6 +32,8 @@ int rd_overlay_gameplay_allowed(RDOverlayContext context, int enabled, int visib
 int rd_overlay_controls_visible(RDOverlayContext context, int enabled, int visibility, int controllers);
 float rd_overlay_strafe(float x, float centre, float half_width, float deadzone);
 int rd_overlay_bar_contains(float x, float y, float centre_x, float centre_y, float radius);
+int rd_overlay_menu_hit(float x, float y, float width, float height);
+int rd_overlay_menu_direction(float x, float y, float width, float height);
 #ifdef __cplusplus
 }
 #endif

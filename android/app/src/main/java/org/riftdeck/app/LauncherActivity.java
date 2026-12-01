@@ -218,6 +218,8 @@ public final class LauncherActivity extends Activity {
         invertVertical.setChecked(prefs.getBoolean("touch.invert_vertical", false)); panel.addView(invertVertical);
         android.widget.CheckBox floating = new android.widget.CheckBox(this); floating.setText("Floating movement stick");
         floating.setChecked(prefs.getBoolean("touch.floating", false)); panel.addView(floating);
+        android.widget.CheckBox debugInput = new android.widget.CheckBox(this); debugInput.setText("Debug input trace (logcat)");
+        debugInput.setChecked(prefs.getBoolean("touch.debug", false)); panel.addView(debugInput);
         SeekBar turnSpeed = settingSlider(panel, "Turn speed", 5, 400, prefs.getInt("touch.turn_speed", 100));
         SeekBar moveSpeed = settingSlider(panel, "Movement sensitivity", 5, 400, prefs.getInt("touch.move_sensitivity", 100));
         SeekBar runOn = settingSlider(panel, "Run starts", 1, 100, prefs.getInt("touch.run_on", 80));
@@ -240,7 +242,7 @@ public final class LauncherActivity extends Activity {
                 .putInt("touch.sensitivity", sensitivity.getProgress() + 5)
                 .putInt("touch.aim_vertical", aimVertical.getProgress() + 5).putBoolean("touch.invert_vertical", invertVertical.isChecked())
                 .putInt("touch.aim_start", aimStart.getProgress())
-                .putBoolean("touch.floating", floating.isChecked())
+                .putBoolean("touch.floating", floating.isChecked()).putBoolean("touch.debug", debugInput.isChecked())
                 .putInt("touch.turn_speed", turnSpeed.getProgress() + 5).putInt("touch.deadzone", deadzone.getProgress())
                 .putInt("touch.move_sensitivity", moveSpeed.getProgress() + 5).putInt("touch.run_on", runOn.getProgress() + 1)
                 .putInt("touch.run_off", Math.min(runOff.getProgress(), runOn.getProgress() + 1))
@@ -248,7 +250,7 @@ public final class LauncherActivity extends Activity {
                 .putInt("touch.visibility", visibility.getSelectedItemPosition()).apply())
             .setNeutralButton("Restore defaults", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
                 .putInt("touch.opacity", 35).putInt("touch.size", 100).putInt("touch.sensitivity", 100)
-                .putInt("touch.aim_vertical", 100).putBoolean("touch.invert_vertical", false).putBoolean("touch.floating", false)
+                .putInt("touch.aim_vertical", 100).putBoolean("touch.invert_vertical", false).putBoolean("touch.floating", false).putBoolean("touch.debug", false)
                 .putInt("touch.aim_start", 45)
                 .putInt("touch.turn_speed", 100).putInt("touch.deadzone", 15).putInt("touch.mode", 0)
                 .putInt("touch.move_sensitivity", 100).putInt("touch.run_on", 80).putInt("touch.run_off", 72)
@@ -339,6 +341,7 @@ public final class LauncherActivity extends Activity {
                 prefs.getBoolean("touch.floating", false), prefs.getInt("touch.aim_vertical", 100), prefs.getBoolean("touch.invert_vertical", false),
                 prefs.getInt("touch.aim_start", 45)));
         if (prefs.getBoolean("layout.configured", false)) java.util.Collections.addAll(args, loadTouchLayout().arguments());
+        args.add("+touch_debug"); args.add(prefs.getBoolean("touch.debug", false) ? "true" : "false");
         return args.toArray(new String[0]);
     }
     private ManagedGames.Game selectedGame() {

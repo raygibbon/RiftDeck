@@ -30,6 +30,26 @@ int main(void) {
     assert(rd_overlay_bar_contains(100, 100, 100, 100, 40));
     assert(rd_overlay_bar_contains(65, 100, 100, 100, 40));
     assert(!rd_overlay_bar_contains(100, 120, 100, 100, 40));
+    assert(rd_overlay_menu_hit(77.76f, 402.24f, 800, 480) == RD_MENU_DPAD);
+    assert(rd_overlay_menu_direction(77.76f, 372.24f, 800, 480) == RD_MENU_UP);
+    assert(rd_overlay_menu_direction(107.76f, 402.24f, 800, 480) == RD_MENU_RIGHT);
+    assert(rd_overlay_menu_direction(77.76f, 402.24f, 800, 480) == RD_MENU_NEUTRAL);
+    assert(rd_overlay_menu_hit(730.88f, 408.0f, 800, 480) == RD_MENU_CONFIRM);
+    assert(rd_overlay_menu_hit(638.72f, 408.0f, 800, 480) == RD_MENU_BACK);
+    assert(rd_overlay_menu_hit(400, 200, 800, 480) == RD_MENU_NONE);
+    /* Replay duplicate downs, foreign releases, reuse, and cancellation. */
+    RDOverlayOwner fingers[8] = {{0}};
+    for (int pass = 0; pass < 256; ++pass) {
+        for (int i = 0; i < 8; ++i) {
+            assert(rd_overlay_claim(&fingers[i], i, RD_MENU_DPAD));
+            assert(!rd_overlay_claim(&fingers[i], i, RD_MENU_CONFIRM));
+            assert(!rd_overlay_release(&fingers[i], i + 99));
+        }
+        for (int i = 7; i >= 0; --i) {
+            assert(rd_overlay_release(&fingers[i], i));
+            assert(!rd_overlay_is_owner(&fingers[i], i));
+        }
+    }
     RDOverlayState state = {0};
     RDOverlayConfig c = {0.15f, 1, 1, 0.8f, 0.72f, 0, RD_OVERLAY_MOVE|RD_OVERLAY_TURN|RD_OVERLAY_STRAFE|RD_OVERLAY_RUN};
     RDOverlayMovement m = rd_overlay_move(&state, &c, -1, 0, 0);

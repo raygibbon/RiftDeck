@@ -734,6 +734,7 @@ void MessagePump (const SDL_Event &sev)
 	// above (SDL_TOUCH_MOUSEID) and in MouseRead; SDL hint also disables it.
 	case SDL_FINGERDOWN:
 	{
+		RiftDeckTouch::TraceSDLEvent("down", sev.tfinger.touchId, sev.tfinger.fingerId, sev.tfinger.x, sev.tfinger.y);
 		SDL_Window *win = SDL_GetWindowFromID(sev.tfinger.windowID);
 		int w = 0, h = 0; if (win) SDL_GetWindowSize(win, &w, &h);
 		RiftDeckTouch::SetWindowSize(w, h);
@@ -741,9 +742,11 @@ void MessagePump (const SDL_Event &sev)
 		break;
 	}
 	case SDL_FINGERMOTION:
+		RiftDeckTouch::TraceSDLEvent("move", sev.tfinger.touchId, sev.tfinger.fingerId, sev.tfinger.x, sev.tfinger.y);
 		RiftDeckTouch::FingerMotion((RiftDeckTouch::FingerID)sev.tfinger.fingerId, sev.tfinger.x, sev.tfinger.y);
 		break;
 	case SDL_FINGERUP:
+		RiftDeckTouch::TraceSDLEvent("up", sev.tfinger.touchId, sev.tfinger.fingerId, sev.tfinger.x, sev.tfinger.y);
 		RiftDeckTouch::FingerUp((RiftDeckTouch::FingerID)sev.tfinger.fingerId, false);
 		break;
 	}

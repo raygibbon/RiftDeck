@@ -2,6 +2,26 @@
 #include <math.h>
 
 static float bound(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
+int rd_overlay_menu_hit(float x, float y, float width, float height)
+{
+    if (!isfinite(x) || !isfinite(y) || !isfinite(width) || !isfinite(height) || width <= 0 || height <= 0) return RD_MENU_NONE;
+    float r = (width < height ? width : height) * .12f;
+    float dx = x - r * 1.35f, dy = y - (height - r * 1.35f);
+    if (dx * dx + dy * dy <= r * r) return RD_MENU_DPAD;
+    dx = x - (width - r * 1.2f); dy = y - (height - r * 1.25f);
+    if (dx * dx + dy * dy <= r * r * .49f) return RD_MENU_CONFIRM;
+    dx = x - (width - r * 2.8f);
+    if (dx * dx + dy * dy <= r * r * .36f) return RD_MENU_BACK;
+    return RD_MENU_NONE;
+}
+int rd_overlay_menu_direction(float x, float y, float width, float height)
+{
+    if (!isfinite(x) || !isfinite(y) || !isfinite(width) || !isfinite(height) || width <= 0 || height <= 0) return RD_MENU_NEUTRAL;
+    float r = (width < height ? width : height) * .12f;
+    float dx = x - r * 1.35f, dy = y - (height - r * 1.35f);
+    if (dx * dx + dy * dy < r * r * .04f) return RD_MENU_NEUTRAL;
+    return fabsf(dx) > fabsf(dy) ? (dx < 0 ? RD_MENU_LEFT : RD_MENU_RIGHT) : (dy < 0 ? RD_MENU_UP : RD_MENU_DOWN);
+}
 int rd_overlay_gameplay_allowed(RDOverlayContext context, int enabled, int visibility, int controllers)
 {
     return context == RD_CONTEXT_GAMEPLAY && enabled && visibility != 2 && !(visibility == 0 && controllers > 0);
