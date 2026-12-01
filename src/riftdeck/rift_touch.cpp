@@ -54,7 +54,7 @@
 #include <string.h>
 
 #include "c_buttons.h"
-#include "c_console.h"
+#include "printf.h"
 #include "c_cvars.h"
 #include "d_buttons.h"
 #include "d_eventbase.h"
