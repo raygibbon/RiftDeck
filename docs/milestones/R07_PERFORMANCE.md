@@ -5,6 +5,19 @@ Status: OPEN (not accepted). Depends on: R6.
 ## Baseline
 No measured performance baseline yet.
 
+## P0: Brutal Doom Horde Level 3 performance incident (2026-12-01)
+
+Start immediately in parallel with remaining input and launcher work; do not wait for R6 acceptance. User reports Horde mode level 3 is unplayable, including its starting menu, whereas Hell on Earth runs smoothly on the Redmi Pad SE 8.7. Changing sector lighting to Classic and disabling graphics effects produced only slight improvements. These are qualitative observations, not measured FPS. Confirm exact mod version, IWAD, map identifier, skill, menu scene and APK before benchmarking; do not assume the previously imported Brutal Doom version is the same workload.
+
+1. **P0-A build audit:** Check actual CMakeCache.txt, compile commands and native binary for optimisation level and debug assertions. tools/riftdeck/build-android-engine.sh does not explicitly select CMAKE_BUILD_TYPE; root CMake falls back to Debug if unset, but toolchain or cache may set another value. Verify rather than assume. Establish reproducible explicit Release/RelWithDebInfo builds with symbol files for profiling; validate APK identity and compare like-for-like settings.
+2. **P0-B paired baseline:** Capture the Horde level starting menu, idle scene and active combat versus Hell on Earth at identical settings and thermal conditions. Measure game tick, render CPU, GPU/frame timing, actor/thinker counts, sprite/draw counts, lights, allocations, audio and VM costs. Capture exact mod/map identity, p50/p95/p99 frame times and repeated runs. Use existing diagnostics and Simpleperf/engine profiler; add bounded opt-in instrumentation if needed.
+3. **P0-C isolate:** Compare normal vs freeze (verify actual simulation pause semantics), reduced resolution, effects disabled, menu open/closed and fixed camera. Separate simulation cost, renderer submission, GPU fill and synchronisation. A slight settings improvement does not prove CPU limitation.
+4. **P0-D ARM64 VM:** Root CMakeLists.txt enables HAVE_VM_JIT for x86_64; src/common/scripting/jit/jitintern.h uses asmjit/x86.h and X86Compiler. Normal ARM64 builds therefore lack this x86 JIT. Confirm actual runtime VM backend, profile interpreter dispatch and native calls; compare desktop JIT enabled/disabled where supported and Android reference port on identical content. Optimise interpreter or measured native hotspots first; assess ARM64 JIT as a separate feasibility project only if evidence warrants it. Never enable x86 codegen on ARM or claim a JIT port exists.
+5. **P0-E repair:** Apply measured data-oriented C++ / C11 / NEON / GLES improvements in small commits. Keep same gameplay, effects, mod semantics and save compatibility. Test each change against paired workload; reject changes within noise or causing regressions.
+6. **P0-F acceptance:** Aim for playable Horde performance (initial target stable 30 FPS where feasible, then 60 FPS); preserve smooth Hell on Earth and original visual settings. Record actual results and sustained thermal behaviour. Device evidence remains NOT RUN until collected. No automatic quality reduction as a substitute for optimisation.
+
+Source audit references: [root build configuration](https://github.com/raygibbon/RiftDeck/blob/eb3e0de24cd08b66e4a55f3c2437791a88746bbc/CMakeLists.txt#L280), [JIT implementation](https://github.com/raygibbon/RiftDeck/blob/eb3e0de24cd08b66e4a55f3c2437791a88746bbc/src/common/scripting/jit/jitintern.h), [Android build script](https://github.com/raygibbon/RiftDeck/blob/eb3e0de24cd08b66e4a55f3c2437791a88746bbc/tools/riftdeck/build-android-engine.sh).
+
 ## Scope and implementation
 Measure baseline FPS/frame times, input responsiveness, memory, thermal behavior and audio glitches; optimize measured bottlenecks; settings presets; lifecycle and repeated launches; no quality regressions.
 
