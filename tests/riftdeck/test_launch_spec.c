@@ -5,7 +5,7 @@
 
 int main(void)
 {
-    const char *mods[] = {"mods/first file.pk3", "mods/second.wad"};
+    const char *mods[] = {"mods/first file.pk3", "mods/雪 café.wad"};
     const char *error = NULL;
     RdLaunchSpec spec = {"5.0.3", "games/doom2.wad", mods, 2,
                          "packs/my pack/config.ini", "packs/my pack/saves"};
