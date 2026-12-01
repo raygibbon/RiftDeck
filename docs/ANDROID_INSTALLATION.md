@@ -27,6 +27,11 @@ yet provide a complete save/profile export or a verified upgrade migration, so
 retain original game files and do not rely on a debug build as the only copy of
 important saves.
 
+In a game, the left stick moves forward, backward and sideways. To turn, place
+another finger on an empty area of the screen and swipe left or right; a touch
+that starts on a button operates that button instead. Aim sensitivity and the
+button layout can be adjusted in the launcher touch settings.
+
 The **Game packs** menu can export and import a small TOML manifest containing
 the pack name and SHA-256 identities of the base game and ordered mods. It does
 not include the content files or saves. Import requires matching files to have

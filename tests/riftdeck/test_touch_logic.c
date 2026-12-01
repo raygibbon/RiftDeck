@@ -9,6 +9,15 @@ static int closef(float a, float b) { return fabsf(a - b) < 1e-4f; }
 
 int main(void)
 {
+    /* Fine movements in either direction accumulate without directional bias. */
+    float remainder = 0.0f;
+    int total = 0;
+    for (int i = 0; i < 8; ++i) total += RiftTouchAimDelta(0.25f, &remainder);
+    assert(total == 2 && closef(remainder, 0));
+    for (int i = 0; i < 8; ++i) total += RiftTouchAimDelta(-0.25f, &remainder);
+    assert(total == 0 && closef(remainder, 0));
+    assert(RiftTouchAimDelta(0.4f, &remainder) == 0);
+    assert(RiftTouchAimDelta(-0.4f, &remainder) == 0 && closef(remainder, 0));
     /* A second finger cannot steal a menu press or release the first. */
     RiftTouchMenuOwner owner = {0, 0};
     assert(RiftTouchMenuBegin(&owner, 10));

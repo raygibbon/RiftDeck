@@ -412,3 +412,15 @@ licence review and release acceptance remain NOT RUN. No third-party SoundFont
 was copied into the repository. Next: review a suitable redistributable
 SoundFont and obligations, test playback and the nonfree-disabled variant on
 a device, and continue all remaining milestones.
+
+Touch turning follow-up: slow swipe deltas now retain their fractional movement
+per finger, symmetrically for both directions; the remainder resets on a new
+finger contact. Host regression tests pass, including accumulation and reversal.
+The ARM64 debug APK SHA-256
+`4f10d0ed91070b0de264bdc5ef872583566aeb31eb0a2a299809e9f825a8fd71`
+passed Android package verification and was installed as a data-preserving
+update on the Redmi tablet. The reported turning problem still requires the
+owner to validate actual touchscreen and physical controller gameplay; no
+controller was detected during the investigation. Existing game settings for
+the inspected TNT profile enabled joystick input and bound the right stick to
+left and right turning. Public release and physical acceptance remain open.

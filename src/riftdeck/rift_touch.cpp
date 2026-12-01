@@ -197,6 +197,7 @@ struct Finger
 	TouchRole role;
 	float lastX, lastY;     // screen-space pixels
 	float lastNX, lastNY;   // last normalized window coords (swipe deltas)
+	float aimRemainderX, aimRemainderY;
 };
 
 // menu-mode plain tap (not on a control): forwarded as GUI click
@@ -485,14 +486,14 @@ static int FindTracked(RiftDeckTouch::FingerID id)
 
 static const float AIM_REFERENCE = RIFT_TOUCH_AIM_REFERENCE; // Wolf3D Revive TOUCH_REFERENCE_WIDTH
 
-static void SwipeAim(float dnx, float dny)
+static void SwipeAim(Finger &finger, float dnx, float dny)
 {
 	if (g_menuMode) return;
 	float sens = Clampf(touch_sensitivity, 0.05f, 8.0f);
 	float dx = dnx * AIM_REFERENCE * sens;
 	float dy = dny * AIM_REFERENCE * sens;
-	int ix = (int)(dx < 0 ? dx - 0.5f : dx + 0.5f);
-	int iy = (int)(dy < 0 ? dy - 0.5f : dy + 0.5f);
+	int ix = RiftTouchAimDelta(dx, &finger.aimRemainderX);
+	int iy = RiftTouchAimDelta(dy, &finger.aimRemainderY);
 	if (ix || iy) PostMouseMove(ix, iy);
 }
 
@@ -597,6 +598,7 @@ void FingerDown(FingerID id, float nx, float ny)
 			g_fingers[i].role = role;
 			g_fingers[i].lastX = px; g_fingers[i].lastY = py;
 			g_fingers[i].lastNX = nx; g_fingers[i].lastNY = ny;
+			g_fingers[i].aimRemainderX = g_fingers[i].aimRemainderY = 0.0f;
 
 			int key = RoleKey[role];
 			if (key) SetKey(key, true);
@@ -620,7 +622,7 @@ void FingerMotion(FingerID id, float nx, float ny)
 	{
 		float dnx = nx - f->lastNX;
 		float dny = ny - f->lastNY;
-		SwipeAim(dnx, dny);
+		SwipeAim(*f, dnx, dny);
 	}
 
 	f->lastX = px; f->lastY = py;

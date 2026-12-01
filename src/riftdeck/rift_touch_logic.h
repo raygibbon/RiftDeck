@@ -26,6 +26,15 @@ typedef struct { float x, y, r; } RiftTouchCircle;
 
 typedef struct { float fwd, side, mag; int digital; } RiftTouchStick;
 
+/* Keep subpixel motion per finger so slow swipes are not lost to rounding. */
+static int RiftTouchAimDelta(float delta, float *remainder)
+{
+    float total = delta + *remainder;
+    int whole = (int)total;
+    *remainder = total - (float)whole;
+    return whole;
+}
+
 /* A GUI mouse press has exactly one touch owner. */
 typedef struct { int active; int64_t id; } RiftTouchMenuOwner;
 static int RiftTouchMenuBegin(RiftTouchMenuOwner *owner, int64_t id)
