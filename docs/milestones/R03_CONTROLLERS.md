@@ -22,7 +22,7 @@ Complete level with Bluetooth controller; reconnect/disconnect during gameplay; 
 - [ ] Device tests where applicable, including device/OS and exact content versions; record observed results, not inferred success.
 - [ ] Regression checks for previously accepted milestones; preserve user data.
 - [ ] Update [compatibility matrix](../COMPATIBILITY_MATRIX.md) and [implementation ledger](../IMPLEMENTATION_STATUS.md), including blockers and residual risks.
-- [ ] Independent review and explicit acceptance before advancing the sequential gameplay track.
+- [ ] Independent human review and explicit acceptance before public release; implementation may advance under the roadmap execution policy.
 
 ## Evidence / unresolved defects
 No acceptance evidence recorded for this milestone yet. Existing prototype observations are baseline only. Add dated evidence with commit links and mark PASS, FAIL, BLOCKED or NOT RUN per test. Never commit proprietary game data or private device logs.
