@@ -26,3 +26,11 @@ those actions can delete app-private games, settings and saves. The app does not
 yet provide a complete save/profile export or a verified upgrade migration, so
 retain original game files and do not rely on a debug build as the only copy of
 important saves.
+
+The **Game packs** menu can export and import a small TOML manifest containing
+the pack name and SHA-256 identities of the base game and ordered mods. It does
+not include the content files or saves. Import requires matching files to have
+already been imported; a missing hash produces an error and does not create a
+partial pack. The current reader supports the version 1 format emitted by
+RiftDeck, not all possible TOML syntax. Pack import/export and save isolation
+still require device validation.

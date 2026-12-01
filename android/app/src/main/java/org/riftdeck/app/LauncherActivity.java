@@ -30,7 +30,7 @@ import java.util.UUID;
 
 /** App-private game library; originals remain in the user's document provider. */
 public final class LauncherActivity extends Activity {
-    private static final int SELECT_FOLDER = 0x5244, SELECT_FILES = 0x5245, SELECT_MODS = 0x5246;
+    private static final int SELECT_FOLDER = 0x5244, SELECT_FILES = 0x5245, SELECT_MODS = 0x5246, IMPORT_PACK = 0x5247, EXPORT_PACK = 0x5248;
     private static final String TAG = "RiftDeck";
     private final ArrayList<ManagedGames.Game> games = new ArrayList<>();
     private TextView status;
@@ -38,11 +38,13 @@ public final class LauncherActivity extends Activity {
     private Button folder, rescan, files, modImport, modSelect, packButton, touchSettings, play, cancel;
     private final AtomicBoolean cancelImport = new AtomicBoolean();
     private boolean busy;
+    private String pendingExport;
     private File library() { return new File(getFilesDir(), "iwads"); }
     private File modLibrary() { return new File(getFilesDir(), "mods"); }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state != null) pendingExport = state.getString("pending_export");
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(24 * getResources().getDisplayMetrics().density);
@@ -236,7 +238,7 @@ public final class LauncherActivity extends Activity {
         ManagedGames.Game game = selectedGame(); if (game == null || busy) return;
         android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
         new AlertDialog.Builder(this).setTitle("Packs for " + game.wad.getName())
-            .setItems(new String[]{"Choose pack", "Create pack", "Delete current pack"}, (dialog, action) -> {
+            .setItems(new String[]{"Choose pack", "Create pack", "Delete current pack", "Import manifest", "Export manifest"}, (dialog, action) -> {
                 if (action == 0) {
                     ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, ""));
                     CharSequence[] names = new CharSequence[ids.size() + 1]; names[0] = "Default";
@@ -260,7 +262,7 @@ public final class LauncherActivity extends Activity {
                                 .putString("pack.current." + game.hash, id).apply();
                             showGames("Created pack: " + name + ". Select its mods to continue.");
                         }).setNegativeButton("Cancel", null).show();
-                } else {
+                } else if (action == 2) {
                     String id = currentPack(game);
                     if (id.isEmpty()) { showGames("The default pack cannot be deleted."); return; }
                     ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.remove(id);
@@ -268,8 +270,70 @@ public final class LauncherActivity extends Activity {
                         .remove("pack.name." + game.hash + "." + id).remove("mods." + game.hash + "." + id)
                         .remove("pack.current." + game.hash).apply();
                     showGames("Pack removed. Shared files and existing saves were retained.");
+                } else if (action == 3) {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                    try { startActivityForResult(intent, IMPORT_PACK); }
+                    catch (Exception e) { showGames("Cannot open manifest picker: " + message(e)); }
+                } else {
+                    try {
+                        ArrayList<String> hashes = new ArrayList<>();
+                        for (String id : selectedMods(game)) {
+                            int slash = id.indexOf('/'); if (slash < 0) throw new IOException("Invalid saved mod identity");
+                            hashes.add(id.substring(0, slash));
+                        }
+                        pendingExport = new PackManifest(currentPackName(game), game.hash, hashes).encode();
+                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "riftdeck-pack.toml");
+                        startActivityForResult(intent, EXPORT_PACK);
+                    } catch (Exception e) { pendingExport = null; showGames("Cannot export pack: " + message(e)); }
                 }
             }).setNegativeButton("Cancel", null).show();
+    }
+    private void importManifest(Uri uri) {
+        busy = true; showGames("Reading pack manifest…"); cancel.setEnabled(false);
+        new Thread(() -> {
+            PackManifest manifest = null; ArrayList<String> ids = new ArrayList<>(); String error = null;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IOException("Cannot open manifest");
+                manifest = PackManifest.read(in);
+                boolean baseFound = false;
+                for (ManagedGames.Game game : ManagedGames.list(library())) if (game.hash.equals(manifest.base)) { baseFound = true; break; }
+                if (!baseFound) throw new IOException("The required base game is not imported (SHA-256 " + manifest.base + ")");
+                HashMap<String, String> byHash = new HashMap<>();
+                for (ManagedGames.Game mod : ManagedGames.listMods(modLibrary())) if (!byHash.containsKey(mod.hash)) byHash.put(mod.hash, modId(mod));
+                for (String hash : manifest.mods) {
+                    String id = byHash.get(hash);
+                    if (id == null) throw new IOException("A required mod is not imported (SHA-256 " + hash + ")");
+                    ids.add(id);
+                }
+            } catch (Exception e) { error = message(e); }
+            PackManifest result = manifest; String problem = error;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                busy = false;
+                if (problem != null) { showGames("Cannot import pack: " + problem); return; }
+                android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE); String id = UUID.randomUUID().toString();
+                ArrayList<String> packs = ModSelection.decode(prefs.getString("pack.ids." + result.base, "")); packs.add(id);
+                prefs.edit().putString("pack.ids." + result.base, ModSelection.encode(packs))
+                    .putString("pack.name." + result.base + "." + id, result.name)
+                    .putString("pack.current." + result.base, id)
+                    .putString("mods." + result.base + "." + id, ModSelection.encode(ids)).apply();
+                refresh("Imported pack: " + result.name);
+                for (int i = 0; i < games.size(); i++) if (games.get(i).hash.equals(result.base)) { selector.setSelection(i); break; }
+            });
+        }, "pack-import").start();
+    }
+    private void exportManifest(Uri uri, String data) {
+        busy = true; showGames("Writing pack manifest…"); cancel.setEnabled(false);
+        new Thread(() -> {
+            String error = null;
+            try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                if (out == null) throw new IOException("Cannot open destination");
+                out.write(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (Exception e) { error = message(e); }
+            String problem = error;
+            runOnUiThread(() -> { if (!isDestroyed()) { busy = false; showGames(problem == null ? "Pack manifest exported." : "Cannot export pack: " + problem); } });
+        }, "pack-export").start();
     }
     private static String modId(ManagedGames.Game mod) { return mod.hash + "/" + mod.wad.getName(); }
     private ArrayList<String> selectedMods(ManagedGames.Game game) {
@@ -341,13 +405,24 @@ public final class LauncherActivity extends Activity {
             });
         }, "game-prepare").start();
     }
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (pendingExport != null) out.putString("pending_export", pendingExport);
+    }
     @Override protected void onDestroy() {
         cancelImport.set(true);
         super.onDestroy();
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (result != RESULT_OK || data == null) return;
+        if (result != RESULT_OK || data == null) { if (request == EXPORT_PACK) pendingExport = null; return; }
+        if (request == IMPORT_PACK && data.getData() != null) { importManifest(data.getData()); return; }
+        if (request == EXPORT_PACK && data.getData() != null) {
+            String manifest = pendingExport; pendingExport = null;
+            if (manifest == null) showGames("Export context was lost; please retry.");
+            else exportManifest(data.getData(), manifest);
+            return;
+        }
         if (request == SELECT_FOLDER && data.getData() != null) {
             Uri tree = data.getData();
             try { getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); }

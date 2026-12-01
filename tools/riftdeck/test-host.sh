@@ -26,8 +26,9 @@ javac -d "$tmp" android/app/src/main/java/org/riftdeck/app/WadInfo.java \
     android/app/src/main/java/org/riftdeck/app/NativeLaunch.java \
     android/app/src/main/java/org/riftdeck/app/TouchOptions.java \
     android/app/src/main/java/org/riftdeck/app/AtomicFiles.java \
+    android/app/src/main/java/org/riftdeck/app/PackManifest.java \
     tests/riftdeck/java/org/riftdeck/app/*.java
-for test in WadInfoTest ModSelectionTest NativeLaunchTest TouchOptionsTest AtomicFilesTest; do
+for test in WadInfoTest ModSelectionTest NativeLaunchTest TouchOptionsTest AtomicFilesTest PackManifestTest; do
     java -Djava.library.path="$tmp" -cp "$tmp" "org.riftdeck.app.$test"
 done
 printf '%s\n' 'PASS: host regression suite'
