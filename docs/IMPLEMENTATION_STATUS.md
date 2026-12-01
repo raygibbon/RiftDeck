@@ -169,9 +169,9 @@ checkpoint are now present. Human acceptance is pending for every milestone.
 | R4 | IN PROGRESS | NOT RUN | NOT RUN | Mod catalog, profiles and compatibility |
 | R5 | IN PROGRESS | NOT RUN | NOT RUN | Playback, lifecycle, scaling and Vulkan fallback |
 | R6 | IN PROGRESS | NOT RUN | NOT RUN | Complete graphical pack library |
-| R7 | NOT STARTED | NOT RUN | NOT RUN | Instrumentation and sustained measurements |
+| R7 | IN PROGRESS | NOT RUN | NOT RUN | Sustained device measurements and optimization |
 | R8 | IN PROGRESS | NOT RUN | NOT RUN | Cart native SDL2/external CMake integration and regression suite |
-| R9 | NOT STARTED | NOT RUN | NOT RUN | Release engineering and all required acceptance |
+| R9 | IN PROGRESS | NOT RUN | NOT RUN | Soundfont/resource provenance, release engineering and acceptance |
 
 Evidence: PASS `./android/gradlew --version` with Gradle 8.7; the distribution
 checksum matches `https://services.gradle.org/distributions/gradle-8.7-bin.zip.sha256`.
