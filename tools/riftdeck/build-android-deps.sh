@@ -39,13 +39,15 @@ fetch "https://github.com/kcat/openal-soft/archive/$openal_commit.tar.gz" "$open
 fetch "https://codeload.github.com/sandstranger/MPG123-Android/tar.gz/$mpg_commit" "$mpg_archive" 3b6a632708d22745f3b38ed340f92e38938b7b1de26a8b1bab9a4d26a30e4510
 for name in sdl2 libvpx audiolibs openal mpg123; do
     dir="$work/src/$name"
-    if [ ! -f "$dir/.riftdeck-extracted" ]; then
-        if [ -e "$dir" ]; then echo "Refusing to overwrite $dir" >&2; exit 1; fi
-        mkdir -p "$dir"
-        case "$name" in sdl2) archive=$sdl_archive ;; libvpx) archive=$vpx_archive ;; audiolibs) archive=$audio_archive ;; mpg123) archive=$mpg_archive ;; *) archive=$openal_archive ;; esac
-        tar -xzf "$archive" -C "$dir" --strip-components=1
-        : > "$dir/.riftdeck-extracted"
-    fi
+    case "$name" in
+        sdl2) archive=$sdl_archive; checksum=10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373; target=sdl2-android ;;
+        libvpx) archive=$vpx_archive; checksum=5f6519823db1cc67fba023dc5dcf33abcd3fbab65d7e3c6f1d8ff00917a8c1c6; target=libvpx-android ;;
+        audiolibs) archive=$audio_archive; checksum=7b5057fc0904de19bc86ad30a57261224c6ee9430fbd88d7a1bbb3b0c65751b2; target=fluidlite-android ;;
+        openal) archive=$openal_archive; checksum=395f7f3906455594e8d15df7f017d85d7f521d261c52a7756d85d6867182be51; target=openal-android ;;
+        mpg123) archive=$mpg_archive; checksum=3b6a632708d22745f3b38ed340f92e38938b7b1de26a8b1bab9a4d26a30e4510; target=mpg123-android ;;
+    esac
+    python3 "$root/tools/riftdeck/stage-android-dependency.py" \
+        "$archive" "$checksum" "$dir" "$work/build/$target"
 done
 cmake -S "$root" -B "$work/build/host" -DNO_OPENAL=ON -DHAVE_VULKAN=OFF -DDYN_OPENAL=OFF
 cmake --build "$work/build/host" --target re2c lemon zipdir -j "${RIFTDECK_JOBS:-4}"
