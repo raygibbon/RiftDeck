@@ -14,7 +14,7 @@ if ! grep -q 'Pkg.Revision = 27.0.12077973' "$ndk/source.properties"; then
 fi
 for file in "$work/build/host/ImportExecutables.cmake" "$work/build/sdl2-android/libSDL2.so" \
     "$work/build/libvpx-android/libvpx.a" "$work/build/fluidlite-android/src/libfluidsynth.a" \
-    "$work/build/openal-android/libopenal.so"; do
+    "$work/build/openal-android/libopenal.so" "$work/codecs-android/lib/libsndfile.so"; do
     if [ ! -f "$file" ]; then echo "Missing $file; run tools/riftdeck/build-android-deps.sh first." >&2; exit 1; fi
 done
 # The checkout is authoritative; the snapshot includes local source edits and

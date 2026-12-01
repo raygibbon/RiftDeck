@@ -27,6 +27,12 @@ public final class GameActivity extends SDLActivity {
         catch (java.io.IOException e) { throw new IllegalStateException("Cannot start engine: " + e.getMessage(), e); }
         session = getIntent().getStringExtra("session");
         android.util.Log.i("RiftDeck", "session=" + session + " phase=INITIALIZING pid=" + android.os.Process.myPid());
+        try {
+            System.loadLibrary("sndfile");
+            android.util.Log.i("RiftDeck", "session=" + session + " audio decoder libsndfile loaded");
+        } catch (UnsatisfiedLinkError error) {
+            android.util.Log.e("RiftDeck", "session=" + session + " audio decoder libsndfile unavailable: " + error.getMessage());
+        }
         super.onCreate(state);
     }
     @Override protected void onDestroy() {

@@ -41,6 +41,7 @@ cp "$engine_build/src/libmain.so" "$out/jniLibs/arm64-v8a/libmain.so"
 cp "$work/build/sdl2-android/libSDL2.so" "$out/jniLibs/arm64-v8a/libSDL2.so"
 cp "$work/build/mpg123-android/src/libmpg123/libmpg123.so" "$out/jniLibs/arm64-v8a/libmpg123.so"
 cp "$work/build/openal-android/libopenal.so" "$out/jniLibs/arm64-v8a/libopenal.so"
+cp "$work/codecs-android/lib/libsndfile.so" "$out/jniLibs/arm64-v8a/libsndfile.so"
 resource_dir=$("$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" -print-resource-dir)
 cp "$resource_dir/lib/linux/aarch64/libomp.so" "$out/jniLibs/arm64-v8a/libomp.so"
 cp "$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$out/jniLibs/arm64-v8a/libc++_shared.so"

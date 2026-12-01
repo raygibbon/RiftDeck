@@ -19,7 +19,7 @@ tools = a.ndk / 'toolchains/llvm/prebuilt/linux-x86_64/bin'
 readelf, nm = tools / 'llvm-readelf', tools / 'llvm-nm'
 def run(*args):
     return subprocess.check_output([str(x) for x in args], text=True, stderr=subprocess.STDOUT)
-required_libs = {'libmain.so', 'libriftlaunch.so', 'libSDL2.so', 'libopenal.so', 'libmpg123.so', 'libomp.so', 'libc++_shared.so'}
+required_libs = {'libmain.so', 'libriftlaunch.so', 'libSDL2.so', 'libopenal.so', 'libmpg123.so', 'libsndfile.so', 'libomp.so', 'libc++_shared.so'}
 resources = {'uzdoom.pk3', 'game_support.pk3', 'lights.pk3', 'uzdoom.sf2'}
 if not a.nonfree_off: resources.update({'game_widescreen_gfx.pk3', 'brightmaps.pk3'})
 # Public NDK platform libraries available at API 24. Dynamic dlopen calls still
@@ -55,7 +55,9 @@ with zipfile.ZipFile(a.apk) as apk, tempfile.TemporaryDirectory() as tmp:
         unresolved = needed - libs.keys() - platform
         if unresolved:
             raise ValueError(lib + ' has unresolved DT_NEEDED: ' + str(sorted(unresolved)))
-    for lib, symbol in [('libmain.so', 'SDL_main'), ('libriftlaunch.so', 'Java_org_riftdeck_app_NativeLaunch_buildArgs')]:
+    for lib, symbol in [('libmain.so', 'SDL_main'), ('libriftlaunch.so', 'Java_org_riftdeck_app_NativeLaunch_buildArgs'),
+                        ('libsndfile.so', 'sf_open_virtual'), ('libsndfile.so', 'sf_readf_float'),
+                        ('libmpg123.so', 'mpg123_new')]:
         if not re.search(r'\b' + re.escape(symbol) + r'$', run(nm, '-D', '--defined-only', extracted[lib]), re.M):
             raise ValueError(lib + ' missing export ' + symbol)
     if not re.search(rb'5\.0\.3-riftdeck-g[0-9a-f]+(?:-dirty)?-src[0-9a-f]+', extracted['libmain.so'].read_bytes()):

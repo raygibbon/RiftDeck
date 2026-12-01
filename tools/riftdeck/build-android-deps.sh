@@ -13,6 +13,7 @@ if ! grep -q 'Pkg.Revision = 27.0.12077973' "$ndk/source.properties"; then
     echo 'This build is pinned to Android NDK 27.0.12077973.' >&2; exit 1
 fi
 for cmd in cmake make curl sha256sum tar python3; do command -v "$cmd" >/dev/null || { echo "Missing $cmd" >&2; exit 1; }; done
+sh "$root/tools/riftdeck/build-android-codecs.sh"
 mkdir -p "$work/downloads" "$work/src" "$work/build"
 fetch() {
     url=$1 archive=$2 checksum=$3
