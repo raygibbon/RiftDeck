@@ -532,3 +532,7 @@ including per-control enablement and pressed-feedback changes. A normal Cart
 install succeeded on the Redmi tablet without clearing app data; the launcher
 was started successfully. Gameplay, editor interaction, running behavior,
 controller input and full campaign acceptance for this APK remain NOT RUN.
+
+Audio continuation: user reports Doom II and Brutal Doom load together with music but without weapon or character effects. The imported Brutal Doom package contains 1,118 Ogg Vorbis and 12 RIFF audio entries, while the previously packaged APK omitted ZMusic's libsndfile decoder. The saved Doom II plus mod profile has OpenAL and nonzero master, music and effect volumes. Commits `5caca26ad` and `67309e51d` add launch visibility and a pinned Android libsndfile codec chain; generated WAV, Vorbis, FLAC, Opus and MP3 tests pass on the Redmi tablet, including missing-library and invalid-input checks. In-engine loading, audibility and the complete compatibility matrix are still NOT RUN.
+
+Four actual mod samples from combat, player, monster and world categories also decoded on the device; temporary copies were removed. APK SHA-256 `409e141c487a4e5cc45f743686162437e6d7eb3d6db900a13e6abf173e048743` was installed with Cart, preserving app data, and its launcher started. Initial Cart verification rejected valid versioned libsndfile symbols; the corrected verifier passed on the same APK. Human audible testing and game/engine audio regression remain open.

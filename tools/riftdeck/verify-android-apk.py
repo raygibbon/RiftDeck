@@ -58,7 +58,7 @@ with zipfile.ZipFile(a.apk) as apk, tempfile.TemporaryDirectory() as tmp:
     for lib, symbol in [('libmain.so', 'SDL_main'), ('libriftlaunch.so', 'Java_org_riftdeck_app_NativeLaunch_buildArgs'),
                         ('libsndfile.so', 'sf_open_virtual'), ('libsndfile.so', 'sf_readf_float'),
                         ('libmpg123.so', 'mpg123_new')]:
-        if not re.search(r'\b' + re.escape(symbol) + r'$', run(nm, '-D', '--defined-only', extracted[lib]), re.M):
+        if not re.search(r'\b' + re.escape(symbol) + r'(?:@@?[^\s]+)?$', run(nm, '-D', '--defined-only', extracted[lib]), re.M):
             raise ValueError(lib + ' missing export ' + symbol)
     if not re.search(rb'5\.0\.3-riftdeck-g[0-9a-f]+(?:-dirty)?-src[0-9a-f]+', extracted['libmain.so'].read_bytes()):
         raise ValueError('Engine snapshot version marker missing')

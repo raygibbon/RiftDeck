@@ -5,7 +5,7 @@ Baseline from implementation ledger at 42eac47576aef45bf69141593860919210e34c7e,
 | Content | Base / launch | Earlier reported observation | New gate |
 |---|---|---|---|
 | Doom / Ultimate Doom | doom.wad | Ultimate Doom E1M1 movement/turn/fire | NOT RUN |
-| Doom II | doom2.wad | Title | NOT RUN |
+| Doom II | doom2.wad | User reports launch; music plays; individual effects require separate retest | NOT RUN |
 | TNT | tnt.wad | Title/menu | NOT RUN |
 | Plutonia | plutonia.wad | Title | NOT RUN |
 | Freedoom Phase 1 | freedoom1.wad | Not validated | NOT RUN |
@@ -13,7 +13,7 @@ Baseline from implementation ledger at 42eac47576aef45bf69141593860919210e34c7e,
 | Doom rerelease base IWADs | Exact selected base | Not validated | NOT RUN |
 | No Rest for the Living | Compatible Doom II + nerve.wad | Not validated | NOT RUN |
 | Master Levels | Compatible Doom II + appropriate map files | Not validated | NOT RUN |
-| Brutal Doom | Version-specific IWAD + PK3 | Not validated | NOT RUN |
+| Brutal Doom | Version-specific IWAD + PK3 | User reports import and load with Doom II; music plays, weapon and character effects missing | NOT RUN |
 | Project Brutality | Version-specific IWAD + mods | Not validated | NOT RUN |
 | MyHouse.wad / PK3 | Version-specific Doom II | Not validated | NOT RUN |
 | Ashes 2063 | Follow exact release requirements | Not validated | NOT RUN |

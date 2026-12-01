@@ -26,3 +26,7 @@ Test exact desktop-compatible versions of Nerve/Master Levels with Doom II, Brut
 
 ## Evidence / unresolved defects
 No acceptance evidence recorded for this milestone yet. Existing prototype observations are baseline only. Add dated evidence with commit links and mark PASS, FAIL, BLOCKED or NOT RUN per test. Never commit proprietary game data or private device logs.
+
+2026-12-01 user report: Doom II and Brutal Doom imported and launched together when Doom II was selected first; music was audible but weapon and character effects were missing. Exact mod version and prior APK are not established. Commit `5caca26ad` adds base, profile and ordered-mod visibility and logs the effective engine arguments. Missing or modified selected files already abort launch. Comprehensive gameplay and audio acceptance remain NOT RUN.
+
+The imported mod inspected on the tablet is `brutal22test6.pk3`, SHA-256 `d897fb2f0e2332c1e3886169dd49ab626d75962261f2f7522a553a94661a6fc7`. No proprietary game data was committed.
