@@ -35,7 +35,7 @@ public final class LauncherActivity extends Activity {
     private final ArrayList<ManagedGames.Game> games = new ArrayList<>();
     private TextView status;
     private Spinner selector;
-    private Button folder, rescan, files, modImport, modSelect, packButton, touchSettings, editLayout, play, cancel;
+    private Button folder, rescan, files, modImport, modSelect, packButton, profileSettings, touchSettings, editLayout, play, cancel;
     private final AtomicBoolean cancelImport = new AtomicBoolean();
     private boolean busy;
     private String pendingExport;
@@ -84,6 +84,8 @@ public final class LauncherActivity extends Activity {
         touchSettings.setOnClickListener(v -> showTouchSettings()); layout.addView(touchSettings);
         packButton = new Button(this); packButton.setText("Game packs");
         packButton.setOnClickListener(v -> managePacks()); layout.addView(packButton);
+        profileSettings = new Button(this); profileSettings.setText("Pack audio and frame cap");
+        profileSettings.setOnClickListener(v -> showProfileSettings()); layout.addView(profileSettings);
         modSelect = new Button(this); modSelect.setText("Select mods for game or pack");
         modSelect.setOnClickListener(v -> selectMods()); layout.addView(modSelect);
         cancel = new Button(this); cancel.setText("Cancel import");
@@ -104,7 +106,7 @@ public final class LauncherActivity extends Activity {
         selector.setEnabled(!busy && !games.isEmpty()); play.setEnabled(!busy && !games.isEmpty());
         touchSettings.setEnabled(!busy); editLayout.setEnabled(!busy);
         modImport.setEnabled(!busy); modSelect.setEnabled(!busy && !games.isEmpty());
-        packButton.setEnabled(!busy && !games.isEmpty());
+        packButton.setEnabled(!busy && !games.isEmpty()); profileSettings.setEnabled(!busy && !games.isEmpty());
     }
     private void refresh(String text) {
         games.clear(); games.addAll(ManagedGames.list(library()));
@@ -258,6 +260,34 @@ public final class LauncherActivity extends Activity {
         String id = currentPack(game);
         return id.isEmpty() ? "Default" : getPreferences(MODE_PRIVATE).getString("pack.name." + game.hash + "." + id, "Unnamed pack");
     }
+    private String profileOptionsKey(ManagedGames.Game game) { return "options." + game.hash + "." + currentPack(game); }
+    private String[] profileArguments(ManagedGames.Game game) {
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE); String key = profileOptionsKey(game);
+        if (!prefs.getBoolean(key + ".configured", false)) return new String[0];
+        return ProfileOptions.arguments(prefs.getInt(key + ".master", 50), prefs.getInt(key + ".effects", 100),
+            prefs.getInt(key + ".music", 100), prefs.getInt(key + ".fps", 0));
+    }
+    private void showProfileSettings() {
+        ManagedGames.Game game = selectedGame(); if (game == null || busy) return;
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE); String key = profileOptionsKey(game);
+        LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int)(16 * getResources().getDisplayMetrics().density); panel.setPadding(pad, 0, pad, 0);
+        SeekBar master = settingSlider(panel, "Master volume", 0, 100, prefs.getInt(key + ".master", 50));
+        SeekBar effects = settingSlider(panel, "Effects volume", 0, 100, prefs.getInt(key + ".effects", 100));
+        SeekBar music = settingSlider(panel, "Music volume", 0, 100, prefs.getInt(key + ".music", 100));
+        TextView label = new TextView(this); label.setText("Frame cap"); panel.addView(label);
+        Spinner fps = new Spinner(this); fps.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"Engine default", "60 FPS", "30 FPS"}));
+        fps.setSelection(Math.max(0, Math.min(2, prefs.getInt(key + ".fps", 0)))); panel.addView(fps);
+        ScrollView scroll = new ScrollView(this); scroll.addView(panel);
+        new AlertDialog.Builder(this).setTitle("Audio and frame cap: " + currentPackName(game)).setView(scroll)
+            .setPositiveButton("Save", (dialog, which) -> prefs.edit().putBoolean(key + ".configured", true)
+                .putInt(key + ".master", master.getProgress()).putInt(key + ".effects", effects.getProgress())
+                .putInt(key + ".music", music.getProgress()).putInt(key + ".fps", fps.getSelectedItemPosition()).apply())
+            .setNeutralButton("Restore defaults", (dialog, which) -> prefs.edit().putBoolean(key + ".configured", true)
+                .putInt(key + ".master", 50).putInt(key + ".effects", 100).putInt(key + ".music", 100).putInt(key + ".fps", 0).apply())
+            .setNegativeButton("Cancel", null).show();
+    }
     private String modPreference(ManagedGames.Game game) {
         String pack = currentPack(game);
         return "mods." + game.hash + (pack.isEmpty() ? "" : "." + pack);
@@ -294,9 +324,11 @@ public final class LauncherActivity extends Activity {
                     String id = currentPack(game);
                     if (id.isEmpty()) { showGames("The default pack cannot be deleted."); return; }
                     ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.remove(id);
+                    String key = "options." + game.hash + "." + id;
                     prefs.edit().putString("pack.ids." + game.hash, ModSelection.encode(ids))
                         .remove("pack.name." + game.hash + "." + id).remove("mods." + game.hash + "." + id)
-                        .remove("pack.current." + game.hash).apply();
+                        .remove(key + ".configured").remove(key + ".master").remove(key + ".effects")
+                        .remove(key + ".music").remove(key + ".fps").remove("pack.current." + game.hash).apply();
                     showGames("Pack removed. Shared files and existing saves were retained.");
                 } else if (action == 3) {
                     Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
@@ -396,6 +428,7 @@ public final class LauncherActivity extends Activity {
         ArrayList<String> requestedMods = selectedMods(game);
         String packId = currentPack(game);
         String[] touchOptions = touchArguments();
+        String[] profileOptions = profileArguments(game);
         busy = true; showGames("Preparing " + game.info.name + "…"); cancel.setEnabled(false);
         new Thread(() -> {
             String error = null; ArrayList<String> modPaths = new ArrayList<>(); File profile = new File(getFilesDir(), "profiles/" + ModSelection.packProfileId(game.hash, requestedMods, packId));
@@ -427,7 +460,7 @@ public final class LauncherActivity extends Activity {
                     Log.i(TAG, "Launching " + game.wad.getName() + ", " + game.info.size + " bytes; preliminary identification " + game.info.name + "; arguments -iwad <selected> -config <profile> -savedir <profile> +vid_preferbackend 2");
                     Intent intent = new Intent(this, GameActivity.class).putExtra("iwad", game.wad.getAbsolutePath())
                         .putExtra("config", config.getAbsolutePath()).putExtra("saves", saves.getAbsolutePath())
-                        .putExtra("mods", modPaths.toArray(new String[0])).putExtra("touch_options", touchOptions);
+                        .putExtra("mods", modPaths.toArray(new String[0])).putExtra("touch_options", touchOptions).putExtra("profile_options", profileOptions);
                     startActivity(intent);
                 }
             });
