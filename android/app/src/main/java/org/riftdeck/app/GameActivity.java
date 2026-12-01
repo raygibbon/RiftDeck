@@ -17,6 +17,11 @@ public final class GameActivity extends SDLActivity {
     // exits; a fresh native process is required for every engine session.
     private EngineLock engineLock;
     private String session;
+    /** Called from the native SDL thread before it exits after a fatal error. */
+    public void reportNativeFatal(String detail) {
+        android.util.Log.e("RiftDeck", "session=" + session + " phase=FAILED: " + detail);
+        setResult(RESULT_CANCELED, new android.content.Intent().putExtra("engine_error", detail));
+    }
     @Override protected void onCreate(Bundle state) {
         try { engineLock = EngineLock.acquire(getFilesDir(), 1000); }
         catch (java.io.IOException e) { throw new IllegalStateException("Cannot start engine: " + e.getMessage(), e); }

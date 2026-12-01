@@ -515,7 +515,8 @@ public final class LauncherActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == RUN_GAME) {
             gameStarting = false; busy = false;
-            showGames("Game closed. You can select a game to play again.");
+            String engineError = data == null ? null : data.getStringExtra("engine_error");
+            showGames(engineError == null ? "Game closed. You can select a game to play again." : "Game failed: " + engineError);
             return;
         }
         if (result != RESULT_OK || data == null) { if (request == EXPORT_PACK) pendingExport = null; return; }
