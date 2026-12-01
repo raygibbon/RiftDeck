@@ -18,6 +18,12 @@ final class ModSelection {
         ids.remove(id);
         if (selected) ids.add(id);
     }
+    static String packProfileId(String gameHash, List<String> ids, String packId) {
+        String base = profileId(gameHash, ids);
+        if (packId == null || packId.isEmpty()) return base;
+        if (!packId.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) throw new IllegalArgumentException("Invalid pack identity");
+        return gameHash + "-p-" + packId;
+    }
     static String profileId(String gameHash, List<String> ids) {
         if (ids.isEmpty()) return gameHash;
         try {

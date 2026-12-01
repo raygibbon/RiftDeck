@@ -17,6 +17,7 @@ import android.widget.Spinner;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.EditText;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -25,6 +26,7 @@ import java.io.InterruptedIOException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.UUID;
 
 /** App-private game library; originals remain in the user's document provider. */
 public final class LauncherActivity extends Activity {
@@ -33,7 +35,7 @@ public final class LauncherActivity extends Activity {
     private final ArrayList<ManagedGames.Game> games = new ArrayList<>();
     private TextView status;
     private Spinner selector;
-    private Button folder, rescan, files, modImport, modSelect, touchSettings, play, cancel;
+    private Button folder, rescan, files, modImport, modSelect, packButton, touchSettings, play, cancel;
     private final AtomicBoolean cancelImport = new AtomicBoolean();
     private boolean busy;
     private File library() { return new File(getFilesDir(), "iwads"); }
@@ -78,7 +80,9 @@ public final class LauncherActivity extends Activity {
         layout.addView(modImport);
         touchSettings = new Button(this); touchSettings.setText("Touch controls");
         touchSettings.setOnClickListener(v -> showTouchSettings()); layout.addView(touchSettings);
-        modSelect = new Button(this); modSelect.setText("Select mods for game");
+        packButton = new Button(this); packButton.setText("Game packs");
+        packButton.setOnClickListener(v -> managePacks()); layout.addView(packButton);
+        modSelect = new Button(this); modSelect.setText("Select mods for game or pack");
         modSelect.setOnClickListener(v -> selectMods()); layout.addView(modSelect);
         cancel = new Button(this); cancel.setText("Cancel import");
         cancel.setOnClickListener(v -> { cancelImport.set(true); cancel.setEnabled(false); status.setText("Cancelling import…"); });
@@ -98,6 +102,7 @@ public final class LauncherActivity extends Activity {
         selector.setEnabled(!busy && !games.isEmpty()); play.setEnabled(!busy && !games.isEmpty());
         touchSettings.setEnabled(!busy);
         modImport.setEnabled(!busy); modSelect.setEnabled(!busy && !games.isEmpty());
+        packButton.setEnabled(!busy && !games.isEmpty());
     }
     private void refresh(String text) {
         games.clear(); games.addAll(ManagedGames.list(library()));
@@ -208,9 +213,67 @@ public final class LauncherActivity extends Activity {
         return TouchOptions.arguments(prefs.getInt("touch.opacity", 55), prefs.getInt("touch.size", 100),
             prefs.getInt("touch.sensitivity", 100), prefs.getInt("touch.visibility", 0));
     }
+    private ManagedGames.Game selectedGame() {
+        int index = selector.getSelectedItemPosition();
+        return index < 0 || index >= games.size() ? null : games.get(index);
+    }
+    private String currentPack(ManagedGames.Game game) {
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        String id = prefs.getString("pack.current." + game.hash, "");
+        if (id == null || !id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}") ||
+            !ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")).contains(id)) return "";
+        return id;
+    }
+    private String currentPackName(ManagedGames.Game game) {
+        String id = currentPack(game);
+        return id.isEmpty() ? "Default" : getPreferences(MODE_PRIVATE).getString("pack.name." + game.hash + "." + id, "Unnamed pack");
+    }
+    private String modPreference(ManagedGames.Game game) {
+        String pack = currentPack(game);
+        return "mods." + game.hash + (pack.isEmpty() ? "" : "." + pack);
+    }
+    private void managePacks() {
+        ManagedGames.Game game = selectedGame(); if (game == null || busy) return;
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        new AlertDialog.Builder(this).setTitle("Packs for " + game.wad.getName())
+            .setItems(new String[]{"Choose pack", "Create pack", "Delete current pack"}, (dialog, action) -> {
+                if (action == 0) {
+                    ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, ""));
+                    CharSequence[] names = new CharSequence[ids.size() + 1]; names[0] = "Default";
+                    for (int i = 0; i < ids.size(); i++) names[i + 1] = prefs.getString("pack.name." + game.hash + "." + ids.get(i), "Unnamed pack");
+                    new AlertDialog.Builder(this).setTitle("Choose pack").setItems(names, (pick, which) -> {
+                        prefs.edit().putString("pack.current." + game.hash, which == 0 ? "" : ids.get(which - 1)).apply();
+                        showGames("Selected pack: " + names[which]);
+                    }).setNegativeButton("Cancel", null).show();
+                } else if (action == 1) {
+                    EditText input = new EditText(this); input.setSingleLine(true); input.setHint("Pack name");
+                    new AlertDialog.Builder(this).setTitle("Create pack").setView(input)
+                        .setPositiveButton("Create", (create, ignored) -> {
+                            String name = input.getText().toString().trim();
+                            if (name.isEmpty() || name.length() > 80 || name.chars().anyMatch(Character::isISOControl)) {
+                                showGames("Pack name must be 1–80 characters without control characters."); return;
+                            }
+                            String id = UUID.randomUUID().toString();
+                            ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.add(id);
+                            prefs.edit().putString("pack.ids." + game.hash, ModSelection.encode(ids))
+                                .putString("pack.name." + game.hash + "." + id, name)
+                                .putString("pack.current." + game.hash, id).apply();
+                            showGames("Created pack: " + name + ". Select its mods to continue.");
+                        }).setNegativeButton("Cancel", null).show();
+                } else {
+                    String id = currentPack(game);
+                    if (id.isEmpty()) { showGames("The default pack cannot be deleted."); return; }
+                    ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.remove(id);
+                    prefs.edit().putString("pack.ids." + game.hash, ModSelection.encode(ids))
+                        .remove("pack.name." + game.hash + "." + id).remove("mods." + game.hash + "." + id)
+                        .remove("pack.current." + game.hash).apply();
+                    showGames("Pack removed. Shared files and existing saves were retained.");
+                }
+            }).setNegativeButton("Cancel", null).show();
+    }
     private static String modId(ManagedGames.Game mod) { return mod.hash + "/" + mod.wad.getName(); }
     private ArrayList<String> selectedMods(ManagedGames.Game game) {
-        return ModSelection.decode(getPreferences(MODE_PRIVATE).getString("mods." + game.hash, ""));
+        return ModSelection.decode(getPreferences(MODE_PRIVATE).getString(modPreference(game), ""));
     }
     private void selectMods() {
         int index = selector.getSelectedItemPosition();
@@ -223,14 +286,14 @@ public final class LauncherActivity extends Activity {
             ManagedGames.Game mod = available.get(i); int order = chosen.indexOf(modId(mod));
             labels[i] = (order >= 0 ? (order + 1) + ". " : "") + mod.wad.getName(); checked[i] = order >= 0;
         }
-        new AlertDialog.Builder(this).setTitle("Mods (patches apply last): " + game.wad.getName())
+        new AlertDialog.Builder(this).setTitle("Mods for " + currentPackName(game) + " (patches apply last)")
             .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> {
                 ModSelection.set(chosen, modId(available.get(which)), isChecked);
             }).setPositiveButton("Save", (dialog, which) -> {
-                getPreferences(MODE_PRIVATE).edit().putString("mods." + game.hash, ModSelection.encode(chosen)).apply();
+                getPreferences(MODE_PRIVATE).edit().putString(modPreference(game), ModSelection.encode(chosen)).apply();
                 showGames("Saved " + chosen.size() + " selected mod(s) in load order.");
             }).setNeutralButton("Clear all", (dialog, which) -> {
-                getPreferences(MODE_PRIVATE).edit().remove("mods." + game.hash).apply();
+                getPreferences(MODE_PRIVATE).edit().remove(modPreference(game)).apply();
                 showGames("Cleared selected mods.");
             }).setNegativeButton("Cancel", null).show();
     }
@@ -239,10 +302,11 @@ public final class LauncherActivity extends Activity {
         if (busy || selected < 0 || selected >= games.size()) return;
         ManagedGames.Game game = games.get(selected);
         ArrayList<String> requestedMods = selectedMods(game);
+        String packId = currentPack(game);
         String[] touchOptions = touchArguments();
         busy = true; showGames("Preparing " + game.info.name + "…"); cancel.setEnabled(false);
         new Thread(() -> {
-            String error = null; ArrayList<String> modPaths = new ArrayList<>(); File profile = new File(getFilesDir(), "profiles/" + ModSelection.profileId(game.hash, requestedMods));
+            String error = null; ArrayList<String> modPaths = new ArrayList<>(); File profile = new File(getFilesDir(), "profiles/" + ModSelection.packProfileId(game.hash, requestedMods, packId));
             File saves = new File(profile, "saves"), config = new File(profile, "uzdoom.ini");
             try {
                 if (!saves.isDirectory() && !saves.mkdirs()) throw new IOException("Cannot create save directory");

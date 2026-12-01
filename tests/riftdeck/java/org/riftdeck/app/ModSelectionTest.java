@@ -16,6 +16,11 @@ public final class ModSelectionTest {
         ArrayList<String> reversed = new ArrayList<>(ids); java.util.Collections.reverse(reversed);
         if (first.equals(ModSelection.profileId("game", reversed))) throw new AssertionError("order shares profile");
         if (!first.equals(ModSelection.profileId("game", ModSelection.decode(ModSelection.encode(ids))))) throw new AssertionError("profile unstable");
+        String a = "11111111-1111-1111-1111-111111111111", b = "22222222-2222-2222-2222-222222222222";
+        if (ModSelection.packProfileId("game", ids, a).equals(ModSelection.packProfileId("game", ids, b))) throw new AssertionError("packs share saves");
+        if (!ModSelection.packProfileId("game", ids, a).equals(ModSelection.packProfileId("game", reversed, a))) throw new AssertionError("editing pack changed saves");
+        if (!ModSelection.packProfileId("game", ids, "").equals(first)) throw new AssertionError("default profile changed");
+        try { ModSelection.packProfileId("game", ids, "../bad"); throw new AssertionError("unsafe pack id"); } catch (IllegalArgumentException expected) { }
         try { ModSelection.encode(Arrays.asList("bad\nentry")); throw new AssertionError("invalid id accepted"); }
         catch (IllegalArgumentException expected) { }
         System.out.println("PASS: mod selection ordering and persistence encoding");
