@@ -2,7 +2,7 @@
 """Derive launcher artwork from the preserved, approved source PNGs (Pillow)."""
 from pathlib import Path
 import json
-from PIL import Image
+from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / 'assets/branding'
 OUT = ROOT / 'android/app/src/main/assets/unbound'
@@ -33,5 +33,13 @@ for source, names, folder in [
 with Image.open(SRC / 'RetroGrittyGameUIBadgeSet.png') as im:
     for i, name in enumerate(['library','mods','packs','settings','about']):
         save(im.crop((round(i*im.width/5), 0, round((i+1)*im.width/5), im.height)), 'icons/' + name, (216, 362))
+# Neutral fallback: do not imply the identity or compatibility of unknown content.
+with Image.open(SRC / 'Darkstonetexture.png') as im:
+    fallback = im.convert('RGB').crop((256, 0, 1280, 1024)).resize((256, 256), Image.Resampling.LANCZOS)
+    draw = ImageDraw.Draw(fallback)
+    draw.rectangle((8, 8, 247, 247), outline=(154, 125, 100), width=5)
+    draw.rectangle((23, 102, 232, 153), fill=(20, 16, 15), outline=(194, 162, 131), width=2)
+    draw.text((77, 120), 'UNKNOWN', fill=(240, 222, 200))
+    save(fallback, 'covers/unknown')
 manifest = {'version': 1, 'artwork': sorted(str(p.relative_to(OUT)) for p in OUT.rglob('*.png'))}
 (OUT / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')

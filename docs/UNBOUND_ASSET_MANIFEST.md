@@ -17,3 +17,5 @@ Originals remain in `assets/branding/`. Run `python3 tools/unbound/prepare-asset
 | ModPacks.png | 1774 × 887 | Eight mod cards | covers/mods/*.png | Opaque; cropped cells; no compatibility implied |
 
 Runtime integration is tracked in `UNBOUND_IMPLEMENTATION_STATUS.md`; generating an image does not imply that its screen or behavior is implemented. The generated manifest is an inventory, not a claim of supported game identity.
+
+Continuation: the eight game crops, eight mod crops and five navigation crops were visually inspected together. They retain baked-in frames and backgrounds. A neutral `covers/unknown.png` is derived from the stone texture for unknown identities. The approved artwork was supplied by the user; a separate redistribution licence has not been established. Logo, hellscape, stone, green panel, navigation badges, known-filename covers and fallback are used by the initial launcher; red texture and metal frame still require proper integration. The cover mapping is preliminary and must not be interpreted as compatibility validation.
