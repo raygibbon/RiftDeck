@@ -455,3 +455,17 @@ notification, bounded startup watchdog, or propagation of native fatal errors
 to the launcher. Those, the automated 20-cycle harness and actual multi-touch
 and controller acceptance remain open. The user was using the tablet during
 validation, so no automated controls were injected into the active game.
+
+The owner confirmed that the repaired on-screen joystick turns left and right.
+A subsequent Cart build at commit `350f82047` adds native fatal-error reporting
+and passed APK verification, SHA-256
+`bcd1103ba6b8812e11ec37bcb3836ef72022f0830fbc48597fee1541b6a153bd`.
+That newer APK has not been installed or tested because an engine session is
+active on the owner's tablet. `tools/riftdeck/repeat-android-launch.py` is an
+initial same-game lifecycle harness: it records session IDs, base hashes, PIDs,
+startup and normal-exit evidence, plus screenshots for review. Its active-game
+safety check was exercised; the full loop and console-quit mechanism have not
+been validated on-device. It does not yet automate cold starts, game switching,
+failed-then-valid launches, background transitions, or gameplay verification,
+and no 20-cycle success is claimed. Free workspace disk was approximately
+1.6 GB after preserving prior build trees.
