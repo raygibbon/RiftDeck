@@ -1327,6 +1327,9 @@ if( UNIX )
 endif()
 
 target_link_libraries( zdoom ${PROJECT_LIBRARIES} lzma ${ZMUSIC_LIBRARIES} absl::base absl::flat_hash_map absl::strings absl::hash )
+if(ANDROID)
+    target_link_libraries(zdoom log)
+endif()
 include_directories(
 	BEFORE
 	.

@@ -52,6 +52,11 @@
 
 #include <math.h>
 #include <string.h>
+#include <stdarg.h>
+#include <stdio.h>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 
 #include "c_buttons.h"
 #include "printf.h"
@@ -409,9 +414,19 @@ static float g_analogX = 0.0f, g_analogY = 0.0f; // cleaned, forward=+Y
 static RDOverlayState g_overlayState = {};
 static int g_menuDirectionKey = 0;
 static unsigned long long g_traceSequence = 0;
+static void TracePrint(const char *format, ...)
+{
+	va_list args; va_start(args, format);
+#ifdef __ANDROID__
+	__android_log_vprint(ANDROID_LOG_INFO, "RiftTouch", format, args);
+#else
+	vfprintf(stderr, format, args);
+#endif
+	va_end(args);
+}
 static void Trace(const char *event, int64_t finger, int role, float x, float y)
 {
-	if (touch_debug) Printf("RiftTouch seq=%llu ms=%llu event=%s source=touch finger=%lld context=%d role=%d x=%.4f y=%.4f\n",
+	if (touch_debug) TracePrint("seq=%llu ms=%llu event=%s source=touch finger=%lld context=%d role=%d x=%.4f y=%.4f",
 		++g_traceSequence, (unsigned long long)I_msTime(), event, (long long)finger, (int)g_context, role, x, y);
 }
 
@@ -454,7 +469,7 @@ static void SetKey(int key, bool down)
 			if (g_heldKeys[i] == key) { g_heldKeys[i] = g_heldKeys[--g_heldCount]; break; }
 	}
 	EmitKey(key, down);
-	if (touch_debug) Printf("RiftTouch seq=%llu ms=%llu event=key key=%d state=%s context=%d\n", ++g_traceSequence,
+	if (touch_debug) TracePrint("seq=%llu ms=%llu event=key source=touch key=%d state=%s context=%d", ++g_traceSequence,
 		(unsigned long long)I_msTime(), key, down ? "down" : "up", (int)g_context);
 }
 
@@ -618,7 +633,7 @@ namespace RiftDeckTouch
 
 void TraceSDLEvent(const char *kind, int64_t device, FingerID id, float nx, float ny)
 {
-	if (touch_debug) Printf("RiftTouch seq=%llu ms=%llu source=SDL2 event=%s device=%lld finger=%lld context=%d nx=%.4f ny=%.4f window_x=%.1f window_y=%.1f\n",
+	if (touch_debug) TracePrint("seq=%llu ms=%llu source=SDL2 event=%s device=%lld finger=%lld context=%d nx=%.4f ny=%.4f window_x=%.1f window_y=%.1f",
 		++g_traceSequence, (unsigned long long)I_msTime(), kind, (long long)device, (long long)id, (int)g_context, nx, ny, nx*g_winW, ny*g_winH);
 }
 
@@ -657,6 +672,8 @@ unsigned ControllerCount() { return g_controllerCount; }
 
 void ControllerKey(int instance, int key, bool down)
 {
+	if (touch_debug) TracePrint("seq=%llu ms=%llu event=key source=controller instance=%d key=%d state=%s context=%d", ++g_traceSequence,
+		(unsigned long long)I_msTime(), instance, key, down ? "down" : "up", (int)g_context);
 	EmitOwnedKey((int64_t)(uint32_t)instance + 1, key, down);
 }
 
