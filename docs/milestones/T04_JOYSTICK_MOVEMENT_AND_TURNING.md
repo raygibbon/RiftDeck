@@ -31,3 +31,7 @@ T00 audit and the relevant earlier overlay milestones; see the campaign ledger.
 ## Evidence
 
 NOT RUN unless recorded in the implementation ledger.
+
+## Context and strafe continuation
+
+The former strafe modifier is now an independent analogue bar; default classic joystick horizontal movement still turns. Shared C tests cover both strafe directions and neutral. Android multitouch and actual movement require device testing.

@@ -38,6 +38,10 @@ The editor retains normalized saved coordinates, and adds per-control size and
 opacity with a selection preview. Circle fitting is shared with the gameplay
 adapter through the C geometry API and a JNI bridge; device safe areas and the
 engine's extra global scale can still differ from preview assumptions. The
-editor has no drag resize handles or optional-action enable controls. The
+editor has no drag resize handles or game-specific optional-action catalogue. The
 prior editor build opened on the tablet; the shared-geometry revision has not
 yet been tested on-device.
+
+## Context and strafe continuation
+
+The editor now has a control catalogue, including hidden controls, and previews the strafe bar. Per-control enablement, location, size and opacity use existing preferences. Actual safe-area matching, resize handles and complete game-specific action catalogue remain open.

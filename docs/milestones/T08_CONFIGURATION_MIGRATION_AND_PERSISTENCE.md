@@ -31,3 +31,7 @@ T00 audit and the relevant earlier overlay milestones; see the campaign ledger.
 ## Evidence
 
 NOT RUN unless recorded in the implementation ledger.
+
+## Context and strafe continuation
+
+Prior per-control settings are retained. Visibility value 2 remains disabled gameplay touch; new value 3 permits swipe aiming with buttons hidden. Persistence and Android upgrade require device verification.

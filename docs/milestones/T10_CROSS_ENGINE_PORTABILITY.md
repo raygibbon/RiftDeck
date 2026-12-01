@@ -31,3 +31,7 @@ T00 audit and the relevant earlier overlay milestones; see the campaign ledger.
 ## Evidence
 
 NOT RUN unless recorded in the implementation ledger.
+
+## Context and strafe continuation
+
+Context enum, visibility policy, bar hit testing and analogue mapping are in the portable C core. Full action routing, storage and rendering abstraction remain incomplete.

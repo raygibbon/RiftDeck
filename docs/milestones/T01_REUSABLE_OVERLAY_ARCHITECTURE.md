@@ -40,3 +40,7 @@ SDL event loop, action bindings, rendering, controller policy and persistence;
 the complete cross-engine interface is not implemented. The host suite compiles
 the component as C and links it from C++, exercises ownership and movement, and
 checks the JNI geometry bridge. Android device validation remains open.
+
+## Context and strafe continuation
+
+The portable core now defines generic input contexts, overlay-visibility policy and analogue strafe math. RiftDeck maps menu and automap states into it; detailed inventory, dialogue, text, console and intermission adapters remain open.

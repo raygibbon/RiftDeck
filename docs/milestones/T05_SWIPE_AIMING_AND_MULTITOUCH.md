@@ -31,3 +31,7 @@ T00 audit and the relevant earlier overlay milestones; see the campaign ledger.
 ## Evidence
 
 NOT RUN unless recorded in the implementation ledger.
+
+## Context and strafe continuation
+
+Gameplay swipe aiming and independent finger ownership are retained; menu touches are routed to GUI mouse events, including dragging. Context changes cancel held gameplay inputs. Menu-to-game transitions and simultaneous actions need device testing.

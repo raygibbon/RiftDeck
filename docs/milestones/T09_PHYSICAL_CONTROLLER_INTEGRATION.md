@@ -31,3 +31,7 @@ T00 audit and the relevant earlier overlay milestones; see the campaign ledger.
 ## Evidence
 
 NOT RUN unless recorded in the implementation ledger.
+
+## Context and strafe continuation
+
+Existing connected-controller automatic policy is retained; policy and context changes cancel held touch input. Distinguishing connected from active controllers and Bluetooth transition tests remain open.
