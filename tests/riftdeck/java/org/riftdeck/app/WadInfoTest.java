@@ -57,7 +57,7 @@ public final class WadInfoTest {
         try (InputStream in = new FileInputStream(doom2)) { b = ManagedGames.importGame(root, doom2.getName(), in, doom2.length(), ignored -> {}); }
         File cancelRoot = new File(dir, "cancelled");
         try (InputStream in = new FileInputStream(doom)) {
-            try { ManagedGames.importGame(cancelRoot, doom.getName(), in, doom.length(), bytes -> { throw new InterruptedIOException("cancelled"); }); throw new AssertionError("cancel ignored"); }
+            try { ManagedGames.importGame(cancelRoot, doom.getName(), in, doom.length(), bytes -> { if (bytes > 0) throw new InterruptedIOException("cancelled"); }); throw new AssertionError("cancel ignored"); }
             catch (InterruptedIOException expected) { }
         }
         if (cancelRoot.list().length != 0) throw new AssertionError("cancel left partial file");
