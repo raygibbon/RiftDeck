@@ -512,3 +512,7 @@ revision requires its own Android build and physical validation. The full
 portable action/rendering interface, native-display-resolution rendering,
 capability-driven optional controls, compact weapon selector, animation and
 complete device acceptance remain open.
+
+The overlay now interpolates pressed feedback over time instead of switching
+instantaneously. This is a visual-only change; refresh-rate behavior and the
+resulting opacity still require Android measurement and visual review.

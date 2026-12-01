@@ -791,10 +791,10 @@ bool MenuMode() { return g_menuMode; }
 // Renderer-agnostic (OpenGL / OpenGL ES / Vulkan / software); no SDL_Renderer.
 // ----------------------------------------------------------------------
 
-static PalEntry OverlayColor(bool active, bool faint, int rgb, uint8_t &alphaOut, float base)
+static PalEntry OverlayColor(float press, bool faint, int rgb, uint8_t &alphaOut, float base)
 {
 	uint8_t a = (uint8_t)(Clampf(base, 0.0f, 1.0f) * 255.0f + 0.5f);
-	if (active) a = (uint8_t)(a + (255 - a) * 2 / 3);
+	a = (uint8_t)(a + (255 - a) * (2.0f / 3.0f) * Clampf(press, 0.0f, 1.0f));
 	if (faint) a = (uint8_t)(a * 3 / 4);
 	alphaOut = a;
 	return PalEntry(((uint32_t)a << 24) | (uint32_t)rgb);
@@ -840,21 +840,18 @@ static void AddLineC(F2DDrawer *d, float x1, float y1, float x2, float y2, uint3
 static const int FG_RGB = 0xE1EBF0;   // light stroke
 static const int FILL_RGB = 0x181E24;  // translucent charcoal
 
-static void DrawControl(F2DDrawer *d, TouchRole role, float opacity)
+static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press)
 {
 	float cx, cy, r; Centre(role, cx, cy, r);
 	if (role == ROLE_MOVE && touch_floating && !g_menuMode)
 		for (int i = 0; i < MAX_FINGERS; ++i) if (g_fingers[i].owner.active && g_fingers[i].owner.control == ROLE_MOVE)
 		{ cx = g_fingers[i].originX; cy = g_fingers[i].originY; break; }
-	bool held = RoleHeld(role);
-	bool moveLive = role == ROLE_MOVE && (g_moveX != 0.0f || g_moveY != 0.0f);
-	bool active = held || moveLive;
 
 	uint8_t aStroke, aFill;
 	int accent = role == ROLE_MOVE ? 0xA5D3EF : role == ROLE_FIRE ? 0xEAA4A4 :
 		(role == ROLE_WEAPON_PREV || role == ROLE_WEAPON_NEXT) ? 0xE8CC9C : FG_RGB;
-	PalEntry stroke = OverlayColor(active, false, accent, aStroke, opacity);
-	PalEntry fill = OverlayColor(false, true, FILL_RGB, aFill, opacity);
+	PalEntry stroke = OverlayColor(press, false, accent, aStroke, opacity);
+	PalEntry fill = OverlayColor(press, true, FILL_RGB, aFill, opacity);
 	uint32_t sc = stroke; uint8_t sa = aStroke;
 
 	AddFilledCircle(d, cx, cy, r, fill, aFill);
@@ -932,8 +929,18 @@ void Draw(F2DDrawer *drawer)
 	if (!Visible()) return;
 
 	float opacity = Clampf(touch_opacity, 0.0f, 1.0f);
+	static float press[NUM_ROLES] = {};
+	static uint64_t previous = 0;
+	uint64_t now = I_msTime();
+	float dt = previous && now >= previous ? Clampf((float)(now - previous) / 1000.0f, 0.0f, 0.1f) : 0.016f;
+	previous = now;
+	float blend = 1.0f - expf(-12.0f * dt);
 	for (int role = 1; role <= ROLE_STRAFE; ++role)
-		DrawControl(drawer, (TouchRole)role, opacity * ControlOpacity(role));
+	{
+		float target = RoleHeld((TouchRole)role) ? 1.0f : 0.0f;
+		press[role] += (target - press[role]) * blend;
+		DrawControl(drawer, (TouchRole)role, opacity * ControlOpacity(role), press[role]);
+	}
 }
 
 } // namespace RiftDeckTouch

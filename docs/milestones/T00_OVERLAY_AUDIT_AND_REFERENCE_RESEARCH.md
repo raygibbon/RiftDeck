@@ -55,3 +55,10 @@ describes resizing and rearranging controls. The MIT-licensed
 separate engine adapter, normalized layouts and pointer-ID ownership; it was
 reviewed for architecture only, and its implementation was not imported.
 Further reference and source-level review remains open.
+
+The published RetroTouch beta.12 source archive was also inspected read-only
+(SHA-256 `ba5abc3f6db9d5081bfe1d69d8ed47028ae1879fbf37e758e84d00a0ed8141ee`).
+Its Android view maps pointer IDs to owned controls, explicitly resets input on
+cancellation, and exposes action/movement/look callbacks to a game bridge. Its
+editor and safe-inset handling are Android View based; RiftDeck's requested C17
+core and renderer integration remain separate. No reference source was copied.
