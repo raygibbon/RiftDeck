@@ -45,7 +45,7 @@ public final class LauncherActivity extends Activity {
     private ArtworkOverrides overrides;
     private String pendingArtworkKind, pendingArtworkHash;
     private final ArrayList<Button> navigation = new ArrayList<>();
-    private boolean controllerADown, controllerBDown;
+    private final java.util.HashSet<Integer> controllerDown = new java.util.HashSet<>();
     private boolean busy;
     private boolean gameStarting;
     private String pendingExport;
@@ -137,18 +137,37 @@ public final class LauncherActivity extends Activity {
         logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); header.addView(logo, new android.widget.FrameLayout.LayoutParams(-1, -1));
         root.addView(header, new LinearLayout.LayoutParams(-1, dp(theme.appearance.get("header_height", theme.dimension("header_height", 88), 48, 150))));
         LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.HORIZONTAL); root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
-        LinearLayout nav = new LinearLayout(this); nav.setOrientation(LinearLayout.VERTICAL); nav.setBackgroundColor(0xff211a18); body.addView(nav, new LinearLayout.LayoutParams(dp(106), -1));
+        int windowWidth = getResources().getDisplayMetrics().widthPixels;
+        int navWidth = Math.min(dp(128), Math.max(dp(82), windowWidth * 16 / 100));
+        int detailWidth = Math.min(dp(205), Math.max(dp(150), windowWidth * 24 / 100));
+        ScrollView navScroll = new ScrollView(this); navScroll.setFillViewport(false); navScroll.setBackground(theme.panelBackground()); body.addView(navScroll, new LinearLayout.LayoutParams(navWidth, -1));
+        LinearLayout nav = new LinearLayout(this); nav.setOrientation(LinearLayout.VERTICAL); nav.setPadding(dp(4), dp(3), dp(4), dp(3)); navScroll.addView(nav);
         String[] sections = {"Library", "Mods", "Game Packs", "Settings", "About"};
         String[] icons = {"library", "mods", "packs", "settings", "about"};
-        for (int i = 0; i < sections.length; i++) { final int section = i; Button b = new Button(this); b.setText(theme.appearance.get("nav_labels", true) ? sections[i] : ""); b.setOnClickListener(v -> showSection(section)); addButton(nav, b); navigation.add(b);
-            android.graphics.drawable.Drawable icon = theme.asset("nav_" + icons[i], "icons/" + icons[i]); if (icon != null) { icon.setBounds(0, 0, dp(theme.appearance.get("nav_icon_size", theme.dimension("nav_icon_width", 24), 16, 40)), dp(theme.appearance.get("nav_icon_size", theme.dimension("nav_icon_width", 24), 16, 40) * theme.dimension("nav_icon_height", 38) / theme.dimension("nav_icon_width", 24))); b.setCompoundDrawables(icon, null, null, null); } }
-        contentPanel = new LinearLayout(this); contentPanel.setOrientation(LinearLayout.VERTICAL); contentPanel.setPadding(dp(8), dp(4), dp(8), dp(4)); body.addView(contentPanel, new LinearLayout.LayoutParams(0, -1, 1));
-        detailsPanel = new LinearLayout(this); detailsPanel.setOrientation(LinearLayout.VERTICAL); detailsPanel.setBackgroundColor(0xff211c19); detailsPanel.setPadding(dp(5), dp(4), dp(5), dp(4));
-        body.addView(detailsPanel, new LinearLayout.LayoutParams(dp(205), -1));
+        int iconSize = theme.appearance.get("nav_icon_size", theme.dimension("nav_icon_width", 24), 16, 40);
+        for (int i = 0; i < sections.length; i++) {
+            final int section = i; Button b = new Button(this); b.setText(theme.appearance.get("nav_labels", true) ? sections[i] : "");
+            b.setContentDescription(sections[i]); b.setMaxLines(2); b.setEllipsize(android.text.TextUtils.TruncateAt.END); b.setPadding(dp(6), dp(4), dp(6), dp(4)); b.setOnClickListener(v -> showSection(section)); styleButton(b, false);
+            android.graphics.drawable.Drawable icon = artwork("icons/" + icons[i] + "_glyph");
+            int availableIconWidth = Math.max(dp(16), navWidth - dp(theme.appearance.get("nav_labels", true) ? 72 : 20));
+            int iconWidth = Math.min(dp(iconSize), availableIconWidth);
+            if (icon != null) { int iconHeight = LauncherLayout.iconHeight(iconWidth, icon.getIntrinsicWidth(), icon.getIntrinsicHeight());
+                icon.setBounds(0, 0, iconWidth, iconHeight); b.setCompoundDrawables(icon, null, null, null);
+                int textHeight = (int)Math.ceil(2 * 13 * theme.appearance.get("font_size", 100, 75, 140) / 100f * getResources().getDisplayMetrics().scaledDensity);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(Math.max(dp(44), iconHeight + dp(12)), textHeight + dp(10))); lp.setMargins(dp(2), dp(2), dp(2), dp(2)); nav.addView(b, lp);
+            } else nav.addView(b, new LinearLayout.LayoutParams(-1, dp(44)));
+            navigation.add(b);
+        }
+        contentPanel = new LinearLayout(this); contentPanel.setOrientation(LinearLayout.VERTICAL); contentPanel.setBackground(theme.panelBackground()); contentPanel.setPadding(dp(12), dp(8), dp(12), dp(8)); body.addView(contentPanel, new LinearLayout.LayoutParams(0, -1, 1));
+        detailsPanel = new LinearLayout(this); detailsPanel.setOrientation(LinearLayout.VERTICAL); detailsPanel.setBackground(theme.panelBackground()); detailsPanel.setPadding(dp(5), dp(4), dp(5), dp(4));
+        body.addView(detailsPanel, new LinearLayout.LayoutParams(detailWidth, -1));
         detailsArtwork = new android.widget.ImageView(this); detailsArtwork.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); detailsPanel.addView(detailsArtwork, new LinearLayout.LayoutParams(-1, 0, 1));
         launchSummary.setTextColor(android.graphics.Color.WHITE); launchSummary.setTextSize(12); detailsPanel.addView(launchSummary);
         addButton(detailsPanel, play); addButton(detailsPanel, modSelect); addButton(detailsPanel, profileSettings);
-        TextView hints = label("A SELECT    B BACK    D-PAD NAVIGATE", 10); hints.setBackgroundColor(0xff332b25); if (theme.appearance.get("hints_visible", true)) root.addView(hints);
+        TextView hints = label("A SELECT    B BACK    X MODS    Y OPTIONS    LB/RB SECTIONS    D-PAD NAVIGATE", 10); hints.setBackgroundColor(0xff332b25); if (theme.appearance.get("hints_visible", true)) root.addView(hints);
+        contentPanel.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left > 0 && right - left != oldRight - oldLeft && currentSection == 0) showSection(currentSection);
+        });
         setContentView(root);
     }
     private void showSection(int section) {
@@ -162,18 +181,18 @@ public final class LauncherActivity extends Activity {
             if (games.isEmpty()) panel.addView(label("Your library is empty. Import a game to begin.", 14));
             gameCards.clear();
             android.widget.GridLayout grid = new android.widget.GridLayout(this);
-            int widthDp = (int)(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density);
-            int cellDp = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 150) + 32;
-            int available = Math.max(1, (widthDp - 330) * 100 / theme.appearance.get("interface_scale", 100, 75, 125));
-            int maxColumns = Math.max(1, Math.min(5, available / cellDp)); int columns = theme.appearance.get("grid_columns", 0, 0, 5);
-            if (columns == 0 || columns > maxColumns) columns = maxColumns; grid.setColumnCount(columns); panel.addView(grid);
+            int gridWidth = contentPanel.getWidth(); if (gridWidth == 0) gridWidth = Math.max(dp(140), getResources().getDisplayMetrics().widthPixels * 60 / 100);
+            int coverDp = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 150);
+            int cellWidth = dp(coverDp + 26) + dp(6);
+            int available = Math.max(1, gridWidth - contentPanel.getPaddingLeft() - contentPanel.getPaddingRight());
+            int columns = LauncherLayout.columns(available, cellWidth, theme.appearance.get("grid_columns", 0, 0, 5)); grid.setColumnCount(columns); panel.addView(grid);
             for (ManagedGames.Game game : games) {
                 LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(4), dp(4), dp(4), dp(4));
                 card.setFocusable(true); card.setClickable(true); card.setBackground(cardBackground()); card.setSelected(gameId(game).equals(selectedId));
                 android.widget.ImageView image = new android.widget.ImageView(this); image.setImageDrawable(contentArtwork("game", game, coverName(game))); image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                 int coverSize = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 150);
                 card.addView(image, new LinearLayout.LayoutParams(-1, dp(coverSize)));
-                TextView name = label(overrides.name("game", game.hash, game.wad.getName()), 11); name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(name);
+                TextView name = label(overrides.name("game", game.hash, game.wad.getName()), 13); name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(name);
                 card.setContentDescription("Select " + game.wad.getName());
                 card.setOnLongClickListener(v -> { contentMenu("game", game); return true; });
                 card.setOnClickListener(v -> { if (!busy) { selectGame(game); for (android.view.View c : gameCards) c.setSelected(c == card); } });
@@ -188,7 +207,7 @@ public final class LauncherActivity extends Activity {
                 for (ManagedGames.Game mod : mods) if (mod.wad.getName().toLowerCase(java.util.Locale.ROOT).contains(query)) {
                     LinearLayout row = new LinearLayout(this); row.setGravity(android.view.Gravity.CENTER_VERTICAL);
                     android.widget.ImageView cover = new android.widget.ImageView(this); cover.setImageDrawable(contentArtwork("mod", mod, modCoverName(mod.wad.getName()))); cover.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); row.addView(cover, new LinearLayout.LayoutParams(dp(72), dp(72)));
-                    row.setOnLongClickListener(v -> { contentMenu("mod", mod); return true; });
+                    row.setFocusable(true); row.setOnLongClickListener(v -> { contentMenu("mod", mod); return true; });
                     row.addView(label(overrides.name("mod", mod.hash, mod.wad.getName()) + "\n" + (mod.info.size / 1048576) + " MB · Compatibility not verified", 12), new LinearLayout.LayoutParams(0, -2, 1)); list.addView(row);
                 }
             }; render.run();
@@ -197,7 +216,22 @@ public final class LauncherActivity extends Activity {
             }, "mod-library-scan").start();
             search.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence x, int start, int count, int after) {} public void onTextChanged(CharSequence x, int start, int before, int count) { render.run(); } public void afterTextChanged(android.text.Editable x) {} });
         }
-        else if (section == 2) { addButton(panel, packButton); Button options = new Button(this); options.setText("Configure"); options.setOnClickListener(v -> showProfileSettings()); addButton(panel, options); panel.addView(label("Packs are saved per base game.", 14)); }
+        else if (section == 2) {
+            addButton(panel, packButton); Button options = new Button(this); options.setText("Configure"); options.setOnClickListener(v -> showProfileSettings()); addButton(panel, options);
+            ManagedGames.Game game = selectedGame();
+            if (game == null) panel.addView(label("Choose a base game to manage its packs.", 14));
+            else {
+                panel.addView(label("Packs for " + overrides.name("game", game.hash, game.wad.getName()), 14));
+                android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+                ArrayList<String> packs = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); packs.add(0, "");
+                for (String id : packs) {
+                    String packName = id.isEmpty() ? "Default" : prefs.getString("pack.name." + game.hash + "." + id, "Unnamed pack");
+                    Button select = new Button(this); select.setText(packName); addButton(panel, select); select.setSelected(id.equals(currentPack(game)));
+                    select.setOnClickListener(v -> { prefs.edit().putString("pack.current." + game.hash, id).apply(); showGames("Selected pack: " + packName); showSection(2); });
+                    select.setOnLongClickListener(v -> { managePacks(); return true; });
+                }
+            }
+        }
         else if (section == 3) { Button appearance = new Button(this); appearance.setText("Appearance"); appearance.setOnClickListener(v -> showAppearance()); addButton(panel, appearance); addButton(panel, touchSettings); addButton(panel, editLayout); Button options = new Button(this); options.setText("Configure"); options.setOnClickListener(v -> showProfileSettings()); addButton(panel, options); }
         else panel.addView(label("UNBOUND\nPowered by UZDoom", 16));
         if (status.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup)status.getParent()).removeView(status);
@@ -205,23 +239,25 @@ public final class LauncherActivity extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused) { controllerADown = false; controllerBDown = false; }
+        if (!focused) controllerDown.clear();
         if (focused) getWindow().getDecorView().setSystemUiVisibility(
             android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
             android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
         int code = event.getKeyCode();
-        if (code == android.view.KeyEvent.KEYCODE_BUTTON_A || code == android.view.KeyEvent.KEYCODE_BUTTON_B) {
-            boolean isA = code == android.view.KeyEvent.KEYCODE_BUTTON_A;
-            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                if (isA) controllerADown = true; else controllerBDown = true;
-            } else if (event.getAction() == android.view.KeyEvent.ACTION_UP) {
-                boolean armed = isA ? controllerADown : controllerBDown;
-                if (isA) controllerADown = false; else controllerBDown = false;
+        if (code == android.view.KeyEvent.KEYCODE_BUTTON_A || code == android.view.KeyEvent.KEYCODE_BUTTON_B ||
+            code == android.view.KeyEvent.KEYCODE_BUTTON_X || code == android.view.KeyEvent.KEYCODE_BUTTON_Y ||
+            code == android.view.KeyEvent.KEYCODE_BUTTON_L1 || code == android.view.KeyEvent.KEYCODE_BUTTON_R1) {
+            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) controllerDown.add(code);
+            else if (event.getAction() == android.view.KeyEvent.ACTION_UP) {
+                boolean armed = controllerDown.remove(code);
                 if (armed && !event.isCanceled()) {
-                    if (isA) { android.view.View focused = getCurrentFocus(); if (focused != null && focused.isEnabled()) focused.performClick(); }
-                    else if (currentSection != 0) showSection(0); else onBackPressed();
+                    if (code == android.view.KeyEvent.KEYCODE_BUTTON_A) { android.view.View focused = getCurrentFocus(); if (focused != null && focused.isEnabled()) focused.performClick(); }
+                    else if (code == android.view.KeyEvent.KEYCODE_BUTTON_B) { if (currentSection != 0) showSection(0); else onBackPressed(); }
+                    else if (code == android.view.KeyEvent.KEYCODE_BUTTON_X) selectMods();
+                    else if (code == android.view.KeyEvent.KEYCODE_BUTTON_Y) { android.view.View focused = getCurrentFocus(); if (focused != null) focused.performLongClick(); }
+                    else { int delta = code == android.view.KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1; showSection((currentSection + delta + 5) % 5); navigation.get(currentSection).requestFocus(); }
                 }
             }
             return true;
@@ -235,7 +271,7 @@ public final class LauncherActivity extends Activity {
     private void contentMenu(String kind, ManagedGames.Game game) {
         if (busy) return;
         new AlertDialog.Builder(this).setTitle(overrides.name(kind, game.hash, game.wad.getName()))
-            .setItems(new String[]{"Change artwork", "Change display name", "Restore default artwork", "Content information"}, (dialog, which) -> {
+            .setItems(new String[]{"Change artwork", "Change display name", "Restore default artwork", "Restore default name", "Content information"}, (dialog, which) -> {
                 if (which == 0) {
                     pendingArtworkKind = kind; pendingArtworkHash = game.hash;
                     Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
@@ -248,6 +284,7 @@ public final class LauncherActivity extends Activity {
                     }).setNegativeButton("Cancel", null).show();
                 } else if (which == 2) {
                     try { overrides.remove(kind, game.hash); updateLaunchSummary(); showSection(currentSection); } catch (IOException e) { showGames(message(e)); }
+                } else if (which == 3) { overrides.resetName(kind, game.hash); updateLaunchSummary(); showSection(currentSection);
                 } else new AlertDialog.Builder(this).setTitle("Content information").setMessage(game.wad.getName() + "\n" + game.info.size + " bytes\nSHA-256: " + game.hash + "\nCompatibility is not verified.").setPositiveButton("Close", null).show();
             }).setNegativeButton("Cancel", null).show();
     }
@@ -580,7 +617,7 @@ public final class LauncherActivity extends Activity {
         ManagedGames.Game game = selectedGame(); if (game == null || busy) return;
         android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
         new AlertDialog.Builder(this).setTitle("Packs for " + game.wad.getName())
-            .setItems(new String[]{"Choose pack", "Create pack", "Delete current pack", "Import manifest", "Export manifest"}, (dialog, action) -> {
+            .setItems(new String[]{"Choose pack", "Create pack", "Delete current pack", "Import manifest", "Export manifest", "Rename current pack", "Duplicate current pack"}, (dialog, action) -> {
                 if (action == 0) {
                     ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, ""));
                     CharSequence[] names = new CharSequence[ids.size() + 1]; names[0] = "Default";
@@ -607,17 +644,23 @@ public final class LauncherActivity extends Activity {
                 } else if (action == 2) {
                     String id = currentPack(game);
                     if (id.isEmpty()) { showGames("The default pack cannot be deleted."); return; }
-                    ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.remove(id);
-                    String key = "options." + game.hash + "." + id;
-                    prefs.edit().putString("pack.ids." + game.hash, ModSelection.encode(ids))
-                        .remove("pack.name." + game.hash + "." + id).remove("mods." + game.hash + "." + id)
-                        .remove(key + ".configured").remove(key + ".master").remove(key + ".effects")
-                        .remove(key + ".music").remove(key + ".fps").remove("pack.current." + game.hash).apply();
-                    showGames("Pack removed. Shared files and existing saves were retained.");
+                    String name = currentPackName(game);
+                    new AlertDialog.Builder(this).setTitle("Delete pack?").setMessage("Delete " + name + "? Shared files and saves will be retained.")
+                        .setNegativeButton("Cancel", null).setPositiveButton("Delete", (confirm, ignored) -> {
+                            ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.remove(id);
+                            String key = "options." + game.hash + "." + id;
+                            prefs.edit().putString("pack.ids." + game.hash, ModSelection.encode(ids))
+                                .remove("pack.name." + game.hash + "." + id).remove("mods." + game.hash + "." + id)
+                                .remove(key + ".configured").remove(key + ".master").remove(key + ".effects")
+                                .remove(key + ".music").remove(key + ".fps").remove("pack.current." + game.hash).apply();
+                            showGames("Pack removed. Shared files and existing saves were retained.");
+                        }).show();
                 } else if (action == 3) {
                     Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                     try { startActivityForResult(intent, IMPORT_PACK); }
                     catch (Exception e) { showGames("Cannot open manifest picker: " + message(e)); }
+                } else if (action == 5 || action == 6) {
+                    editPackName(game, action == 6);
                 } else {
                     try {
                         ArrayList<String> hashes = new ArrayList<>();
@@ -632,6 +675,31 @@ public final class LauncherActivity extends Activity {
                     } catch (Exception e) { pendingExport = null; showGames("Cannot export pack: " + message(e)); }
                 }
             }).setNegativeButton("Cancel", null).show();
+    }
+    private void editPackName(ManagedGames.Game game, boolean duplicate) {
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE); String original = currentPack(game);
+        if (!duplicate && original.isEmpty()) { showGames("The default pack cannot be renamed."); return; }
+        String sourceOptions = profileOptionsKey(game); String sourceMods = prefs.getString(modPreference(game), "");
+        EditText input = new EditText(this); input.setSingleLine(true); input.setText(currentPackName(game) + (duplicate ? " copy" : ""));
+        new AlertDialog.Builder(this).setTitle(duplicate ? "Duplicate pack" : "Rename pack").setView(input).setNegativeButton("Cancel", null)
+            .setPositiveButton(duplicate ? "Duplicate" : "Rename", (dialog, ignored) -> {
+                String name = input.getText().toString().trim();
+                if (name.isEmpty() || name.length() > 80 || name.chars().anyMatch(Character::isISOControl)) { showGames("Pack name must be 1–80 characters without control characters."); return; }
+                String id = duplicate ? UUID.randomUUID().toString() : original;
+                android.content.SharedPreferences.Editor edit = prefs.edit().putString("pack.name." + game.hash + "." + id, name);
+                if (duplicate) {
+                    ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.add(id);
+                    String destination = "options." + game.hash + "." + id;
+                    edit.putString("pack.ids." + game.hash, ModSelection.encode(ids)).putString("pack.current." + game.hash, id)
+                        .putString("mods." + game.hash + "." + id, sourceMods)
+                        .putBoolean(destination + ".configured", prefs.getBoolean(sourceOptions + ".configured", false))
+                        .putInt(destination + ".master", prefs.getInt(sourceOptions + ".master", 50))
+                        .putInt(destination + ".effects", prefs.getInt(sourceOptions + ".effects", 100))
+                        .putInt(destination + ".music", prefs.getInt(sourceOptions + ".music", 100))
+                        .putInt(destination + ".fps", prefs.getInt(sourceOptions + ".fps", 0));
+                }
+                edit.apply(); showGames((duplicate ? "Copied mods, audio and frame cap; engine settings and saves remain separate: " : "Renamed pack: ") + name);
+            }).show();
     }
     private void importManifest(Uri uri) {
         busy = true; showGames("Reading pack manifest…"); cancel.setEnabled(false);

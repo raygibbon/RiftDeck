@@ -30,6 +30,7 @@ cc -shared -fPIC -Wall -Wextra -Werror -I"$java_root/include" -I"$java_root/incl
 javac -d "$tmp" android/app/src/main/java/org/riftdeck/app/WadInfo.java \
     android/app/src/main/java/org/riftdeck/app/ManagedGames.java \
     android/app/src/main/java/org/riftdeck/app/LibrarySelection.java \
+    android/app/src/main/java/org/riftdeck/app/LauncherLayout.java \
     android/app/src/main/java/org/riftdeck/app/ModSelection.java \
     android/app/src/main/java/org/riftdeck/app/NativeLaunch.java \
     android/app/src/main/java/org/riftdeck/app/TouchOptions.java \
@@ -39,7 +40,7 @@ javac -d "$tmp" android/app/src/main/java/org/riftdeck/app/WadInfo.java \
     android/app/src/main/java/org/riftdeck/app/EngineLock.java \
     android/app/src/main/java/org/riftdeck/app/PackManifest.java \
     tests/riftdeck/java/org/riftdeck/app/*.java
-for test in LibrarySelectionTest WadInfoTest ModSelectionTest NativeLaunchTest TouchOptionsTest ProfileOptionsTest TouchLayoutTest AtomicFilesTest EngineLockTest PackManifestTest; do
+for test in LauncherLayoutTest LibrarySelectionTest WadInfoTest ModSelectionTest NativeLaunchTest TouchOptionsTest ProfileOptionsTest TouchLayoutTest AtomicFilesTest EngineLockTest PackManifestTest; do
     java -Djava.library.path="$tmp" -cp "$tmp" "org.riftdeck.app.$test"
 done
 printf '%s\n' 'PASS: host regression suite'

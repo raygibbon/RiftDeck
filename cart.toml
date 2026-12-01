@@ -42,3 +42,20 @@ purpose = "Check APK signature, native libraries, resources and dependencies"
 expected = "The APK passes static integrity checks"
 timeout = 120
 default = false
+
+[android]
+package = "org.riftdeck.app"
+app_name = "Unbound"
+activity = "LauncherActivity"
+orientation = "landscape"
+min_sdk = 24
+target_sdk = 36
+version_code = 1
+version_name = "0.1.0"
+
+[android.icon]
+source = "assets/unbound/launcher/icon.png"
+foreground = "assets/unbound/launcher/foreground.png"
+background_color = "#200b0b"
+adaptive = true
+generate_fallbacks = true

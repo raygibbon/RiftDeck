@@ -32,7 +32,10 @@ for source, names, folder in [
             save(im.crop(box), folder + '/' + name, (256, 256))
 with Image.open(SRC / 'RetroGrittyGameUIBadgeSet.png') as im:
     for i, name in enumerate(['library','mods','packs','settings','about']):
-        save(im.crop((round(i*im.width/5), 0, round((i+1)*im.width/5), im.height)), 'icons/' + name, (216, 362))
+        badge = im.crop((round(i*im.width/5), 0, round((i+1)*im.width/5), im.height)).resize((216, 362), Image.Resampling.LANCZOS)
+        save(badge, 'icons/' + name)
+        # The original badges include a label. Crop just the framed pictogram.
+        save(badge.crop((7, 58, 210, 252)), 'icons/' + name + '_glyph')
 # Neutral fallback: do not imply the identity or compatibility of unknown content.
 with Image.open(SRC / 'Darkstonetexture.png') as im:
     fallback = im.convert('RGB').crop((256, 0, 1280, 1024)).resize((256, 256), Image.Resampling.LANCZOS)
@@ -41,5 +44,16 @@ with Image.open(SRC / 'Darkstonetexture.png') as im:
     draw.rectangle((23, 102, 232, 153), fill=(20, 16, 15), outline=(194, 162, 131), width=2)
     draw.text((77, 120), 'UNKNOWN', fill=(240, 222, 200))
     save(fallback, 'covers/unknown')
+# Android launcher icon: retain the skull emblem at adaptive-icon safe-zone scale.
+# This deliberately does not use the wide banner as the launcher icon.
+with Image.open(SRC / 'unbound-logo.png') as im:
+    skull = im.convert('RGBA').crop((915, 0, 1255, 230)).resize((560, 379), Image.Resampling.NEAREST)
+    mask = Image.new('L', skull.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, skull.width - 1, skull.height - 1), radius=40, fill=255)
+    fg = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0)); fg.paste(skull, ((1024 - skull.width)//2, (1024 - skull.height)//2), mask)
+    legacy = Image.new('RGBA', (1024, 1024), '#200b0b'); legacy.alpha_composite(fg)
+    for path, image in [(ROOT / 'assets/unbound/launcher/icon.png', legacy), (ROOT / 'assets/unbound/launcher/foreground.png', fg),
+                        (ROOT / 'android/app/src/main/res/drawable-nodpi/unbound_icon.png', legacy), (ROOT / 'android/app/src/main/res/drawable-nodpi/unbound_foreground.png', fg)]:
+        path.parent.mkdir(parents=True, exist_ok=True); image.save(path, optimize=True)
 manifest = {'version': 1, 'artwork': sorted(str(p.relative_to(OUT)) for p in OUT.rglob('*.png'))}
 (OUT / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')

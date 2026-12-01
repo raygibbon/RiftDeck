@@ -21,10 +21,16 @@ final class UnboundTheme {
     private final Context context;
     final ThemeConfig config;
     final AppearanceOptions appearance;
+    private final Typeface displayTypeface;
     private final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(12 * 1024 * 1024) {
         @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
     };
-    UnboundTheme(Context context) { this.context = context; config = new ThemeConfig(context); appearance = new AppearanceOptions(context); }
+    UnboundTheme(Context context) {
+        this.context = context; config = new ThemeConfig(context); appearance = new AppearanceOptions(context);
+        Typeface font; try { font = Typeface.createFromAsset(context.getAssets(), "unbound/" + config.fontAsset()); }
+        catch (RuntimeException e) { font = Typeface.MONOSPACE; }
+        displayTypeface = Typeface.create(font, Typeface.BOLD);
+    }
     int dp(float value) { return (int)(value * context.getResources().getDisplayMetrics().density * appearance.get("interface_scale", 100, 75, 125) / 100f + .5f); }
     Drawable artwork(String path) {
         if (path == null || path.isEmpty()) return null;
@@ -47,25 +53,37 @@ final class UnboundTheme {
     }
     TextView label(String text, int size) {
         TextView view = new TextView(context); view.setText(text); view.setTextSize(size * appearance.get("font_size", 100, 75, 140) / 100f); view.setTextColor(config.color("text", Color.WHITE));
-        view.setTypeface(Typeface.MONOSPACE, Typeface.BOLD); view.setPadding(dp(6), dp(4), dp(6), dp(4)); return view;
+        view.setTypeface(displayTypeface); view.setPadding(dp(6), dp(4), dp(6), dp(4)); return view;
     }
     private GradientDrawable outline(int color, int stroke, int width) {
         GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setStroke(dp(width), stroke); d.setCornerRadius(dp(3)); return d;
     }
+    Drawable framed(Drawable background, int border) {
+        Drawable frame = asset("frame", "frames/metal");
+        if (!(frame instanceof BitmapDrawable)) return background;
+        return new android.graphics.drawable.LayerDrawable(new Drawable[]{background, new MetalFrameDrawable(((BitmapDrawable) frame).getBitmap(), config.frameInset("left"), config.frameInset("top"), config.frameInset("right"), config.frameInset("bottom"), dp(border))});
+    }
+    Drawable panelBackground() { return framed(new android.graphics.drawable.ColorDrawable(0xff211c19), 12); }
+    private Drawable textured(String name, String fallback, int color, int border) {
+        Drawable texture = asset(name, fallback);
+        return framed(texture != null ? texture : new android.graphics.drawable.ColorDrawable(color), border);
+    }
     Drawable cardBackground() {
-        Drawable normal = outline(config.color("card", 0xff241e1b), config.color("border", 0xff725d50), dimension("border", 2)), active = outline(config.color("selection", 0xff6c1c13), config.color("focus", 0xffffb75a), 3);
         StateListDrawable state = new StateListDrawable();
-        state.addState(new int[]{android.R.attr.state_focused}, active); state.addState(new int[]{android.R.attr.state_selected}, active);
-        state.addState(new int[]{android.R.attr.state_pressed}, active); state.addState(new int[]{}, normal); return state;
+        state.addState(new int[]{android.R.attr.state_focused}, framed(outline(0xff6c1c13, config.color("focus", 0xffffb75a), 3), 8));
+        state.addState(new int[]{android.R.attr.state_selected}, textured("button_selected", "textures/red", 0xff6c1c13, 8));
+        state.addState(new int[]{android.R.attr.state_pressed}, textured("button_selected", "textures/red", 0xff6c1c13, 8));
+        state.addState(new int[]{}, framed(new android.graphics.drawable.ColorDrawable(config.color("card", 0xff241e1b)), 8)); return state;
     }
     void styleButton(Button button, boolean primary) {
-        button.setTextColor(config.color("text", Color.WHITE)); button.setTextSize(10); button.setAllCaps(true); button.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        button.setTextColor(config.color("text", Color.WHITE));
+        button.setTextSize(13 * appearance.get("font_size", 100, 75, 140) / 100f); button.setAllCaps(true); button.setTypeface(displayTypeface);
         StateListDrawable state = new StateListDrawable();
-        state.addState(new int[]{-android.R.attr.state_enabled}, outline(0xff252321, 0xff514b46, 1));
-        Drawable focused = outline(primary ? 0xff3c8124 : 0xff8a2016, 0xffffb552, 2);
-        state.addState(new int[]{android.R.attr.state_selected}, focused); state.addState(new int[]{android.R.attr.state_pressed}, focused); state.addState(new int[]{android.R.attr.state_focused}, focused);
-        Drawable texture = primary ? asset("button_primary", "textures/green") : null;
-        state.addState(new int[]{}, texture == null ? outline(0xff292321, 0xff77635a, 2) : texture);
+        state.addState(new int[]{-android.R.attr.state_enabled}, framed(new android.graphics.drawable.ColorDrawable(0xff252321), 6));
+        state.addState(new int[]{android.R.attr.state_pressed}, textured(primary ? "button_primary" : "button_selected", primary ? "textures/green" : "textures/red", 0xff6c1c13, 8));
+        state.addState(new int[]{android.R.attr.state_focused}, framed(outline(primary ? 0xff315b1e : 0xff6c1c13, config.color("focus", 0xffffb75a), 3), 7));
+        state.addState(new int[]{android.R.attr.state_selected}, textured("button_selected", "textures/red", 0xff6c1c13, 7));
+        state.addState(new int[]{}, primary ? textured("button_primary", "textures/green", 0xff285b18, 7) : framed(new android.graphics.drawable.ColorDrawable(0xff292321), 7));
         button.setBackground(state); button.setMinHeight(dp(40));
     }
 }

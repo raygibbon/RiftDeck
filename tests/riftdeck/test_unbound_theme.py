@@ -12,6 +12,10 @@ for section in ('assets', 'games', 'mods'):
         parts = Path(path).parts
         assert path and not path.startswith('/') and '..' not in parts, (section, name, path)
         assert (root / (path + '.png')).is_file(), (section, name, path)
+assert (root / theme['font']['asset']).is_file()
+assert (root / 'fonts/OFL.txt').is_file()
+for glyph in ('library', 'mods', 'packs', 'settings', 'about'):
+    assert (root / ('icons/' + glyph + '_glyph.png')).is_file()
 for key in ('left', 'top', 'right', 'bottom'):
     assert 0 < theme['frame'][key] < 512
 for value in theme['dimensions'].values():

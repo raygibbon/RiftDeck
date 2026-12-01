@@ -25,6 +25,10 @@ final class ThemeConfig {
     private JSONObject section(String name) { JSONObject value = root.optJSONObject(name); return value == null ? new JSONObject() : value; }
     String asset(String key, String fallback) { return path(section("assets").optString(key, fallback), fallback); }
     int dimension(String key, int fallback) { int n = section("dimensions").optInt(key, fallback); return n >= 1 && n <= 512 ? n : fallback; }
+    int frameInset(String side) { int value = section("frame").optInt(side, 56); return value >= 1 && value <= 200 ? value : 56; }
+    String fontAsset() { String value = section("font").optString("asset", "fonts/PixelifySans.ttf");
+        return value.matches("[a-zA-Z0-9_/-]+\\.ttf") && !value.contains("..") && !value.startsWith("/") ? value : "fonts/PixelifySans.ttf";
+    }
     int color(String key, int fallback) { try { return Color.parseColor(section("colors").optString(key)); } catch (Exception e) { return fallback; } }
     String game(String filename) { return path(section("games").optString(filename.toLowerCase(Locale.ROOT), ""), ""); }
     String mod(String filename) {
