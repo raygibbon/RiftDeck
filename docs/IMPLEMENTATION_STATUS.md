@@ -370,3 +370,14 @@ modified. Next: test the editor on a free authorized device without changing
 owner settings, complete physical controller and mod gameplay tests, and
 continue audio, graphics, performance, Cart and release engineering. No human
 or physical milestone acceptance is claimed.
+
+R5/R6 settings continuation: `89e1cded8` adds opt-in per-pack master, effects
+and music volume controls and 30/60/default frame caps, translated to bounded
+tokenized UZDoom CVAR arguments. Existing engine settings are not overridden
+until the user saves settings. PASS host boundary/argument tests and Android
+APK compilation/verification. APK SHA-256
+`ba7c844bdccb38d0d5bc5de20adee2d3b8292ededc2fe68740090b7f9676f621`.
+Actual audible output, lifecycle recovery, frame pacing and device settings UI
+are NOT RUN. The version-1 portable pack manifest currently carries content
+identities only, not these settings. Next: validate real audio and rendering,
+add portable settings and continue the remaining milestone work.
