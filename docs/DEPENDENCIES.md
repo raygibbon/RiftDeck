@@ -15,3 +15,23 @@ ZMusic's pinned source has no switch to omit its bundled FluidSynth; it also bui
 MP3 decoding uses the packaged ARM64 mpg123 library. Other optional codec libraries, including libsndfile and its codecs, are not yet packaged. Do not use host libraries in the Android build. The APK packages the repository's `soundfont/uzdoom.sf2`; its provenance and distribution obligations remain part of the release audit. No third-party game IWAD or mod data is supplied by these scripts.
 
 The APK uses the checked-in Gradle 8.7 wrapper, with the official distribution SHA-256 pinned in its properties; Android Gradle Plugin 8.5.2 is pinned in `android/build.gradle`. The first build needs network access to obtain Gradle and plugin dependencies. Set `RIFTDECK_GRADLE_OFFLINE=1` when those dependencies are already cached.
+
+## Release provenance blockers
+
+`soundfont/uzdoom.sf2` SHA-256
+`a9058609b07c1f0e0c1f420e76c2e80ba78136e6173e836caab51ffb13e552f1`
+contains embedded metadata `Sound Canvas Pure.sf2` and
+`Copyright 1996 Roland Corporation U.S.`. The repository does not establish
+redistribution permission for that data. It remains in the existing debug
+build pending a provenance/licensing decision; do not distribute it as part of
+a public release until rights are verified or a suitably licensed alternative
+is integrated and tested. Do not infer permission from its presence upstream.
+
+`docs/licenses/README.TXT` states that `brightmaps.pk3`, `game_support.pk3`
+and `game_widescreen_gfx.pk3` contain or may contain restricted game-derived
+content. The upstream `BUILD_NONFREE` option defaults to ON. A releasable
+configuration needs asset-level provenance review and a tested packaging path
+for `BUILD_NONFREE=OFF` or independently verified permissions. The current APK
+packaging script requires all three packages, so simply changing the CMake flag
+is not yet a validated release solution. These are blockers, not findings that
+the debug build or every upstream asset is necessarily unlicensed.

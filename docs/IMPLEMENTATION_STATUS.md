@@ -381,3 +381,13 @@ Actual audible output, lifecycle recovery, frame pacing and device settings UI
 are NOT RUN. The version-1 portable pack manifest currently carries content
 identities only, not these settings. Next: validate real audio and rendering,
 add portable settings and continue the remaining milestone work.
+
+R9 release blocker found during provenance review: bundled `uzdoom.sf2` has
+embedded Roland copyright metadata (SHA-256 and exact notes in
+[DEPENDENCIES.md](DEPENDENCIES.md)); redistribution permission has not been
+established. Upstream's licence notes also flag restrictions for parts of the
+brightmaps, support and widescreen resource packages, and `BUILD_NONFREE`
+defaults ON. Do not distribute the current APK publicly. Investigate rights or
+licensed alternatives and implement/test a `BUILD_NONFREE=OFF` packaging path
+without silently disabling required audio or graphics. Release licence audit,
+corresponding source and independent acceptance remain incomplete.
