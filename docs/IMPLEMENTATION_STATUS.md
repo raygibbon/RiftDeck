@@ -525,3 +525,10 @@ with those changes. Disabled controls currently retain space in circle fitting.
 The preview shares circle fitting but does not yet account for all display
 insets or the engine's global touch scale. A later Android build and physical
 checks are still required for the latest changes.
+
+Latest checkpoint: Cart built and verified APK SHA-256
+`7b26c5a13bc2aa98a8c2d7cbdef5fe2f7d79133641c3377381b16d01d4c9dc2f`,
+including per-control enablement and pressed-feedback changes. A normal Cart
+install succeeded on the Redmi tablet without clearing app data; the launcher
+was started successfully. Gameplay, editor interaction, running behavior,
+controller input and full campaign acceptance for this APK remain NOT RUN.
