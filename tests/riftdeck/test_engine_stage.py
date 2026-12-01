@@ -26,7 +26,11 @@ with tempfile.TemporaryDirectory() as directory:
     stage()
     assert (build / 'sentinel').exists()
     (repo / 'src/new.c').write_text('new source\n')
+    free_build = work / 'build/engine-android-free'
+    free_build.mkdir(parents=True)
+    (free_build / 'sentinel').write_text('preserve free')
     stage()
+    assert (work / 'build/engine-android-free.previous-1/sentinel').read_text() == 'preserve free'
     assert (work / 'engine-stage/src/new.c').read_text() == 'new source\n'
     assert (work / 'build/engine-android.previous-1/sentinel').read_text() == 'preserve'
     patch.write_text(patch.read_text().replace('+patched', '+repatched'))

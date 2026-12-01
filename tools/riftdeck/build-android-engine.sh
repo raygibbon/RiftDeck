@@ -21,10 +21,13 @@ done
 # the patch series. A changed snapshot invalidates the CMake build cache.
 python3 "$root/tools/riftdeck/stage-android-engine.py" "$root" "$work"
 stage="$work/engine-stage"
+nonfree=${RIFTDECK_BUILD_NONFREE:-ON}
+case "$nonfree" in ON) engine_build="$work/build/engine-android" ;; OFF) engine_build="$work/build/engine-android-free" ;; *) echo 'RIFTDECK_BUILD_NONFREE must be ON or OFF.' >&2; exit 1 ;; esac
 mkdir -p "$work/empty-pkgconfig"
 export PKG_CONFIG_LIBDIR="$work/empty-pkgconfig"
 unset PKG_CONFIG_PATH
-cmake -S "$stage" -B "$work/build/engine-android" \
+cmake -S "$stage" -B "$engine_build" \
+    -DBUILD_NONFREE="$nonfree" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 \
     -DIMPORT_EXECUTABLES="$work/build/host/ImportExecutables.cmake" \
@@ -42,4 +45,4 @@ if [ -n "$(git -C "$root" status --porcelain --untracked-files=normal)" ]; then 
 snapshot=$(cut -c1-12 "$stage/.riftdeck-staged")
 export GIT_DESCRIBE="5.0.3-riftdeck-g$revision-src$snapshot"
 SOURCE_DATE_EPOCH=$(git -C "$root" log -1 --format=%ct); export SOURCE_DATE_EPOCH
-cmake --build "$work/build/engine-android" -j "${RIFTDECK_JOBS:-4}"
+cmake --build "$engine_build" -j "${RIFTDECK_JOBS:-4}"

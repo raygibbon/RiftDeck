@@ -13,13 +13,15 @@ p = argparse.ArgumentParser()
 p.add_argument('apk', type=Path)
 p.add_argument('--ndk', type=Path, default=Path(os.environ.get('ANDROID_NDK_HOME', '')))
 p.add_argument('--apksigner', required=True, type=Path)
+p.add_argument('--nonfree-off', action='store_true', help='Expect the BUILD_NONFREE=OFF resource set')
 a = p.parse_args()
 tools = a.ndk / 'toolchains/llvm/prebuilt/linux-x86_64/bin'
 readelf, nm = tools / 'llvm-readelf', tools / 'llvm-nm'
 def run(*args):
     return subprocess.check_output([str(x) for x in args], text=True, stderr=subprocess.STDOUT)
 required_libs = {'libmain.so', 'libriftlaunch.so', 'libSDL2.so', 'libopenal.so', 'libmpg123.so', 'libomp.so', 'libc++_shared.so'}
-resources = {'uzdoom.pk3', 'game_support.pk3', 'game_widescreen_gfx.pk3', 'brightmaps.pk3', 'lights.pk3', 'uzdoom.sf2'}
+resources = {'uzdoom.pk3', 'game_support.pk3', 'lights.pk3', 'uzdoom.sf2'}
+if not a.nonfree_off: resources.update({'game_widescreen_gfx.pk3', 'brightmaps.pk3'})
 # Public NDK platform libraries available at API 24. Dynamic dlopen calls still
 # require separate runtime validation.
 platform = {'libc.so', 'libm.so', 'libdl.so', 'liblog.so', 'libandroid.so', 'libOpenSLES.so', 'libGLESv1_CM.so', 'libGLESv2.so', 'libEGL.so', 'libz.so', 'libvulkan.so'}

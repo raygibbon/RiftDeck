@@ -35,3 +35,13 @@ for `BUILD_NONFREE=OFF` or independently verified permissions. The current APK
 packaging script requires all three packages, so simply changing the CMake flag
 is not yet a validated release solution. These are blockers, not findings that
 the debug build or every upstream asset is necessarily unlicensed.
+
+A separate debug build path is available with `RIFTDECK_BUILD_NONFREE=OFF`.
+It uses its own engine build and APK staging directories and omits upstream's
+`brightmaps.pk3`, `game_widescreen_gfx.pk3` and `game_support.pk3` nonfree
+inputs. Verify with the same environment setting and
+`sh tools/riftdeck/verify-android.sh`. `RIFTDECK_SOUNDFONT=/path/to/file.sf2`
+selects a build-time SoundFont instead of the repository default. This variant
+is not automatically release-ready: soundfont rights, remaining resources,
+licences and actual playback still require review. Do not treat the option
+name as a licence certification.

@@ -6,7 +6,12 @@ work=${RIFTDECK_DEPS_DIR:-"$root/build/riftdeck-deps"}
 work=$(CDPATH= cd -- "$work" && pwd)
 ndk=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}
 if [ -z "$ndk" ] || [ ! -f "$ndk/source.properties" ]; then echo 'Set ANDROID_NDK_HOME.' >&2; exit 1; fi
-out="$work/apk-staging"
+nonfree=${RIFTDECK_BUILD_NONFREE:-ON}
+case "$nonfree" in
+    ON) out="$work/apk-staging"; engine_build="$work/build/engine-android" ;;
+    OFF) out="$work/apk-staging-free"; engine_build="$work/build/engine-android-free" ;;
+    *) echo 'RIFTDECK_BUILD_NONFREE must be ON or OFF.' >&2; exit 1 ;;
+esac
 # Copy pinned SDL Java glue to generated staging before applying our small
 # Android receiver fix. Never modify the extracted dependency source.
 java_stage="$out/sdl-java"
@@ -14,11 +19,18 @@ mkdir -p "$java_stage/android-project/app/src/main/java"
 cp -R "$work/src/sdl2/android-project/app/src/main/java/." "$java_stage/android-project/app/src/main/java/"
 patch --batch --forward -d "$java_stage" -p1 < "$root/patches/sdl2/0001-usb-permission-receiver.patch"
 mkdir -p "$out/jniLibs/arm64-v8a" "$out/assets/engine"
-for name in uzdoom.pk3 game_support.pk3 game_widescreen_gfx.pk3 brightmaps.pk3 lights.pk3; do
-    cp "$work/build/engine-android/$name" "$out/assets/engine/$name"
+if [ "$nonfree" = OFF ] && { [ -e "$out/assets/engine/brightmaps.pk3" ] || [ -e "$out/assets/engine/game_widescreen_gfx.pk3" ]; }; then
+    echo "Unexpected nonfree resources in $out; inspect the staging directory." >&2; exit 1
+fi
+for name in uzdoom.pk3 game_support.pk3 lights.pk3; do
+    cp "$engine_build/$name" "$out/assets/engine/$name"
 done
-cp "$root/soundfont/uzdoom.sf2" "$out/assets/engine/uzdoom.sf2"
-cp "$work/build/engine-android/src/libmain.so" "$out/jniLibs/arm64-v8a/libmain.so"
+if [ "$nonfree" = ON ]; then
+    for name in game_widescreen_gfx.pk3 brightmaps.pk3; do cp "$engine_build/$name" "$out/assets/engine/$name"; done
+fi
+soundfont=${RIFTDECK_SOUNDFONT:-"$root/soundfont/uzdoom.sf2"}
+cp "$soundfont" "$out/assets/engine/uzdoom.sf2"
+cp "$engine_build/src/libmain.so" "$out/jniLibs/arm64-v8a/libmain.so"
 # Keep the original unstripped binary in the build tree for symbolization.
 "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug "$out/jniLibs/arm64-v8a/libmain.so"
 # Reuse the same validated argument builder as the desktop launcher.

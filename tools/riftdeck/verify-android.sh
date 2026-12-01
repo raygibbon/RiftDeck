@@ -8,5 +8,10 @@ signer=${ANDROID_APKSIGNER:-"$sdk/build-tools/36.0.0/apksigner"}
 if [ -z "$ndk" ] || [ ! -x "$signer" ]; then
     echo 'Set ANDROID_NDK_HOME and, if needed, ANDROID_APKSIGNER.' >&2; exit 1
 fi
+case "${RIFTDECK_BUILD_NONFREE:-ON}" in
+    ON) set -- ;;
+    OFF) set -- --nonfree-off ;;
+    *) echo 'RIFTDECK_BUILD_NONFREE must be ON or OFF.' >&2; exit 1 ;;
+esac
 python3 "$root/tools/riftdeck/verify-android-apk.py" \
-    "$root/android/app/build/outputs/apk/debug/app-debug.apk" --ndk "$ndk" --apksigner "$signer"
+    "$root/android/app/build/outputs/apk/debug/app-debug.apk" --ndk "$ndk" --apksigner "$signer" "$@"

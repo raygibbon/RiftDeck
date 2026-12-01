@@ -391,3 +391,24 @@ defaults ON. Do not distribute the current APK publicly. Investigate rights or
 licensed alternatives and implement/test a `BUILD_NONFREE=OFF` packaging path
 without silently disabling required audio or graphics. Release licence audit,
 corresponding source and independent acceptance remain incomplete.
+
+R9 nonfree-disabled build: the implementation under review adds separate
+`RIFTDECK_BUILD_NONFREE=OFF` native/APK staging, refuses unexpected omitted
+resource packages, and accepts a build-time `RIFTDECK_SOUNDFONT` override.
+PASS full ARM64 build and static APK verification (log
+`/tmp/riftdeck-nonfree-off-build.log`), SHA-256
+`c9b13f317c12ce4db0c601096eb04924e70f229a9e0ca083638284744850651d`.
+That artifact still used the unresolved repository SoundFont and is not
+release-ready. A separate packaging test used the locally installed Debian
+`TimGM6mb.sf2` (SHA-256
+`c5378b62028c920cb11e4803327983fee2f2cdff5dc89c708e39da417e51c854`):
+PASS exact SoundFont hash in the APK, APK verifier and host FluidSynth-lite
+nonzero synthesis smoke. Its Debian copyright file describes GPL-2 and credits
+Tim Brechbill and David Bolton; this test does not resolve distribution or
+licence-compatibility obligations. That test APK SHA-256 is
+`0f37d76ee2a487607a2455da3becbca539b5ac1db498725acce97e6c7090378c`.
+Audible Android playback, appearance of omitted assets, full provenance,
+licence review and release acceptance remain NOT RUN. No third-party SoundFont
+was copied into the repository. Next: review a suitable redistributable
+SoundFont and obligations, test playback and the nonfree-disabled variant on
+a device, and continue all remaining milestones.

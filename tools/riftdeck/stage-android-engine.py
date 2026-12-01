@@ -12,6 +12,7 @@ root = Path(sys.argv[1]).resolve()
 work = Path(sys.argv[2]).resolve()
 stage = work / 'engine-stage'
 build = work / 'build' / 'engine-android'
+free_build = work / 'build' / 'engine-android-free'
 # Include tracked checkout contents and new, non-ignored engine files. A deleted
 # tracked file is intentionally absent, as it is in the source being built.
 tracked = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z', '--cached', '--others', '--exclude-standard'])
@@ -50,7 +51,7 @@ try:
             subprocess.run(['patch', '--batch', '--forward', '-d', str(tmp), '-p1', '-i', str(tmp / patch.relative_to(root))], check=True)
         (tmp / '.riftdeck-staged').write_text(key + '\n')
         # Preserve old generated trees rather than deleting potentially valuable data.
-        for old in (stage, build):
+        for old in (stage, build, free_build):
             if old.exists() or old.is_symlink():
                 n = 1
                 while old.with_name(old.name + '.previous-' + str(n)).exists():
