@@ -92,8 +92,9 @@ and `-flto=thin`. OpenAL's upstream RelWithDebInfo configuration intentionally
 uses `_DEBUG` instead of `NDEBUG`. Unstripped engine symbols remain in the build
 tree. APK SHA-256 `4bcc5df0fe2c24b9654abe113c86cf14d2425256d384f66fc0570ca4bcdd325b`
 was installed on the Redmi tablet with Cart's data-preserving upgrade after the
-user exited the game. The comparable workload and device regression tests are
-pending.
+user exited the game. On returning to the Horde workload, the user reported it
+was running "really well". Full gameplay, audio and device regression tests
+remain pending.
 
 On the Redmi Pad SE 8.7, Android 16, user supplied the slow Horde Level 3 menu
 or gameplay workload on the earlier installed debug-native APK. A 10-second
@@ -102,6 +103,11 @@ largest sampled functions included OpenAL cubic resampling (22.28%), OPL3 slot
 processing (15.04%), OpenAL atomic load and mix wait (6.30% and 5.57%), and
 checked VM execution (1.50%). Percentages cover sampled CPU time across all
 app threads and do not establish frame time, GPU cost or causal bottlenecks.
-Exact mod/IWAD versions, scene and settings, comparable optimized-build sample,
-frame-time distributions, CPU/GPU isolation and gameplay regressions are NOT
-RUN. Raw diagnostic and profile files remain in temporary storage, not Git.
+The optimized build's 10-second sample recorded 1,759 samples with no reported
+loss. Leading sampled functions included OPL3 slot processing (19.22%), OpenAL
+cubic resampling (7.16%), OPL3 generation (5.51%) and OpenAL filtering (3.75%).
+Scene and thread scheduling may differ; these percentages do not establish
+FPS, a causal performance comparison, or the remaining bottleneck. Exact
+mod/IWAD versions, scene and settings, frame-time distributions, CPU/GPU
+isolation and complete gameplay regressions are NOT RUN. Raw diagnostic and
+profile files remain in temporary storage, not Git.

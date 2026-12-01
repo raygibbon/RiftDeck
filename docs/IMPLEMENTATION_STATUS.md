@@ -12,8 +12,9 @@ but an extremely slow Horde Level 3 workload and starting menu. Commit
 ARM64 APK build/verification passed. A baseline CPU sample and exact APK hash,
 limitations and outstanding device comparison are documented in
 [R07 performance](milestones/R07_PERFORMANCE.md). The optimized APK was
-installed without clearing app data; comparable gameplay testing is pending and
-no performance improvement is yet claimed.
+installed without clearing app data; the user reports the Horde workload is
+running "really well". Frame-time measurements and full gameplay, audio and
+device regressions remain NOT RUN.
 
 The checkout on `feature/android-platform` is the authoritative engine source.
 The remote branch was fetched and contained no additional commits; the seven

@@ -13,7 +13,7 @@ Observations below are user reports or earlier device observations, not complete
 | Doom rerelease base IWADs | Exact selected base | Not validated | NOT RUN |
 | No Rest for the Living | Compatible Doom II + nerve.wad | Not validated | NOT RUN |
 | Master Levels | Compatible Doom II + appropriate map files | Not validated | NOT RUN |
-| Brutal Doom | Doom II + `brutal22test6.pk3` | User reports effects and music audible on an earlier APK; Horde Level 3 and its starting menu perform poorly on the previous debug-native build | Partial audible check and baseline CPU sample; optimized-build gameplay and full gate NOT RUN |
+| Brutal Doom | Doom II + `brutal22test6.pk3` | User reports effects and music audible on an earlier APK; Horde Level 3 and its starting menu perform poorly on the previous debug-native build | User reports Horde runs well on optimized build; full gameplay, audio and performance gates NOT RUN |
 | Project Brutality | Version-specific IWAD + mods | Not validated | NOT RUN |
 | MyHouse.wad / PK3 | Version-specific Doom II | Not validated | NOT RUN |
 | Ashes 2063 | Follow exact release requirements | Not validated | NOT RUN |
