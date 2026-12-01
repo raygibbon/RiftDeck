@@ -52,6 +52,10 @@ void SetSafeArea(int x, int y, int width, int height);
 // `count` is the number of connected game controllers.
 void SetControllerCount(unsigned count);
 unsigned ControllerCount();
+// Aggregate physical and touch ownership before emitting shared key edges.
+void ControllerKey(int instance, int key, bool down);
+void ReleaseController(int instance);
+void ReleaseControllers();
 
 // SDL2 has no SDL_FINGERCANCELED (SDL3-only); a cancelled flag is accepted
 // for symmetry and treated as release. Finger coordinates are normalized.

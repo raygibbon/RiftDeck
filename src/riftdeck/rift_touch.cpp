@@ -47,6 +47,7 @@
 
 #include "rift_touch.h"
 #include "rift_touch_logic.h"
+#include "rift_input_ownership.h"
 
 #include <math.h>
 #include <string.h>
@@ -301,14 +302,18 @@ static bool IsHeld(int key)
 	return false;
 }
 
-static void EmitKey(int key, bool down)
+static RiftInputOwnership g_inputOwners = {};
+static void EmitOwnedKey(int64_t source, int key, bool down)
 {
 	if (key == 0) return;
+	int change = RiftInputUpdate(&g_inputOwners, source, key, down);
+	if (!change) return;
 	event_t ev{};
-	ev.type = down ? EV_KeyDown : EV_KeyUp;
+	ev.type = change > 0 ? EV_KeyDown : EV_KeyUp;
 	ev.data1 = (int16_t)key;
 	D_PostEvent(&ev);
 }
+static void EmitKey(int key, bool down) { EmitOwnedKey(-1, key, down); }
 
 static void SetKey(int key, bool down)
 {
@@ -316,7 +321,8 @@ static void SetKey(int key, bool down)
 	if (IsHeld(key) == down) return;
 	if (down)
 	{
-		if (g_heldCount < MAX_HELD) g_heldKeys[g_heldCount++] = key;
+		if (g_heldCount >= MAX_HELD) return;
+		g_heldKeys[g_heldCount++] = key;
 	}
 	else
 	{
@@ -484,6 +490,26 @@ void SetControllerCount(unsigned count)
 
 unsigned ControllerCount() { return g_controllerCount; }
 
+void ControllerKey(int instance, int key, bool down)
+{
+	EmitOwnedKey((int64_t)(uint32_t)instance + 1, key, down);
+}
+
+void ReleaseController(int instance)
+{
+	int64_t source = (int64_t)(uint32_t)instance + 1;
+	for (int i = g_inputOwners.count - 1; i >= 0; --i)
+		if (g_inputOwners.owners[i].source == source)
+			EmitOwnedKey(source, g_inputOwners.owners[i].key, false);
+}
+
+void ReleaseControllers()
+{
+	for (int i = g_inputOwners.count - 1; i >= 0; --i)
+		if (g_inputOwners.owners[i].source != -1)
+			EmitOwnedKey(g_inputOwners.owners[i].source, g_inputOwners.owners[i].key, false);
+}
+
 void FingerDown(FingerID id, float nx, float ny)
 {
 	// Hidden controls must not claim touches or activate invisible buttons.
@@ -605,8 +631,9 @@ void ClearAll()
 		D_PostEvent(&ev);
 	}
 	g_moveX = g_moveY = 0.0f; g_analogX = g_analogY = 0.0f;
-	// also clear everything UZDoom thinks is held, including physical input
+#ifndef __ANDROID__
 	buttonMap.ResetButtonStates();
+#endif
 }
 
 void Pump()

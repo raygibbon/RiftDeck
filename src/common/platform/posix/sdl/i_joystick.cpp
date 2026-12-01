@@ -328,6 +328,9 @@ public:
 	void SetEnabled(bool enabled)
 	{
 		SettingsChanged = true;
+#ifdef __ANDROID__
+		if (!enabled) RiftDeckTouch::ReleaseController(InstanceID);
+#endif
 		Enabled = enabled;
 	}
 
@@ -386,6 +389,17 @@ public:
 		}
 	}
 
+	void GenerateOwnedButtonEvents(int oldbuttons, int newbuttons, int numbuttons, int base)
+	{
+#ifdef __ANDROID__
+		int changed = oldbuttons ^ newbuttons;
+		for (int j = 0; j < numbuttons; ++j)
+			if (changed & (1 << j)) RiftDeckTouch::ControllerKey(InstanceID, base + j, (newbuttons & (1 << j)) != 0);
+#else
+		Joy_GenerateButtonEvents(oldbuttons, newbuttons, numbuttons, base);
+#endif
+	}
+
 	void ProcessGameControllerThumbstick(int index1, int index2, int base)
 	{
 		AxisInfo &axis1 = Axes[index1];
@@ -409,7 +423,7 @@ public:
 		axis2.Value = float(axisval2);
 
 		// We store all four buttons in the first axis and ignore the second.
-		Joy_GenerateButtonEvents(axis1.ButtonValue, buttonstate, 4, base);
+		GenerateOwnedButtonEvents(axis1.ButtonValue, buttonstate, 4, base);
 		axis1.ButtonValue = buttonstate;
 	}
 
@@ -428,7 +442,7 @@ public:
 		);
 
 		axis.Value = float(axisval);
-		Joy_GenerateButtonEvents(axis.ButtonValue, buttonstate, 1, base);
+		GenerateOwnedButtonEvents(axis.ButtonValue, buttonstate, 1, base);
 		axis.ButtonValue = buttonstate;
 	}
 
@@ -464,7 +478,7 @@ public:
 					&buttonstate
 				);
 
-				Joy_GenerateButtonEvents(info.ButtonValue, buttonstate, 2, KEY_JOYAXIS1PLUS + i*2);
+				GenerateOwnedButtonEvents(info.ButtonValue, buttonstate, 2, KEY_JOYAXIS1PLUS + i*2);
 				info.ButtonValue = buttonstate;
 			}
 			else if (i == 1)
@@ -486,7 +500,7 @@ public:
 				info_x.Value = axisval_x;
 				info_y.Value = axisval_y;
 
-				Joy_GenerateButtonEvents(info_x.ButtonValue, buttonstate, 4, KEY_JOYAXIS1PLUS + (i-1)*2);
+				GenerateOwnedButtonEvents(info_x.ButtonValue, buttonstate, 4, KEY_JOYAXIS1PLUS + (i-1)*2);
 				info_x.ButtonValue = buttonstate;
 			}
 		}
@@ -519,7 +533,7 @@ public:
 
 			if (i < 4)
 			{
-				Joy_GenerateButtonEvents(x.ButtonValue, buttonstate, 4, KEY_JOYPOV1_UP + i*4);
+				GenerateOwnedButtonEvents(x.ButtonValue, buttonstate, 4, KEY_JOYPOV1_UP + i*4);
 				x.ButtonValue = buttonstate;
 			}
 		}
@@ -730,7 +744,11 @@ void I_JoyConsumeEvent(int instanceID, event_t * event)
 		bool okay = use_joystick && JoystickManager && JoystickManager->IsJoystickEnabled(instanceID);
 		if (!okay) return;
 	}
+#ifdef __ANDROID__
+	RiftDeckTouch::ControllerKey(instanceID, event->data1, event->type == EV_KeyDown);
+#else
 	D_PostEvent(event);
+#endif
 }
 
 IJoystickConfig *I_UpdateDeviceList()

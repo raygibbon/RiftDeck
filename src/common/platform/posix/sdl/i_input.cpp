@@ -387,8 +387,12 @@ void MessagePump (const SDL_Event &sev)
 		ProcessSDLWindowEvent(sev.window);
 		if (sev.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
 		{
-			// release all held input so nothing is stuck after focus loss
+			// Release touch and physical ownership on focus loss.
 			RiftDeckTouch::ClearAll();
+#ifdef __ANDROID__
+			RiftDeckTouch::ReleaseControllers();
+			buttonMap.ResetButtonStates();
+#endif
 		}
 		else if (sev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
 		{
@@ -408,6 +412,10 @@ void MessagePump (const SDL_Event &sev)
 	case SDL_APP_WILLENTERBACKGROUND:
 	case SDL_APP_DIDENTERBACKGROUND:
 		RiftDeckTouch::ClearAll(); // application focus/visibility lost
+#ifdef __ANDROID__
+		RiftDeckTouch::ReleaseControllers();
+		buttonMap.ResetButtonStates();
+#endif
 		break;
 
 	case SDL_APP_WILLENTERFOREGROUND:
@@ -703,6 +711,10 @@ void MessagePump (const SDL_Event &sev)
 	case SDL_JOYDEVICEREMOVED:
 	case SDL_CONTROLLERDEVICEREMOVED:
 	case SDL_CONTROLLERDEVICEREMAPPED:
+#ifdef __ANDROID__
+		if (sev.type == SDL_JOYDEVICEREMOVED || sev.type == SDL_CONTROLLERDEVICEREMOVED)
+			RiftDeckTouch::ReleaseController(sev.jdevice.which);
+#endif
 		if (sev.type == SDL_JOYDEVICEREMOVED && SDL_GameControllerFromInstanceID(sev.jdevice.which))
 			break; // skip double event
 		I_UpdateDeviceList();
