@@ -237,9 +237,7 @@ enum { MAX_FINGERS = 12 };
 
 struct Finger
 {
-	bool active;
-	RiftDeckTouch::FingerID id;
-	TouchRole role;
+	RDOverlayOwner owner;
 	float lastX, lastY;     // screen-space pixels
 	float lastNX, lastNY;   // last normalized window coords (swipe deltas)
 	float aimRemainderX, aimRemainderY;
@@ -327,19 +325,19 @@ static float Unit()
 	float shortest = w < h ? w : h;
 	float requested = shortest * Clampf(touch_scale, 0.5f, 2.0f) * Clampf(touch_size, 0.5f, 2.0f);
 	static float oldX = -1, oldY = -1, oldW = -1, oldH = -1, oldRequested = -1, fitted = 0;
-	static RiftTouchLayout previous[NUM_ROLES] = {};
-	RiftTouchLayout layouts[NUM_ROLES]; int n = 0; bool changed = false;
+	static RDOverlayLayout previous[NUM_ROLES] = {};
+	RDOverlayLayout layouts[NUM_ROLES]; int n = 0; bool changed = false;
 	for (int i = 1; i <= ROLE_STRAFE; ++i)
 	{
 		ControlLayout L = ControlForRole(i);
 		layouts[n] = {L.fx, L.fy, L.radius, L.scale};
-		if (layouts[n].fx != previous[n].fx || layouts[n].fy != previous[n].fy ||
+		if (layouts[n].x != previous[n].x || layouts[n].y != previous[n].y ||
 			layouts[n].radius != previous[n].radius || layouts[n].scale != previous[n].scale) changed = true;
 		++n;
 	}
 	if (changed || x != oldX || y != oldY || w != oldW || h != oldH || requested != oldRequested)
 	{
-		fitted = RiftTouchFitUnit(layouts, n, x, y, w, h, requested);
+		fitted = rd_overlay_fit_unit(layouts, n, x, y, w, h, requested);
 		for (int i = 0; i < n; ++i) previous[i] = layouts[i];
 		oldX = x; oldY = y; oldW = w; oldH = h; oldRequested = requested;
 	}
@@ -349,9 +347,9 @@ static float Unit()
 static void Centre(TouchRole role, float &x, float &y, float &radius)
 {
 	ControlLayout L = ControlForRole(role);
-	RiftTouchLayout layout = { L.fx, L.fy, L.radius, L.scale };
-	RiftTouchCircle c = RiftTouchCentre(layout, SafeX(), SafeY(), SafeW(), SafeH(), Unit());
-	x = c.x; y = c.y; radius = c.r;
+	RDOverlayLayout layout = { L.fx, L.fy, L.radius, L.scale };
+	RDOverlayCircle c = rd_overlay_centre(layout, SafeX(), SafeY(), SafeW(), SafeH(), Unit());
+	x = c.x; y = c.y; radius = c.radius;
 }
 
 static bool Inside(TouchRole role, float px, float py)
@@ -365,10 +363,10 @@ static bool Inside(TouchRole role, float px, float py)
 // summed radii). Validates shipped defaults; ready for layout editing.
 bool LayoutValid()
 {
-	RiftTouchCircle circles[NUM_ROLES];
+	RDOverlayCircle circles[NUM_ROLES];
 	int n = 0;
-	for (int i = 1; i <= ROLE_STRAFE; ++i) Centre((TouchRole)i, circles[n].x, circles[n].y, circles[n].r), ++n;
-	return RiftTouchLayoutValid(circles, n) != 0;
+	for (int i = 1; i <= ROLE_STRAFE; ++i) Centre((TouchRole)i, circles[n].x, circles[n].y, circles[n].radius), ++n;
+	return rd_overlay_layout_valid(circles, n) != 0;
 }
 
 // ----------------------------------------------------------------------
@@ -428,7 +426,7 @@ static const float STICK_DIGITAL = 0.5f; // digital threshold, like a physical p
 static bool RoleHeld(TouchRole role)
 {
 	for (int i = 0; i < MAX_FINGERS; ++i)
-		if (g_fingers[i].active && g_fingers[i].role == role) return true;
+		if (g_fingers[i].owner.active && g_fingers[i].owner.control == role) return true;
 	return false;
 }
 
@@ -444,7 +442,7 @@ static void RecomputeMove()
 	for (int i = 0; i < MAX_FINGERS; ++i)
 	{
 		Finger &f = g_fingers[i];
-		if (!f.active || f.role != ROLE_MOVE) continue;
+		if (!f.owner.active || f.owner.control != ROLE_MOVE) continue;
 		float cx, cy, r; Centre(ROLE_MOVE, cx, cy, r);
 		if (touch_floating && !g_menuMode) { cx = f.originX; cy = f.originY; }
 		float dx = (f.lastX - cx) / (r > 1.0f ? r : 1.0f);
@@ -514,7 +512,7 @@ static TouchRole Pick(float px, float py)
 static Finger *FindFinger(RiftDeckTouch::FingerID id)
 {
 	for (int i = 0; i < MAX_FINGERS; ++i)
-		if (g_fingers[i].active && g_fingers[i].id == id) return &g_fingers[i];
+		if (rd_overlay_is_owner(&g_fingers[i].owner, id)) return &g_fingers[i];
 	return nullptr;
 }
 
@@ -619,8 +617,8 @@ void FingerDown(FingerID id, float nx, float ny)
 	float px, py; WindowToScreen(nx, ny, px, py);
 
 	TouchRole role = Pick(px, py);
-	if (role == ROLE_NONE && !g_menuMode && touch_floating && !RoleHeld(ROLE_MOVE) && nx < 0.45f && ny > 0.35f)
-		role = ROLE_MOVE;
+	int surface = !g_menuMode && role == ROLE_NONE ? rd_overlay_surface(nx, ny, touch_floating, RoleHeld(ROLE_MOVE), touch_aim_start) : RD_SURFACE_NONE;
+	if (surface == RD_SURFACE_STICK) role = ROLE_MOVE;
 	if (role == ROLE_MOVE && !g_menuMode && touch_floating && RoleHeld(ROLE_MOVE)) return;
 	if (role == ROLE_NONE)
 	{
@@ -636,16 +634,13 @@ void FingerDown(FingerID id, float nx, float ny)
 			D_PostEvent(&ev);
 			return;
 		}
-		if (nx < Clampf(touch_aim_start, 0.0f, 1.0f)) return;
+		if (surface != RD_SURFACE_AIM) return;
 		role = ROLE_SWIPE; // unoccupied right-side aim surface
 	}
 
 	for (int i = 0; i < MAX_FINGERS; ++i)
-		if (!g_fingers[i].active)
+		if (rd_overlay_claim(&g_fingers[i].owner, id, role))
 		{
-			g_fingers[i].active = true;
-			g_fingers[i].id = id;
-			g_fingers[i].role = role;
 			g_fingers[i].lastX = px; g_fingers[i].lastY = py;
 			g_fingers[i].originX = px; g_fingers[i].originY = py;
 			g_fingers[i].lastNX = nx; g_fingers[i].lastNY = ny;
@@ -669,7 +664,7 @@ void FingerMotion(FingerID id, float nx, float ny)
 
 	float px, py; WindowToScreen(nx, ny, px, py);
 
-	if (f->role == ROLE_SWIPE)
+	if (f->owner.control == ROLE_SWIPE)
 	{
 		float dnx = nx - f->lastNX;
 		float dny = ny - f->lastNY;
@@ -678,7 +673,7 @@ void FingerMotion(FingerID id, float nx, float ny)
 
 	f->lastX = px; f->lastY = py;
 	f->lastNX = nx; f->lastNY = ny;
-	if (f->role == ROLE_MOVE) RecomputeMove();
+	if (f->owner.control == ROLE_MOVE) RecomputeMove();
 }
 
 void FingerUp(FingerID id, bool cancelled)
@@ -702,8 +697,8 @@ void FingerUp(FingerID id, bool cancelled)
 
 	Finger *f = FindFinger(id);
 	if (!f) return;
-	TouchRole role = f->role;
-	f->active = false; f->role = ROLE_NONE;
+	TouchRole role = (TouchRole)f->owner.control;
+	rd_overlay_release(&f->owner, id);
 
 	if (RoleKey[role] && !RoleHeld(role)) SetKey(RoleKey[role], false);
 	if (role == ROLE_MOVE) RecomputeMove();
@@ -849,7 +844,7 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity)
 {
 	float cx, cy, r; Centre(role, cx, cy, r);
 	if (role == ROLE_MOVE && touch_floating && !g_menuMode)
-		for (int i = 0; i < MAX_FINGERS; ++i) if (g_fingers[i].active && g_fingers[i].role == ROLE_MOVE)
+		for (int i = 0; i < MAX_FINGERS; ++i) if (g_fingers[i].owner.active && g_fingers[i].owner.control == ROLE_MOVE)
 		{ cx = g_fingers[i].originX; cy = g_fingers[i].originY; break; }
 	bool held = RoleHeld(role);
 	bool moveLive = role == ROLE_MOVE && (g_moveX != 0.0f || g_moveY != 0.0f);

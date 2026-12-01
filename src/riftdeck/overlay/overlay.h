@@ -6,12 +6,23 @@
 extern "C" {
 #endif
 enum { RD_OVERLAY_MOVE = 1u, RD_OVERLAY_TURN = 2u, RD_OVERLAY_STRAFE = 4u, RD_OVERLAY_RUN = 8u };
+enum { RD_SURFACE_NONE = 0, RD_SURFACE_STICK = 1, RD_SURFACE_AIM = 2 };
 typedef struct { float deadzone, move_sensitivity, turn_sensitivity, run_on, run_off; int modern; uint32_t capabilities; } RDOverlayConfig;
 typedef struct { float forward, turn, strafe; int running; } RDOverlayMovement;
 typedef struct { int running; } RDOverlayState;
+typedef struct { int active; int64_t finger; int control; } RDOverlayOwner;
+typedef struct { float x, y, radius, scale; } RDOverlayLayout;
+typedef struct { float x, y, radius; } RDOverlayCircle;
+RDOverlayCircle rd_overlay_centre(RDOverlayLayout layout, float x, float y, float width, float height, float unit);
+int rd_overlay_layout_valid(const RDOverlayCircle *circles, int count);
+float rd_overlay_fit_unit(const RDOverlayLayout *layouts, int count, float x, float y, float width, float height, float requested);
+int rd_overlay_claim(RDOverlayOwner *owner, int64_t finger, int control);
+int rd_overlay_is_owner(const RDOverlayOwner *owner, int64_t finger);
+int rd_overlay_release(RDOverlayOwner *owner, int64_t finger);
 void rd_overlay_reset(RDOverlayState *state);
 RDOverlayMovement rd_overlay_move(RDOverlayState *state, const RDOverlayConfig *config, float x, float screen_y, int strafe_modifier);
 float rd_overlay_walk_scale(int analog_always_run, int running, float walk_speed, float run_speed);
+int rd_overlay_surface(float x, float y, int floating, int stick_held, float aim_start);
 #ifdef __cplusplus
 }
 #endif

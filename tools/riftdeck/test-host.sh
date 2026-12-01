@@ -25,7 +25,7 @@ cc -std=c17 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -Isrc/r
 "$tmp/launch"
 java_root=$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")
 cc -shared -fPIC -Wall -Wextra -Werror -I"$java_root/include" -I"$java_root/include/linux" \
-    -Isrc/riftdeck tools/riftdeck/launch_jni.c src/riftdeck/launch_spec.c -o "$tmp/libriftlaunch.so"
+    -Isrc/riftdeck tools/riftdeck/launch_jni.c src/riftdeck/launch_spec.c src/riftdeck/overlay/overlay.c -lm -o "$tmp/libriftlaunch.so"
 javac -d "$tmp" android/app/src/main/java/org/riftdeck/app/WadInfo.java \
     android/app/src/main/java/org/riftdeck/app/ManagedGames.java \
     android/app/src/main/java/org/riftdeck/app/ModSelection.java \

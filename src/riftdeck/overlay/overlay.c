@@ -2,11 +2,62 @@
 #include <math.h>
 
 static float bound(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
+RDOverlayCircle rd_overlay_centre(RDOverlayLayout l, float x, float y, float width, float height, float unit)
+{
+    RDOverlayCircle c;
+    float w = width > 0 ? width : 1, h = height > 0 ? height : 1;
+    c.radius = bound(unit * l.radius * l.scale, 0, (w < h ? w : h) * 0.5f);
+    c.x = bound(x + l.x * w, x + c.radius, x + w - c.radius);
+    c.y = bound(y + l.y * h, y + c.radius, y + h - c.radius);
+    return c;
+}
+int rd_overlay_layout_valid(const RDOverlayCircle *circles, int count)
+{
+    for (int i = 0; i < count; ++i) for (int j = i + 1; j < count; ++j) {
+        float dx = circles[i].x - circles[j].x, dy = circles[i].y - circles[j].y;
+        float sum = circles[i].radius + circles[j].radius;
+        if (dx * dx + dy * dy < sum * sum * 0.5625f) return 0;
+    }
+    return 1;
+}
+float rd_overlay_fit_unit(const RDOverlayLayout *layouts, int count, float x, float y, float width, float height, float requested)
+{
+    RDOverlayCircle circles[32];
+    float lo = 0, hi = requested;
+    if (!layouts || count <= 0 || count > 32 || !isfinite(requested) || requested <= 0) return 0;
+    for (int iteration = 0; iteration < 22; ++iteration) {
+        float unit = iteration == 0 ? hi : (lo + hi) * 0.5f;
+        for (int i = 0; i < count; ++i) circles[i] = rd_overlay_centre(layouts[i], x, y, width, height, unit);
+        if (rd_overlay_layout_valid(circles, count)) { lo = unit; if (iteration == 0) return unit; }
+        else hi = unit;
+    }
+    return lo;
+}
+int rd_overlay_claim(RDOverlayOwner *owner, int64_t finger, int control)
+{
+    if (owner->active) return 0;
+    owner->active = 1; owner->finger = finger; owner->control = control; return 1;
+}
+int rd_overlay_is_owner(const RDOverlayOwner *owner, int64_t finger)
+{
+    return owner->active && owner->finger == finger;
+}
+int rd_overlay_release(RDOverlayOwner *owner, int64_t finger)
+{
+    if (!rd_overlay_is_owner(owner, finger)) return 0;
+    owner->active = 0; owner->control = 0; return 1;
+}
 void rd_overlay_reset(RDOverlayState *state) { state->running = 0; }
 float rd_overlay_walk_scale(int analog_always_run, int running, float walk_speed, float run_speed)
 {
     if (!analog_always_run || running || run_speed <= 0.0f) return 1.0f;
     return bound(walk_speed / run_speed, 0.0f, 1.0f);
+}
+int rd_overlay_surface(float x, float y, int floating, int stick_held, float aim_start)
+{
+    if (!isfinite(x) || !isfinite(y) || !isfinite(aim_start) || x < 0 || x > 1 || y < 0 || y > 1) return RD_SURFACE_NONE;
+    if (floating && !stick_held && x < 0.45f && y > 0.35f) return RD_SURFACE_STICK;
+    return x >= bound(aim_start, 0, 1) ? RD_SURFACE_AIM : RD_SURFACE_NONE;
 }
 RDOverlayMovement rd_overlay_move(RDOverlayState *state, const RDOverlayConfig *c, float x, float y, int modifier)
 {

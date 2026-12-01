@@ -3,6 +3,9 @@ import java.util.Arrays;
 
 public final class NativeLaunchTest {
     public static void main(String[] args) {
+        float[] circles = NativeLaunch.touchCircles(new float[]{0.25f, 0.5f, 0.1f, 1, 0.75f, 0.5f, 0.1f, 1}, 800, 400, 1);
+        if (circles == null || circles.length != 6 || Math.abs(circles[0] - 200) > .01f || Math.abs(circles[2] - 40) > .01f || Math.abs(circles[3] - 600) > .01f) throw new AssertionError("shared touch geometry");
+        if (NativeLaunch.touchCircles(new float[]{1, 2, 3}, 800, 400, 1) != null) throw new AssertionError("invalid geometry accepted");
         String[] expected = {"-iwad", "/games/雪 game.wad", "-config", "/cfg/one.ini",
             "-savedir", "/saves", "-file", "/mods/first file.pk3", "/mods/😀.wad"};
         String[] actual = NativeLaunch.buildArgs(expected[1], new String[]{expected[7], expected[8]}, expected[3], expected[5]);

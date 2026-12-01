@@ -36,7 +36,7 @@ cp "$engine_build/src/libmain.so" "$out/jniLibs/arm64-v8a/libmain.so"
 # Reuse the same validated argument builder as the desktop launcher.
 "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" \
     -shared -fPIC -Wall -Wextra -Werror -I"$root/src/riftdeck" \
-    "$root/tools/riftdeck/launch_jni.c" "$root/src/riftdeck/launch_spec.c" \
+    "$root/tools/riftdeck/launch_jni.c" "$root/src/riftdeck/launch_spec.c" "$root/src/riftdeck/overlay/overlay.c" -lm \
     -o "$out/jniLibs/arm64-v8a/libriftlaunch.so"
 cp "$work/build/sdl2-android/libSDL2.so" "$out/jniLibs/arm64-v8a/libSDL2.so"
 cp "$work/build/mpg123-android/src/libmpg123/libmpg123.so" "$out/jniLibs/arm64-v8a/libmpg123.so"

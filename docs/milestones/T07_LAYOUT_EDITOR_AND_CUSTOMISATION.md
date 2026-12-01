@@ -31,3 +31,13 @@ T00 audit and the relevant earlier overlay milestones; see the campaign ledger.
 ## Evidence
 
 NOT RUN unless recorded in the implementation ledger.
+
+## Current evidence
+
+The editor retains normalized saved coordinates, and adds per-control size and
+opacity with a selection preview. Circle fitting is shared with the gameplay
+adapter through the C geometry API and a JNI bridge; device safe areas and the
+engine's extra global scale can still differ from preview assumptions. The
+editor has no drag resize handles or optional-action enable controls. The
+prior editor build opened on the tablet; the shared-geometry revision has not
+yet been tested on-device.

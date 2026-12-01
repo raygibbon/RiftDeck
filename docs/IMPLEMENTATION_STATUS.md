@@ -500,3 +500,15 @@ controller transitions, multiple screen sizes and 30/60/90/120 Hz remain NOT
 RUN. The native-display-resolution renderer, shared editor geometry, complete
 portable input/action core, combined weapon selector, full accessibility and
 capability filtering remain unfinished.
+
+Overlay follow-up: the portable C component now owns per-finger ownership,
+floating-stick/surface selection and circle fitting in addition to movement.
+The editor uses that same fitting code through a JNI bridge, with radii checked
+against the runtime layout by a host contract test. Adjustable vertical swipe,
+inversion and swipe-start boundary were added. The host suite and JNI geometry
+tests pass. The earlier floating-stick APK (`bc44956244cbf034870aa32b365aa6d1c6a7f6d1c51d3babee9d066ae03e18d1`)
+passed Android verification but was not installed; this newer ownership/geometry
+revision requires its own Android build and physical validation. The full
+portable action/rendering interface, native-display-resolution rendering,
+capability-driven optional controls, compact weapon selector, animation and
+complete device acceptance remain open.

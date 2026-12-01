@@ -3,6 +3,17 @@
 #include <math.h>
 #include <stdio.h>
 int main(void) {
+    RDOverlayOwner owner = {0};
+    assert(rd_overlay_claim(&owner, 10, 3));
+    assert(!rd_overlay_claim(&owner, 11, 4));
+    assert(!rd_overlay_release(&owner, 11));
+    assert(rd_overlay_is_owner(&owner, 10));
+    assert(rd_overlay_release(&owner, 10));
+    assert(!rd_overlay_is_owner(&owner, 10));
+    assert(rd_overlay_surface(0.2f, 0.7f, 1, 0, 0.45f) == RD_SURFACE_STICK);
+    assert(rd_overlay_surface(0.2f, 0.7f, 1, 1, 0.45f) == RD_SURFACE_NONE);
+    assert(rd_overlay_surface(0.7f, 0.7f, 1, 1, 0.45f) == RD_SURFACE_AIM);
+    assert(rd_overlay_surface(0.2f, 0.7f, 0, 0, 0.45f) == RD_SURFACE_NONE);
     RDOverlayState state = {0};
     RDOverlayConfig c = {0.15f, 1, 1, 0.8f, 0.72f, 0, RD_OVERLAY_MOVE|RD_OVERLAY_TURN|RD_OVERLAY_STRAFE|RD_OVERLAY_RUN};
     RDOverlayMovement m = rd_overlay_move(&state, &c, -1, 0, 0);

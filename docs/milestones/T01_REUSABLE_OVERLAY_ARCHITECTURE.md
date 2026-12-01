@@ -31,3 +31,12 @@ T00 audit and the relevant earlier overlay milestones; see the campaign ledger.
 ## Evidence
 
 NOT RUN unless recorded in the implementation ledger.
+
+## Current evidence
+
+The C17 component in `src/riftdeck/overlay/` now supplies movement and running,
+finger ownership, surface selection and circle fitting. RiftDeck still owns the
+SDL event loop, action bindings, rendering, controller policy and persistence;
+the complete cross-engine interface is not implemented. The host suite compiles
+the component as C and links it from C++, exercises ownership and movement, and
+checks the JNI geometry bridge. Android device validation remains open.

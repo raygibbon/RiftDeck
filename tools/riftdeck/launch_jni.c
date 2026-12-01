@@ -1,6 +1,36 @@
 #include <jni.h>
 #include <stdlib.h>
 #include "launch_spec.h"
+#include "overlay/overlay.h"
+#include <math.h>
+
+JNIEXPORT jfloatArray JNICALL Java_org_riftdeck_app_NativeLaunch_touchCircles(
+    JNIEnv *env, jclass cls, jfloatArray input, jfloat width, jfloat height, jfloat scale)
+{
+    RDOverlayLayout layouts[32]; jfloat packed[128], output[96];
+    (void)cls;
+    if (!input || !isfinite(width) || !isfinite(height) || !isfinite(scale) || width <= 0 || height <= 0 || scale <= 0)
+        return NULL;
+    jsize length = (*env)->GetArrayLength(env, input);
+    if (length <= 0 || length > 128 || length % 4) return NULL;
+    (*env)->GetFloatArrayRegion(env, input, 0, length, packed);
+    if ((*env)->ExceptionCheck(env)) return NULL;
+    int count = length / 4;
+    for (int i = 0; i < count; ++i) {
+        for (int j = 0; j < 4; ++j) if (!isfinite(packed[i * 4 + j])) return NULL;
+        layouts[i] = (RDOverlayLayout){packed[i*4], packed[i*4+1], packed[i*4+2], packed[i*4+3]};
+        if (layouts[i].radius < 0 || layouts[i].scale < 0) return NULL;
+    }
+    float requested = (width < height ? width : height) * scale;
+    float unit = rd_overlay_fit_unit(layouts, count, 0, 0, width, height, requested);
+    for (int i = 0; i < count; ++i) {
+        RDOverlayCircle c = rd_overlay_centre(layouts[i], 0, 0, width, height, unit);
+        output[i*3] = c.x; output[i*3+1] = c.y; output[i*3+2] = c.radius;
+    }
+    jfloatArray result = (*env)->NewFloatArray(env, count * 3);
+    if (result) (*env)->SetFloatArrayRegion(env, result, 0, count * 3, output);
+    return result;
+}
 
 JNIEXPORT jobjectArray JNICALL Java_org_riftdeck_app_NativeLaunch_buildArgs(
     JNIEnv *env, jclass cls, jstring iwad, jobjectArray mods, jstring config, jstring saves)

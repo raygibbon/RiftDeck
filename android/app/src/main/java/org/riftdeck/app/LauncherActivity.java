@@ -274,6 +274,7 @@ public final class LauncherActivity extends Activity {
         SeekBar scale = settingSlider(panel, "Selected size", 50, 200, 100);
         SeekBar opacity = settingSlider(panel, "Selected opacity", 5, 100, 100);
         preview.setPreviewOpacity(global.getProgress() + 5);
+        preview.setPreviewSize(prefs.getInt("touch.size", 100));
         preview.setSelectionListener(index -> { selected.setText(TouchLayout.LABELS[index]); scale.setProgress(layout.scale[index] - 50); opacity.setProgress(layout.opacity[index] - 5); });
         scale.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar b, int p, boolean user) { if (user && preview.selected() >= 0) { layout.scale[preview.selected()] = p + 50; preview.invalidate(); } }
