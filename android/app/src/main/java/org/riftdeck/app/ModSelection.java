@@ -27,6 +27,10 @@ final class ModSelection {
         ids.remove(id);
         if (selected) ids.add(id);
     }
+    static void move(ArrayList<String> ids, int from, int to) {
+        if (from < 0 || from >= ids.size() || to < 0 || to >= ids.size()) throw new IllegalArgumentException("Invalid mod position");
+        if (from != to) ids.add(to, ids.remove(from));
+    }
     static String packProfileId(String gameHash, List<String> ids, String packId) {
         String base = profileId(gameHash, ids);
         if (packId == null || packId.isEmpty()) return base;

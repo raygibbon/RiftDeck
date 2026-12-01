@@ -11,6 +11,12 @@ public final class ModSelectionTest {
         ModSelection.set(ids, "a/first mod.pk3", true);
         if (!ids.equals(Arrays.asList("b/雪.wad", "a/first mod.pk3"))) throw new AssertionError(ids);
         if (!ids.equals(ModSelection.decode(ModSelection.encode(ids)))) throw new AssertionError("order lost");
+        ArrayList<String> ordered = new ArrayList<>(Arrays.asList("first", "second", "third"));
+        ModSelection.move(ordered, 2, 0);
+        if (!ordered.equals(Arrays.asList("third", "first", "second"))) throw new AssertionError("move up lost order");
+        ModSelection.move(ordered, 0, 2);
+        if (!ordered.equals(Arrays.asList("first", "second", "third"))) throw new AssertionError("move down lost order");
+        try { ModSelection.move(ordered, 0, 3); throw new AssertionError("invalid move accepted"); } catch (IllegalArgumentException expected) { }
         String summary = ModSelection.launchSummary("doom2.wad", "My pack", ids);
         if (!summary.contains("Base game: doom2.wad") || !summary.contains("Profile: My pack") || !summary.contains("1. 雪.wad\n2. first mod.pk3")) throw new AssertionError(summary);
         if (!ModSelection.launchSummary("game", "Default", new ArrayList<>()).contains("Mods in load order: none")) throw new AssertionError("missing empty selection");

@@ -17,6 +17,9 @@ public final class GameActivity extends SDLActivity {
     // exits; a fresh native process is required for every engine session.
     private EngineLock engineLock;
     private String session;
+    private DocumentSession documents;
+    private String documentIwad;
+    private String[] documentMods;
     /** Called from the native SDL thread before it exits after a fatal error. */
     public void reportNativeFatal(String detail) {
         android.util.Log.e("RiftDeck", "session=" + session + " phase=FAILED: " + detail);
@@ -33,23 +36,54 @@ public final class GameActivity extends SDLActivity {
         } catch (UnsatisfiedLinkError error) {
             android.util.Log.e("RiftDeck", "session=" + session + " audio decoder libsndfile unavailable: " + error.getMessage());
         }
+        String documentError = null;
+        try {
+            String iwadUri = getIntent().getStringExtra("iwad_uri");
+            String[] modUris = getIntent().getStringArrayExtra("mod_uris");
+            if (iwadUri != null || modUris != null) {
+                String[] paths = getIntent().getStringArrayExtra("mods");
+                String[] names = getIntent().getStringArrayExtra("mod_names");
+                if (modUris != null && (paths == null || names == null || paths.length != modUris.length || names.length != modUris.length))
+                    throw new java.io.IOException("Invalid document launch specification");
+                documents = new DocumentSession(getContentResolver(), getCacheDir());
+                if (iwadUri != null)
+                    documentIwad = documents.open(android.net.Uri.parse(iwadUri), getIntent().getStringExtra("iwad_name"));
+                if (modUris != null) {
+                    documentMods = paths.clone();
+                    for (int i = 0; i < modUris.length; i++)
+                        if (modUris[i] != null && !modUris[i].isEmpty())
+                            documentMods[i] = documents.open(android.net.Uri.parse(modUris[i]), names[i]);
+                }
+            }
+        } catch (Exception e) {
+            documentError = e.getMessage() == null ? e.toString() : e.getMessage();
+        }
         super.onCreate(state);
+        if (documentError != null) {
+            reportNativeFatal("Cannot open content: " + documentError);
+            finish();
+        }
     }
     @Override protected void onDestroy() {
         android.util.Log.i("RiftDeck", "session=" + session + " phase=STOPPING pid=" + android.os.Process.myPid());
         super.onDestroy();
+        if (documents != null) documents.close();
         android.util.Log.i("RiftDeck", "session=" + session + " phase=EXITED pid=" + android.os.Process.myPid());
         android.os.Process.killProcess(android.os.Process.myPid());
+    }
+    /** Called by the native filesystem for independent provider-backed opens. */
+    public int openDocumentFile(byte[] path) {
+        return documents == null ? -2 : documents.openDescriptor(new String(path, java.nio.charset.StandardCharsets.UTF_8));
     }
     @Override public void setOrientationBis(int w, int h, boolean resizable, String hint) {
         super.setOrientationBis(w, h, resizable, "LandscapeLeft LandscapeRight");
     }
     @Override protected String[] getLibraries() { return new String[]{"SDL2", "openal", "main"}; }
     @Override protected String[] getArguments() {
-        String iwad = getIntent().getStringExtra("iwad");
+        String iwad = documentIwad != null ? documentIwad : getIntent().getStringExtra("iwad");
         String config = getIntent().getStringExtra("config");
         String saves = getIntent().getStringExtra("saves");
-        String[] mods = getIntent().getStringArrayExtra("mods");
+        String[] mods = documentMods != null ? documentMods : getIntent().getStringArrayExtra("mods");
         String[] args = NativeLaunch.buildArgs(iwad, mods, config, saves);
         String[] touchOptions = getIntent().getStringArrayExtra("touch_options");
         if (touchOptions == null) touchOptions = new String[0];

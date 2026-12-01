@@ -27,6 +27,11 @@
 #include <algorithm>
 #include <assert.h>
 #include <string.h>
+#ifdef __ANDROID__
+#include <SDL2/SDL_system.h>
+#include <jni.h>
+#include <unistd.h>
+#endif
 #include "files_internal.h"
 #include "m_crc32.h"
 #include "engineerrors.h"
@@ -40,6 +45,40 @@ std::wstring toWide(const char* str);
 FILE *myfopen(const char *filename, const char *flags)
 {
 #ifndef _WIN32
+#ifdef __ANDROID__
+    // Markers are zero-byte private files; content is reopened through SAF.
+    // Ordinary paths and all desktop builds retain the upstream stdio path.
+    if (strstr(filename, "/documents-") != nullptr) {
+        JNIEnv *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+        jobject activity = env ? static_cast<jobject>(SDL_AndroidGetActivity()) : nullptr;
+        if (activity) {
+            jclass cls = env->GetObjectClass(activity);
+            jmethodID method = cls ? env->GetMethodID(cls, "openDocumentFile", "([B)I") : nullptr;
+            jint fd = -1;
+            if (method) {
+                size_t len = strlen(filename);
+                if (len <= 0x7fffffff) {
+                    jbyteArray path = env->NewByteArray(static_cast<jsize>(len));
+                    if (path) {
+                        env->SetByteArrayRegion(path, 0, static_cast<jsize>(len), reinterpret_cast<const jbyte *>(filename));
+                        fd = env->CallIntMethod(activity, method, path);
+                        env->DeleteLocalRef(path);
+                    }
+                }
+            }
+            if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); fd = -1; }
+            if (cls) env->DeleteLocalRef(cls);
+            env->DeleteLocalRef(activity);
+            if (fd >= 0) {
+                if (strcmp(flags, "rb") != 0) { close(fd); return nullptr; }
+                FILE *file = fdopen(fd, "rb");
+                if (!file) close(fd);
+                return file;
+            }
+            if (fd != -2) return nullptr;
+        }
+    }
+#endif
 	return fopen(filename, flags);
 #else
 	auto widename = toWide(filename);
