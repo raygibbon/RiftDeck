@@ -3,7 +3,10 @@
 Status: OPEN (not accepted). Depends on: None.
 
 ## Baseline
-Current staging archives the original import 255e1414 and applies patches, while current touch changes live outside that archive. A locally modified stage may mask the defect.
+The original staging pipeline archived import 255e1414 and omitted later native
+touch changes. The current checkout is now the authoritative source; the
+staging tool snapshots checkout files and applies the Android patch series.
+Historical provenance and earlier evidence remain in the implementation ledger.
 
 ## Scope and implementation
 Choose one authoritative pinned engine source and explicit patch/adapter layout; include all native touch and input changes; invalidate stage on source and patch changes; pin toolchain and dependencies; embed actual source revision; preserve backup and user data.
@@ -25,4 +28,15 @@ Fresh stage and incremental rebuild both contain the latest touch implementation
 - [ ] Independent human review and explicit acceptance before public release; implementation may advance under the roadmap execution policy.
 
 ## Evidence / unresolved defects
-No acceptance evidence recorded for this milestone yet. Existing prototype observations are baseline only. Add dated evidence with commit links and mark PASS, FAIL, BLOCKED or NOT RUN per test. Never commit proprietary game data or private device logs.
+The Android debug APK at source commit `71b96c5c1` passed Cart build and APK
+verification (SHA-256 `fa6f56b6f94200b6a30db9b10971779c073bdf0d368dfb14f6bcd85bcf96958e`)
+and was installed without clearing user data. The user confirmed the menu
+cursor stays still while the tablet is untouched. This is not full gameplay or
+milestone acceptance.
+
+Commit `475d92664` verifies that the existing staged tree still matches a
+freshly patched snapshot before reusing it and its build cache. The portable
+stage regression and host suite passed. Cart built and verified the Android
+debug APK (SHA-256 `8c0cb5b658f472d05df950642f0e0bebafae3ecf6df398a499736a70646e7fc4`);
+it has not been installed or run. Fresh-checkout, desktop build, runtime
+revision, complete device gameplay and independent acceptance remain NOT RUN.

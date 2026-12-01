@@ -24,6 +24,14 @@ The reported unattended cursor movement stopped in the user's device test.
 The compatibility matrix, milestone acceptance, clean-checkout and desktop
 builds, sustained performance profiling and release approval remain open.
 
+Build-integrity continuation: commit `475d92664` validates the complete
+patched stage against a fresh snapshot before reusing the stage or engine
+build cache. The stage-tampering regression and full host suite passed. Cart
+built and verified Android debug APK SHA-256
+`8c0cb5b658f472d05df950642f0e0bebafae3ecf6df398a499736a70646e7fc4`;
+this APK has not been installed or run on the device. Fresh-checkout,
+incremental Android build, desktop build and runtime revision remain NOT RUN.
+
 ## Baseline and provenance
 
 - RiftDeck branch: `feature/android-platform`; original commit and backup ref:
