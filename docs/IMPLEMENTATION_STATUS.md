@@ -6,6 +6,9 @@ remain incomplete; historical entries below describe the state at their dates.
 
 ## Current continuation checkpoint — 2026-12-01
 
+Tabler skin and controller visibility work is in progress; see [S00](milestones/S00_TABLER_SKIN_AND_CONTROLLER_VISIBILITY.md)
+for implementation, build evidence and remaining device and usability work.
+
 P0 Horde performance incident: the user reports smooth Hell on Earth gameplay
 but an extremely slow Horde Level 3 workload and starting menu. Commit
 `f1df0e395` adds selectable optimized native build profiles; the host suite and
