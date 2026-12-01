@@ -120,3 +120,34 @@ ANDROID_HOME="$HOME/Android/Sdk" ../cart/build/linux/cart test --name android-in
 On the authorised Redmi Pad SE 8.7, Android 16, the SAF picker granted the Download/RiftDeck folder and showed all four game names. SHA-256 comparisons of the app-private copy against device originals confirmed the selections for Ultimate Doom, Doom II, TNT and Plutonia. Ultimate Doom showed its title and menu, entered E1M1, moved forward, turned, and fired using the on-screen controls; holding fire reduced ammunition from 50 to 47. Doom II, TNT and Plutonia each displayed their own title screens; TNT also displayed its menu. No gameplay test has yet been completed for those three titles. Screenshots containing commercial game artwork were kept only in temporary storage, not committed.
 
 OpenAL logged successful OpenSL initialization and a 48 kHz output device. This confirms an output stream was created, not that music or sound effects were audible; listening validation is still required. The Android 16 SDL HID initialization logged a receiver-export flag exception, so physical controller support remains unverified and may be affected. The on-screen controls are a basic fixed overlay: they assume default WASD, E and mouse bindings, and do not yet provide configurable layouts, look up/down, or complete gameplay controls. Repeated activity transitions, suspend/resume, saving and switching games without stopping the engine require further testing. Vulkan was not validated on this device; GLES remains the debug default. Android Gradle Plugin 8.5.2 warns that compile SDK 36 exceeds its tested SDK. No commercial WADs were copied to this repository or embedded in the APK.
+
+## R0 checkpoint — 2026-12-01
+
+Active milestone: R0; independent review and acceptance remain pending. The
+checkout on `feature/android-platform` is the authoritative engine source;
+`build-android-engine.sh` previously compiled the archived `255e141` tree,
+which omitted all later native touch changes while reporting the current Git
+revision. The build now snapshots tracked and non-ignored untracked checkout
+files, applies the existing ordered Android patches, embeds the source snapshot
+hash in its version string, and preserves old generated stage/build directories
+when the snapshot changes. Host generator builds still use the checkout. The
+ZMusic `zmusic-obj` target is an INTERFACE target: its Android compile settings
+propagate to the target compiling those sources; this alone is not evidence of a
+link failure. Runtime behaviour and actual linkage still need verification.
+
+Baseline before this unit: `42eac4757`; last verified commit remains that
+baseline until this unit is committed. PASS: `python3
+ tests/riftdeck/test_engine_stage.py` (source, patch and cache invalidation),
+`test_launch_spec.c` and `test_touch_logic.c` host binaries, and `git diff
+--check`. A clean Android build is running with NDK 27.0.12077973 in
+`/tmp/riftdeck-campaign-deps`; log `/tmp/riftdeck-campaign-build.log`.
+APK inspection, actual device execution, clean/incremental comparison, runtime
+revision, JNI/ELF closure, SHA-256 and independent review: NOT RUN. The requested
+`docs/milestones/`, `docs/COMPATIBILITY_MATRIX.md`, and `docs/REFERENCES.md`
+are absent, including `ANDROID_REFERENCE_GATES.md`; their requirements cannot be
+verified from this checkout. Next: finish the clean build, resolve any real
+compile/link failure, inspect APK and run incremental build, then record exact
+results before requesting independent review. No milestone is accepted.
+
+R0 build evidence for this unit: PASS: clean dependency and ARM64 engine build
+using `ANDROID_HOME=$HOME/Android/Sdk ANDROID_NDK_HOME=$HOME/Android/Sdk/ndk/27.0.12077973 RIFTDECK_DEPS_DIR=/tmp/riftdeck-campaign-deps RIFTDECK_JOBS=4 sh tools/riftdeck/build-android.sh` through engine link; `rift_touch.cpp.o` was compiled. The overall command FAILed at APK packaging because the wrapper file changed during this work to Gradle 9.7.1 while retaining the 8.7 checksum. That unrelated working-tree change was preserved. PASS: packaging separately with `RIFTDECK_GRADLE` set to the cached Gradle 8.7 binary; signature verification; APK SHA-256 `f198b2884375c89f3567d93bd66934ddf7c65d5d9a3151554590d2c16715a118`. APK contains six ARM64 engine/runtime libraries plus `libriftlaunch.so`, five engine PK3s and the engine soundfont. `llvm-readelf` identifies `libmain.so` as AArch64 and `llvm-nm` shows `SDL_main` and the launch JNI export. Direct DT_NEEDED entries of packaged libraries are either packaged or Android platform libraries; dynamically loaded libraries and runtime loading remain unverified. The engine link completed with the FluidSynth-lite configuration; audible audio is NOT RUN. The binary's generated description is `5.0.3-riftdeck-g42eac47576ae-dirty-src0951f292d2af` (snapshot captured before the concurrent wrapper edit). PASS: direct incremental `cmake --build` of that same staged tree. Full build-script incremental behavior with unchanged checkout, APK execution, device evidence, source-identification compatibility and review remain NOT RUN. ADB sees an authorized `24075RP89G`; no installation or user data change was made in this unit. Next: reconcile wrapper configuration, automate APK/ELF checks, run the full incremental entry point and validate the artifact on device without clearing or overwriting user data; independently review R0 before acceptance.
