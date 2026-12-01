@@ -336,7 +336,7 @@ public final class LauncherActivity extends Activity {
         panel.addView(resetAll);
         ScrollView scroll = new ScrollView(this); scroll.addView(panel);
         new AlertDialog.Builder(this).setTitle("Drag controls to reposition")
-            .setView(scroll).setPositiveButton("Save", (dialog, which) -> { saveTouchLayout(layout); prefs.edit().putBoolean("touch.configured", true).putInt("touch.opacity", global.getProgress() + 5).apply(); })
+            .setView(scroll).setPositiveButton("Save", (dialog, which) -> { saveTouchLayout(layout); prefs.edit().putBoolean("touch.configured", true).putInt("touch.skin", skinPrefs.getInt("touch.skin", skinPrefs.getBoolean("touch.configured", false) ? 0 : 1)).putInt("touch.opacity", global.getProgress() + 5).apply(); })
             .setNegativeButton("Cancel", null).show();
     }
     private String[] touchArguments() {

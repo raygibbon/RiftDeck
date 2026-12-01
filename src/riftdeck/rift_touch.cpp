@@ -61,6 +61,7 @@
 #include "c_buttons.h"
 #include "printf.h"
 #include "c_cvars.h"
+#include "c_dispatch.h"
 #include "d_buttons.h"
 #include "d_eventbase.h"
 #include "i_time.h"
@@ -116,6 +117,7 @@ TOUCH_POSITION(next, .810f, .180f)
 TOUCH_POSITION(pause, .960f, .100f)
 TOUCH_POSITION(menu, .960f, .230f)
 TOUCH_POSITION(strafe, .150f, .370f)
+TOUCH_POSITION(visibility, .500f, .100f)
 #undef TOUCH_POSITION
 #define TOUCH_STYLE(name) \
     CVAR(Float, touch_##name##_scale, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
@@ -124,6 +126,7 @@ TOUCH_POSITION(strafe, .150f, .370f)
 TOUCH_STYLE(move) TOUCH_STYLE(fire) TOUCH_STYLE(altfire) TOUCH_STYLE(use)
 TOUCH_STYLE(jump) TOUCH_STYLE(crouch) TOUCH_STYLE(prev) TOUCH_STYLE(next)
 TOUCH_STYLE(pause) TOUCH_STYLE(menu) TOUCH_STYLE(strafe)
+TOUCH_STYLE(visibility)
 #undef TOUCH_STYLE
 
 
@@ -145,6 +148,7 @@ enum TouchRole
 	ROLE_PAUSE,       // pause
 	ROLE_MENU,        // menu_main
 	ROLE_STRAFE,      // independent horizontal analogue strafe bar
+	ROLE_VISIBILITY,  // show or hide gameplay controls
 	ROLE_SWIPE,       // implicit swipe-to-aim surface (never drawn)
 	ROLE_MENU_DPAD,
 	ROLE_MENU_CONFIRM,
@@ -169,6 +173,7 @@ static const int RoleKey[NUM_ROLES] = {
 	KEY_PAD_GUIDE,      // PAUSE      -> pause
 	KEY_PAD_START,      // MENU       -> menu_main
 	0,                  // STRAFE analogue
+	0,                  // VISIBILITY
 	0,                  // SWIPE
 	0,                  // menu direction handled separately
 	KEY_PAD_A,
@@ -198,6 +203,7 @@ static const ControlLayout g_layout[NUM_ROLES] = {
 	{0.960f, 0.100f, 0.050f, 1.0f},         // PAUSE
 	{0.960f, 0.230f, 0.050f, 1.0f},         // MENU
 	{0.150f, 0.370f, 0.090f, 1.0f},         // STRAFE
+	{0.500f, 0.100f, 0.050f, 1.0f},         // VISIBILITY
 	{0,0,0,1},                              // SWIPE
 	{0,0,0,1}, {0,0,0,1}, {0,0,0,1},       // dedicated menu controller
 };
@@ -220,6 +226,7 @@ static ControlLayout ControlForRole(int role)
 		TOUCH_ROLE_POSITION(ROLE_PAUSE, pause)
 		TOUCH_ROLE_POSITION(ROLE_MENU, menu)
 		TOUCH_ROLE_POSITION(ROLE_STRAFE, strafe)
+		TOUCH_ROLE_POSITION(ROLE_VISIBILITY, visibility)
 		default: break;
 	}
 #undef TOUCH_ROLE_POSITION
@@ -240,6 +247,7 @@ static float ControlOpacity(int role)
 		TOUCH_ROLE_OPACITY(ROLE_WEAPON_PREV, prev) TOUCH_ROLE_OPACITY(ROLE_WEAPON_NEXT, next)
 		TOUCH_ROLE_OPACITY(ROLE_PAUSE, pause) TOUCH_ROLE_OPACITY(ROLE_MENU, menu)
 		TOUCH_ROLE_OPACITY(ROLE_STRAFE, strafe)
+		TOUCH_ROLE_OPACITY(ROLE_VISIBILITY, visibility)
 		default: break;
 	}
 #undef TOUCH_ROLE_OPACITY
@@ -256,6 +264,7 @@ static bool ControlEnabled(int role)
 		TOUCH_ROLE_ENABLED(ROLE_WEAPON_PREV, prev) TOUCH_ROLE_ENABLED(ROLE_WEAPON_NEXT, next)
 		TOUCH_ROLE_ENABLED(ROLE_PAUSE, pause) TOUCH_ROLE_ENABLED(ROLE_MENU, menu)
 		TOUCH_ROLE_ENABLED(ROLE_STRAFE, strafe)
+		TOUCH_ROLE_ENABLED(ROLE_VISIBILITY, visibility)
 		default: return true;
 	}
 #undef TOUCH_ROLE_ENABLED
@@ -668,8 +677,11 @@ void SetControllerCount(unsigned count)
 {
 	if (g_controllerCount == count) return;
 	bool was = Visible();
+	bool lostLastController = g_controllerCount > 0 && count == 0;
 	g_controllerCount = count;
 	rd_overlay_controller_count(&g_controllerActivity, count);
+	if (lostLastController && touch_visibility == 2 && !ControlEnabled(ROLE_VISIBILITY))
+		touch_visibility = 1; // Restore access if the hidden toggle cannot be used.
 	if (was != Visible()) ClearAll(); // automatic hide / restore
 }
 
@@ -707,6 +719,17 @@ void FingerDown(FingerID id, float nx, float ny)
 {
 	Trace("down", id, 0, nx, ny);
 	bool menu = g_context == RD_CONTEXT_MENU;
+	if (!menu && g_context == RD_CONTEXT_GAMEPLAY && touch_enabled && ControlEnabled(ROLE_VISIBILITY) &&
+		nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1)
+	{
+		float px, py; WindowToScreen(nx, ny, px, py);
+		if (Inside(ROLE_VISIBILITY, px, py))
+		{
+			touch_visibility = Visible() ? 2 : 1;
+			ClearAll();
+			return;
+		}
+	}
 	if (!menu && g_context == RD_CONTEXT_GAMEPLAY && nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1)
 		rd_overlay_touch_activity(&g_controllerActivity);
 	if (!menu && !rd_overlay_gameplay_allowed(g_context, touch_enabled, touch_visibility, ActiveControllers())) return;
@@ -1023,13 +1046,14 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press
 		AddFilledCircle(d, cx + g_strafe*.4f*r, cy, h*.22f, sc, sa);
 		return;
 	}
-	if (touch_skin != 1 || role == ROLE_MOVE) AddFilledCircle(d, cx, cy, r, fill, aFill);
+	if ((touch_skin != 1 && role != ROLE_VISIBILITY) || role == ROLE_MOVE) AddFilledCircle(d, cx, cy, r, fill, aFill);
 	AddCircleOutline(d, cx, cy, r, sc, sa);
-	if (touch_skin == 1 && role != ROLE_MOVE)
+	if ((touch_skin == 1 && role != ROLE_MOVE) || role == ROLE_VISIBILITY)
 	{
 		int icon = role == ROLE_FIRE ? 0 : role == ROLE_ALTFIRE ? 1 : role == ROLE_USE ? 2 :
 			role == ROLE_JUMP ? 4 : role == ROLE_CROUCH ? 5 : role == ROLE_WEAPON_PREV ? 7 :
-			role == ROLE_WEAPON_NEXT ? 8 : role == ROLE_PAUSE ? 11 : role == ROLE_MENU ? 12 : -1;
+			role == ROLE_WEAPON_NEXT ? 8 : role == ROLE_PAUSE ? 11 : role == ROLE_MENU ? 12 :
+			role == ROLE_VISIBILITY ? (Visible() ? 18 : 17) : -1;
 		FGameTexture *atlas = TexMan.GetGameTextureByName("rdtabler");
 		if (icon >= 0 && atlas)
 		{
@@ -1144,7 +1168,7 @@ void Draw(F2DDrawer *drawer)
 		return;
 	}
 	if (!touch_enabled) return;
-	if (!Visible()) return;
+	bool visible = Visible();
 
 	float opacity = Clampf(touch_opacity, 0.0f, 1.0f);
 	static float press[NUM_ROLES] = {};
@@ -1153,8 +1177,9 @@ void Draw(F2DDrawer *drawer)
 	float dt = previous && now >= previous ? Clampf((float)(now - previous) / 1000.0f, 0.0f, 0.1f) : 0.016f;
 	previous = now;
 	float blend = 1.0f - expf(-12.0f * dt);
-	for (int role = 1; role <= ROLE_STRAFE; ++role)
+	for (int role = 1; role <= ROLE_VISIBILITY; ++role)
 	{
+		if (!visible && role != ROLE_VISIBILITY) { press[role] = 0.0f; continue; }
 		if (!ControlEnabled(role)) { press[role] = 0.0f; continue; }
 		float target = RoleHeld((TouchRole)role) ? 1.0f : 0.0f;
 		press[role] += (target - press[role]) * blend;
@@ -1163,3 +1188,11 @@ void Draw(F2DDrawer *drawer)
 }
 
 } // namespace RiftDeckTouch
+
+// Optional controller or keyboard binding: bind <key> rift_toggle_overlay.
+// No controller button is reserved by default.
+CCMD(rift_toggle_overlay)
+{
+	touch_visibility = RiftDeckTouch::Visible() ? 2 : 1;
+	RiftDeckTouch::ClearAll();
+}

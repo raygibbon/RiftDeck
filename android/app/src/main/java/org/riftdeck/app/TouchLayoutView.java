@@ -23,7 +23,7 @@ final class TouchLayoutView extends View {
     private final Bitmap atlas;
     interface SelectionListener { void onSelected(int index); }
     private SelectionListener selectionListener;
-    private static final float[] RADII = {.125f, .085f, .070f, .070f, .062f, .062f, .050f, .050f, .050f, .050f, .090f};
+    private static final float[] RADII = {.125f, .085f, .070f, .070f, .062f, .062f, .050f, .050f, .050f, .050f, .090f, .050f};
     TouchLayoutView(Context context, TouchLayout layout) { super(context); this.layout = layout; atlas = BitmapFactory.decodeResource(context.getResources(), R.drawable.rdtabler); }
     void setSkin(int value) { skin = value == 1 ? 1 : 0; invalidate(); }
     void setSelectionListener(SelectionListener listener) { selectionListener = listener; }
@@ -35,13 +35,22 @@ final class TouchLayoutView extends View {
     void setPreviewOpacity(int opacity) { previewOpacity = Math.max(5, Math.min(100, opacity)); invalidate(); }
     void setPreviewSize(int size) { previewSize = Math.max(50, Math.min(200, size)) / 100f; invalidate(); }
     private float[] geometry(float w, float h) {
-        float[] values = new float[TouchLayout.NAMES.length * 4];
-        for (int i = 0; i < TouchLayout.NAMES.length; i++) {
+        int count = TouchLayout.NAMES.length - 1;
+        float[] values = new float[count * 4];
+        for (int i = 0; i < count; i++) {
             values[i*4] = TouchLayout.clamp(layout.x[i]) / 1000f;
             values[i*4+1] = TouchLayout.clamp(layout.y[i]) / 1000f;
             values[i*4+2] = RADII[i]; values[i*4+3] = Math.max(50, Math.min(200, layout.scale[i])) / 100f;
         }
-        return NativeLaunch.touchCircles(values, w, h, previewSize);
+        float[] base = NativeLaunch.touchCircles(values, w, h, previewSize);
+        if (base == null) return null;
+        float[] circles = java.util.Arrays.copyOf(base, TouchLayout.NAMES.length * 3);
+        float unit = base[2] / (RADII[0] * values[3]);
+        float r = Math.min(unit * RADII[count] * Math.max(50, Math.min(200, layout.scale[count])) / 100f, Math.min(w, h) * .5f);
+        circles[count*3] = Math.max(r, Math.min(w-r, TouchLayout.clamp(layout.x[count]) * w / 1000f));
+        circles[count*3+1] = Math.max(r, Math.min(h-r, TouchLayout.clamp(layout.y[count]) * h / 1000f));
+        circles[count*3+2] = r;
+        return circles;
     }
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getSize(widthSpec);
@@ -66,7 +75,7 @@ final class TouchLayoutView extends View {
                 paint.setColor(Color.argb(alpha, 225, 235, 240)); paint.setStyle(Paint.Style.STROKE);
                 canvas.drawCircle(x, y, r * .24f, paint);
             } else if (skin == 1 && atlas != null && i != 10) {
-                int[] icons = {-1, 0, 1, 2, 4, 5, 7, 8, 11, 12, -1};
+                int[] icons = {-1, 0, 1, 2, 4, 5, 7, 8, 11, 12, -1, 18};
                 int icon = icons[i]; float size = r * 1.1f;
                 paint.setColor(Color.WHITE); paint.setAlpha(alpha);
                 canvas.drawBitmap(atlas, new Rect((icon % 5) * 96, (icon / 5) * 96, (icon % 5 + 1) * 96, (icon / 5 + 1) * 96),
