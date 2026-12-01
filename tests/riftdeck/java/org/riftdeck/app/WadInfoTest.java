@@ -34,7 +34,8 @@ public final class WadInfoTest {
         File doom = wad(dir,"DOOM.WAD","IWAD",new String[]{"E1M1","E2M1","E3M1","E4M2"},false);
         File doom2 = wad(dir,"DOOM2.WAD","IWAD",new String[]{"MAP01"},false);
         if (WadInfo.read(doom).size != doom.length() || WadInfo.read(doom2).size != doom2.length()) throw new AssertionError();
-        WadInfo.read(wad(dir,"pwad.wad","PWAD",new String[]{"MAP01"},false));
+        if (!WadInfo.read(wad(dir,"pwad.wad","PWAD",new String[]{"MAP01"},false)).needsBase) throw new AssertionError("mod needs a base game");
+        if (WadInfo.read(wad(dir,"standalone.wad","PWAD",new String[]{"PLAYPAL"},false)).needsBase) throw new AssertionError("standalone palette rejected");
         rejects(wad(dir,"broken.wad","IWAD",new String[]{"MAP01"},true));
         WadInfo.read(wad(dir,"unknown.wad","IWAD",new String[]{"OTHER"},false));
         WadInfo.read(wad(dir,"empty.wad","PWAD",new String[]{},false));

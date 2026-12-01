@@ -77,6 +77,8 @@ CVAR(Float, touch_scale, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)       // global
 CVAR(Float, touch_size, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)        // per-button size multiplier
 CVAR(Float, touch_sensitivity, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) // swipe aim sensitivity
 CVAR(Float, touch_deadzone, 0.15f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)   // stick radial deadzone 0..0.85
+CVAR(Int, touch_move_mode, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) // 0 classic turn, 1 modern strafe
+CVAR(Float, touch_turn_speed, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 // Normalized control centers, persisted by UZDoom and editable in the launcher.
 #define TOUCH_POSITION(name, x, y) \
     CVAR(Float, touch_##name##_x, x, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
@@ -91,6 +93,7 @@ TOUCH_POSITION(prev, .240f, .880f)
 TOUCH_POSITION(next, .340f, .880f)
 TOUCH_POSITION(pause, .960f, .120f)
 TOUCH_POSITION(menu, .960f, .260f)
+TOUCH_POSITION(strafe, .560f, .880f)
 #undef TOUCH_POSITION
 
 
@@ -111,6 +114,7 @@ enum TouchRole
 	ROLE_WEAPON_NEXT, // weapnext
 	ROLE_PAUSE,       // pause
 	ROLE_MENU,        // menu_main
+	ROLE_STRAFE,      // hold to temporarily strafe in classic mode
 	ROLE_SWIPE,       // implicit swipe-to-aim surface (never drawn)
 	NUM_ROLES
 };
@@ -131,6 +135,7 @@ static const int RoleKey[NUM_ROLES] = {
 	KEY_PAD_RSHOULDER,  // WEAPON_NEXT-> weapnext
 	KEY_PAD_GUIDE,      // PAUSE      -> pause
 	KEY_PAD_START,      // MENU       -> menu_main
+	0,                  // STRAFE modifier
 	0,                  // SWIPE
 };
 
@@ -156,6 +161,7 @@ static const ControlLayout g_layout[NUM_ROLES] = {
 	{0.340f, 0.880f, 0.050f, 1.0f},         // WEAPON_NEXT
 	{0.960f, 0.120f, 0.050f, 1.0f},         // PAUSE
 	{0.960f, 0.260f, 0.050f, 1.0f},         // MENU
+	{0.560f, 0.880f, 0.050f, 1.0f},         // STRAFE
 	{0,0,0,1},                              // SWIPE
 };
 
@@ -176,6 +182,7 @@ static ControlLayout ControlForRole(int role)
 		TOUCH_ROLE_POSITION(ROLE_WEAPON_NEXT, next)
 		TOUCH_ROLE_POSITION(ROLE_PAUSE, pause)
 		TOUCH_ROLE_POSITION(ROLE_MENU, menu)
+		TOUCH_ROLE_POSITION(ROLE_STRAFE, strafe)
 		default: break;
 	}
 #undef TOUCH_ROLE_POSITION
@@ -283,7 +290,7 @@ static float Unit()
 	static float oldX = -1, oldY = -1, oldW = -1, oldH = -1, oldRequested = -1, fitted = 0;
 	static RiftTouchLayout previous[NUM_ROLES] = {};
 	RiftTouchLayout layouts[NUM_ROLES]; int n = 0; bool changed = false;
-	for (int i = 1; i <= ROLE_MENU; ++i)
+	for (int i = 1; i <= ROLE_STRAFE; ++i)
 	{
 		ControlLayout L = ControlForRole(i);
 		layouts[n] = {L.fx, L.fy, L.radius, L.scale};
@@ -321,7 +328,7 @@ bool LayoutValid()
 {
 	RiftTouchCircle circles[NUM_ROLES];
 	int n = 0;
-	for (int i = 1; i <= ROLE_MENU; ++i) Centre((TouchRole)i, circles[n].x, circles[n].y, circles[n].r), ++n;
+	for (int i = 1; i <= ROLE_STRAFE; ++i) Centre((TouchRole)i, circles[n].x, circles[n].y, circles[n].r), ++n;
 	return RiftTouchLayoutValid(circles, n) != 0;
 }
 
@@ -441,12 +448,10 @@ static void ApplyStick()
 
 	g_analogX = side; g_analogY = fwd;
 
-	// digital threshold on the CLEANED magnitude (UZDoom physical-pad style)
-	bool digital = stick.digital;
-	SetKey(KEY_PAD_LTHUMB_UP, digital && fwd >= STICK_DIGITAL);
-	SetKey(KEY_PAD_LTHUMB_DOWN, digital && fwd <= -STICK_DIGITAL);
-	SetKey(KEY_PAD_LTHUMB_LEFT, digital && side <= -STICK_DIGITAL);
-	SetKey(KEY_PAD_LTHUMB_RIGHT, digital && side >= STICK_DIGITAL);
+	// Gameplay movement is analog only. Digital edges are for menu navigation;
+	// emitting them here as well can duplicate movement or stick when modes change.
+	SetKey(KEY_PAD_LTHUMB_UP, false); SetKey(KEY_PAD_LTHUMB_DOWN, false);
+	SetKey(KEY_PAD_LTHUMB_LEFT, false); SetKey(KEY_PAD_LTHUMB_RIGHT, false);
 }
 
 // ----------------------------------------------------------------------
@@ -458,7 +463,7 @@ static TouchRole Pick(float px, float py)
 {
 	static const TouchRole order[] = {
 		ROLE_FIRE, ROLE_ALTFIRE, ROLE_USE, ROLE_JUMP, ROLE_CROUCH,
-		ROLE_WEAPON_PREV, ROLE_WEAPON_NEXT, ROLE_PAUSE, ROLE_MENU, ROLE_MOVE
+		ROLE_WEAPON_PREV, ROLE_WEAPON_NEXT, ROLE_PAUSE, ROLE_MENU, ROLE_STRAFE, ROLE_MOVE
 	};
 	for (unsigned i = 0; i < sizeof(order) / sizeof(order[0]); ++i)
 		if (Inside(order[i], px, py)) return order[i];
@@ -700,9 +705,15 @@ void Pump()
 void AddAxes(float *axes)
 {
 	if (!axes || !touch_enabled || !Visible() || g_menuMode) return;
-	// merge into physical controller values without overwriting
-	axes[AXIS_CODE_PAD_LTHUMB_RIGHT] += g_analogX > 0.0f ? g_analogX : 0.0f;
-	axes[AXIS_CODE_PAD_LTHUMB_LEFT]  += g_analogX < 0.0f ? -g_analogX : 0.0f;
+	// Classic uses the normal right-stick yaw bindings; modern uses the left
+	// stick strafe bindings. Polling every tic keeps a stationary hold active.
+	float horizontal = g_analogX;
+	bool strafe = touch_move_mode == 1 || RoleHeld(ROLE_STRAFE);
+	if (!strafe) horizontal *= Clampf(touch_turn_speed, 0.05f, 4.0f);
+	int right = strafe ? AXIS_CODE_PAD_LTHUMB_RIGHT : AXIS_CODE_PAD_RTHUMB_RIGHT;
+	int left = strafe ? AXIS_CODE_PAD_LTHUMB_LEFT : AXIS_CODE_PAD_RTHUMB_LEFT;
+	axes[right] += horizontal > 0.0f ? horizontal : 0.0f;
+	axes[left] += horizontal < 0.0f ? -horizontal : 0.0f;
 	axes[AXIS_CODE_PAD_LTHUMB_DOWN]  += g_analogY < 0.0f ? -g_analogY : 0.0f; // forward=+Y
 	axes[AXIS_CODE_PAD_LTHUMB_UP]    += g_analogY > 0.0f ? g_analogY : 0.0f;
 }
@@ -849,6 +860,13 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity)
 		AddLineC(d, cx - 0.35f*r, cy, cx + 0.35f*r, cy, sc, sa);
 		AddLineC(d, cx - 0.35f*r, cy + 0.26f*r, cx + 0.35f*r, cy + 0.26f*r, sc, sa);
 		break;
+	case ROLE_STRAFE:
+		AddLineC(d, cx - 0.45f*r, cy, cx + 0.45f*r, cy, sc, sa);
+		AddLineC(d, cx - 0.45f*r, cy, cx - 0.20f*r, cy - 0.25f*r, sc, sa);
+		AddLineC(d, cx - 0.45f*r, cy, cx - 0.20f*r, cy + 0.25f*r, sc, sa);
+		AddLineC(d, cx + 0.45f*r, cy, cx + 0.20f*r, cy - 0.25f*r, sc, sa);
+		AddLineC(d, cx + 0.45f*r, cy, cx + 0.20f*r, cy + 0.25f*r, sc, sa);
+		break;
 	default: break;
 	}
 }
@@ -859,7 +877,7 @@ void Draw(F2DDrawer *drawer)
 	if (!Visible()) return;
 
 	float opacity = Clampf(touch_opacity, 0.0f, 1.0f);
-	for (int role = 1; role <= ROLE_MENU; ++role)
+	for (int role = 1; role <= ROLE_STRAFE; ++role)
 		DrawControl(drawer, (TouchRole)role, opacity);
 }
 

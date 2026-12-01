@@ -13,7 +13,9 @@ import java.util.zip.ZipFile;
 final class WadInfo {
     final String name;
     final long size;
-    private WadInfo(String name, long size) { this.name = name; this.size = size; }
+    final boolean needsBase;
+    private WadInfo(String name, long size) { this(name, size, false); }
+    private WadInfo(String name, long size, boolean needsBase) { this.name = name; this.size = size; this.needsBase = needsBase; }
     private static long littleInt(RandomAccessFile f) throws IOException {
         return Integer.toUnsignedLong(Integer.reverseBytes(f.readInt()));
     }
@@ -32,6 +34,7 @@ final class WadInfo {
         if (!lower.endsWith(".wad") && !lower.endsWith(".iwad")) throw new IOException("Unsupported game file type");
         long size = file.length();
         if (size < 12 || size > 0xffffffffL) throw new IOException("Invalid WAD file size");
+        boolean needsBase;
         try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
             byte[] magic = new byte[4]; in.readFully(magic);
             String signature = new String(magic, StandardCharsets.US_ASCII);
@@ -41,13 +44,18 @@ final class WadInfo {
             if (count > 2000000 || directory > size || count > (size - directory) / 16)
                 throw new IOException("WAD directory is outside the file");
             in.seek(directory);
+            boolean hasPalette = false, hasIwadInfo = false;
             for (long i = 0; i < count; i++) {
                 long offset = littleInt(in), length = littleInt(in);
                 byte[] raw = new byte[8]; in.readFully(raw);
                 if (offset > size || length > size - offset) throw new IOException("WAD lump is outside the file");
+                String lump = new String(raw, StandardCharsets.US_ASCII).replace("\0", "").toUpperCase(Locale.ROOT);
+                if (lump.equals("PLAYPAL")) hasPalette = true;
+                if (lump.equals("IWADINFO")) hasIwadInfo = true;
             }
+            needsBase = signature.equals("PWAD") && !hasPalette && !hasIwadInfo;
         }
-        return new WadInfo("Game (identified by UZDoom)", size);
+        return new WadInfo(needsBase ? "Mod (requires base game)" : "Game (identified by UZDoom)", size, needsBase);
     }
     private static WadInfo readZip(File file) throws IOException {
         long total = 0; int count = 0;

@@ -30,7 +30,7 @@ import java.util.UUID;
 
 /** App-private game library; originals remain in the user's document provider. */
 public final class LauncherActivity extends Activity {
-    private static final int SELECT_FOLDER = 0x5244, SELECT_FILES = 0x5245, SELECT_MODS = 0x5246, IMPORT_PACK = 0x5247, EXPORT_PACK = 0x5248;
+    private static final int SELECT_FOLDER = 0x5244, SELECT_FILES = 0x5245, SELECT_MODS = 0x5246, IMPORT_PACK = 0x5247, EXPORT_PACK = 0x5248, RUN_GAME = 0x5249;
     private static final String TAG = "RiftDeck";
     private final ArrayList<ManagedGames.Game> games = new ArrayList<>();
     private TextView status;
@@ -38,6 +38,7 @@ public final class LauncherActivity extends Activity {
     private Button folder, rescan, files, modImport, modSelect, packButton, profileSettings, touchSettings, editLayout, play, cancel;
     private final AtomicBoolean cancelImport = new AtomicBoolean();
     private boolean busy;
+    private boolean gameStarting;
     private String pendingExport;
     private File library() { return new File(getFilesDir(), "iwads"); }
     private File modLibrary() { return new File(getFilesDir(), "mods"); }
@@ -45,6 +46,7 @@ public final class LauncherActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         if (state != null) pendingExport = state.getString("pending_export");
+        if (state != null) { gameStarting = state.getBoolean("game_starting"); busy = gameStarting; }
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(24 * getResources().getDisplayMetrics().density);
@@ -197,6 +199,13 @@ public final class LauncherActivity extends Activity {
         SeekBar opacity = settingSlider(panel, "Opacity", 5, 100, prefs.getInt("touch.opacity", 55));
         SeekBar size = settingSlider(panel, "Control size", 50, 200, prefs.getInt("touch.size", 100));
         SeekBar sensitivity = settingSlider(panel, "Aim sensitivity", 5, 400, prefs.getInt("touch.sensitivity", 100));
+        SeekBar turnSpeed = settingSlider(panel, "Turn speed", 5, 400, prefs.getInt("touch.turn_speed", 100));
+        SeekBar deadzone = settingSlider(panel, "Stick deadzone", 0, 85, prefs.getInt("touch.deadzone", 15));
+        TextView modeTitle = new TextView(this); modeTitle.setText("Movement mode"); panel.addView(modeTitle);
+        Spinner mode = new Spinner(this);
+        mode.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"Classic: move and turn", "Modern: move and strafe"}));
+        mode.setSelection(Math.max(0, Math.min(1, prefs.getInt("touch.mode", 0)))); panel.addView(mode);
         TextView title = new TextView(this); title.setText("Overlay visibility"); panel.addView(title);
         Spinner visibility = new Spinner(this);
         visibility.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
@@ -207,9 +216,12 @@ public final class LauncherActivity extends Activity {
             .setPositiveButton("Save", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
                 .putInt("touch.opacity", opacity.getProgress() + 5).putInt("touch.size", size.getProgress() + 50)
                 .putInt("touch.sensitivity", sensitivity.getProgress() + 5)
+                .putInt("touch.turn_speed", turnSpeed.getProgress() + 5).putInt("touch.deadzone", deadzone.getProgress())
+                .putInt("touch.mode", mode.getSelectedItemPosition())
                 .putInt("touch.visibility", visibility.getSelectedItemPosition()).apply())
             .setNeutralButton("Restore defaults", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
                 .putInt("touch.opacity", 55).putInt("touch.size", 100).putInt("touch.sensitivity", 100)
+                .putInt("touch.turn_speed", 100).putInt("touch.deadzone", 15).putInt("touch.mode", 0)
                 .putInt("touch.visibility", 0).apply())
             .setNegativeButton("Cancel", null).show();
     }
@@ -243,7 +255,8 @@ public final class LauncherActivity extends Activity {
         ArrayList<String> args = new ArrayList<>();
         if (prefs.getBoolean("touch.configured", false)) java.util.Collections.addAll(args,
             TouchOptions.arguments(prefs.getInt("touch.opacity", 55), prefs.getInt("touch.size", 100),
-                prefs.getInt("touch.sensitivity", 100), prefs.getInt("touch.visibility", 0)));
+                prefs.getInt("touch.sensitivity", 100), prefs.getInt("touch.visibility", 0),
+                prefs.getInt("touch.mode", 0), prefs.getInt("touch.turn_speed", 100), prefs.getInt("touch.deadzone", 15)));
         if (prefs.getBoolean("layout.configured", false)) java.util.Collections.addAll(args, loadTouchLayout().arguments());
         return args.toArray(new String[0]);
     }
@@ -427,21 +440,38 @@ public final class LauncherActivity extends Activity {
         int selected = selector.getSelectedItemPosition();
         if (busy || selected < 0 || selected >= games.size()) return;
         ManagedGames.Game game = games.get(selected);
+        if (game.info.needsBase) {
+            showGames("This WAD appears to be a mod and needs a base game. Import it as a mod and select a base game.");
+            return;
+        }
         ArrayList<String> requestedMods = selectedMods(game);
         String packId = currentPack(game);
         String[] touchOptions = touchArguments();
         String[] profileOptions = profileArguments(game);
+        String session = UUID.randomUUID().toString();
+        Log.i(TAG, "session=" + session + " phase=PREPARING iwad_sha256=" + game.hash);
         busy = true; showGames("Preparing " + game.info.name + "…"); cancel.setEnabled(false);
         new Thread(() -> {
             String error = null; ArrayList<String> modPaths = new ArrayList<>(); File profile = new File(getFilesDir(), "profiles/" + ModSelection.packProfileId(game.hash, requestedMods, packId));
             File saves = new File(profile, "saves"), config = new File(profile, "uzdoom.ini");
-            try {
+            try (EngineLock engineLock = EngineLock.acquire(getFilesDir(), 15000)) {
                 if (!saves.isDirectory() && !saves.mkdirs()) throw new IOException("Cannot create save directory");
                 File oldConfig = new File(getFilesDir(), "uzdoom.ini");
                 if (!config.exists() && oldConfig.isFile()) try (InputStream in = new FileInputStream(oldConfig)) { AtomicFiles.copy(in, config); }
-                for (String name : getAssets().list("engine")) {
+                String[] resources = getAssets().list("engine");
+                if (resources == null) throw new IOException("Engine resources are missing from the APK");
+                java.util.List<String> names = java.util.Arrays.asList(resources);
+                for (String required : new String[]{"uzdoom.pk3", "game_support.pk3", "lights.pk3", "uzdoom.sf2"})
+                    if (!names.contains(required)) throw new IOException("Missing engine resource: " + required);
+                for (String name : resources) {
+                    if (!name.matches("[A-Za-z0-9_.-]+")) throw new IOException("Invalid engine resource name");
                     File target = new File(getFilesDir(), name);
-                    try (InputStream in = getAssets().open("engine/" + name)) { AtomicFiles.copy(in, target); }
+                    String expected;
+                    try (InputStream in = getAssets().open("engine/" + name)) { expected = ManagedGames.hash(in); }
+                    if (!target.isFile() || !expected.equals(ManagedGames.hash(target))) {
+                        try (InputStream in = getAssets().open("engine/" + name)) { AtomicFiles.copy(in, target); }
+                        if (!expected.equals(ManagedGames.hash(target))) throw new IOException("Engine resource checksum mismatch: " + name);
+                    }
                 }
                 if (!game.hash.equals(ManagedGames.hash(game.wad))) throw new IOException("Game checksum changed; reimport it");
                 WadInfo.read(game.wad);
@@ -457,13 +487,17 @@ public final class LauncherActivity extends Activity {
             final String problem = error;
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
-                busy = false; showGames(problem == null ? "Choose a game to play." : "Cannot prepare game: " + problem);
+                busy = false; showGames(problem == null ? "Starting game…" : "Cannot prepare game: " + problem);
                 if (problem == null) {
+                    Log.i(TAG, "session=" + session + " phase=STARTING iwad_sha256=" + game.hash);
                     Log.i(TAG, "Launching " + game.wad.getName() + ", " + game.info.size + " bytes; preliminary identification " + game.info.name + "; arguments -iwad <selected> -config <profile> -savedir <profile> +vid_preferbackend 2");
                     Intent intent = new Intent(this, GameActivity.class).putExtra("iwad", game.wad.getAbsolutePath())
                         .putExtra("config", config.getAbsolutePath()).putExtra("saves", saves.getAbsolutePath())
-                        .putExtra("mods", modPaths.toArray(new String[0])).putExtra("touch_options", touchOptions).putExtra("profile_options", profileOptions);
-                    startActivity(intent);
+                        .putExtra("mods", modPaths.toArray(new String[0])).putExtra("touch_options", touchOptions).putExtra("profile_options", profileOptions)
+                        .putExtra("session", session);
+                    gameStarting = true; busy = true; showGames("Game is running or starting…");
+                    try { startActivityForResult(intent, RUN_GAME); }
+                    catch (RuntimeException e) { gameStarting = false; busy = false; showGames("Cannot start game: " + message(e)); }
                 }
             });
         }, "game-prepare").start();
@@ -471,6 +505,7 @@ public final class LauncherActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         if (pendingExport != null) out.putString("pending_export", pendingExport);
+        out.putBoolean("game_starting", gameStarting);
     }
     @Override protected void onDestroy() {
         cancelImport.set(true);
@@ -478,6 +513,11 @@ public final class LauncherActivity extends Activity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == RUN_GAME) {
+            gameStarting = false; busy = false;
+            showGames("Game closed. You can select a game to play again.");
+            return;
+        }
         if (result != RESULT_OK || data == null) { if (request == EXPORT_PACK) pendingExport = null; return; }
         if (request == IMPORT_PACK && data.getData() != null) { importManifest(data.getData()); return; }
         if (request == EXPORT_PACK && data.getData() != null) {

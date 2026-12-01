@@ -28,10 +28,11 @@ yet provide a complete save/profile export or a verified upgrade migration, so
 retain original game files and do not rely on a debug build as the only copy of
 important saves.
 
-In a game, the left stick moves forward, backward and sideways. To turn, place
-another finger on an empty area of the screen and swipe left or right; a touch
-that starts on a button operates that button instead. Aim sensitivity and the
-button layout can be adjusted in the launcher touch settings.
+By default, the left stick moves forward and backward and turns left and right.
+Hold the button marked with a horizontal double arrow to strafe with the stick.
+You can also swipe an empty screen area to aim. In the launcher touch settings,
+Modern mode changes the stick to forward/backward and strafe; turn speed, swipe
+sensitivity, deadzone and button positions are adjustable.
 
 The **Game packs** menu can export and import a small TOML manifest containing
 the pack name and SHA-256 identities of the base game and ordered mods. It does

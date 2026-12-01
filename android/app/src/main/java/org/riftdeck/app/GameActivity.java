@@ -13,6 +13,23 @@ import org.libsdl.app.SDLActivity;
  * synthetic touch->mouse events are disabled/filtered natively.
  */
 public final class GameActivity extends SDLActivity {
+    // Keep the cross-process lock alive until this dedicated engine process
+    // exits; a fresh native process is required for every engine session.
+    private EngineLock engineLock;
+    private String session;
+    @Override protected void onCreate(Bundle state) {
+        try { engineLock = EngineLock.acquire(getFilesDir(), 1000); }
+        catch (java.io.IOException e) { throw new IllegalStateException("Cannot start engine: " + e.getMessage(), e); }
+        session = getIntent().getStringExtra("session");
+        android.util.Log.i("RiftDeck", "session=" + session + " phase=INITIALIZING pid=" + android.os.Process.myPid());
+        super.onCreate(state);
+    }
+    @Override protected void onDestroy() {
+        android.util.Log.i("RiftDeck", "session=" + session + " phase=STOPPING pid=" + android.os.Process.myPid());
+        super.onDestroy();
+        android.util.Log.i("RiftDeck", "session=" + session + " phase=EXITED pid=" + android.os.Process.myPid());
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
     @Override public void setOrientationBis(int w, int h, boolean resizable, String hint) {
         super.setOrientationBis(w, h, resizable, "LandscapeLeft LandscapeRight");
     }

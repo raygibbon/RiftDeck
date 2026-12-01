@@ -30,8 +30,11 @@ final class ManagedGames {
         return out.toString();
     }
     static String hash(File file) throws IOException {
+        try (InputStream in = new FileInputStream(file)) { return hash(in); }
+    }
+    static String hash(InputStream in) throws IOException {
         MessageDigest hash = digest(); byte[] buf = new byte[65536]; int n;
-        try (InputStream in = new FileInputStream(file)) { while ((n = in.read(buf)) != -1) hash.update(buf, 0, n); }
+        while ((n = in.read(buf)) != -1) hash.update(buf, 0, n);
         return hex(hash.digest());
     }
     static boolean supportedName(String name) {
@@ -107,7 +110,7 @@ final class ManagedGames {
                 try { games.add(new Game(file, mod ? WadInfo.readMod(file, file.getName()) : WadInfo.read(file), dir.getName())); } catch (IOException ignored) { }
             }
         }
-        games.sort(Comparator.comparing(Game::toString));
+        games.sort(Comparator.comparing((Game game) -> game.info.needsBase).thenComparing(Game::toString));
         return games;
     }
 }

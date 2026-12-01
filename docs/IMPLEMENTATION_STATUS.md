@@ -424,3 +424,17 @@ owner to validate actual touchscreen and physical controller gameplay; no
 controller was detected during the investigation. Existing game settings for
 the inspected TNT profile enabled joystick input and bound the right stick to
 left and right turning. Public release and physical acceptance remain open.
+
+Gameplay repair in progress (R1/R2/R7): device logs from the prior build show
+multiple `SDL_main` invocations in one `:engine` PID, followed in one session by
+`GetNumForName: PLAYPAL not found!` and later `Too many open files`. This is
+observed evidence of native session reuse and failure, not proof that every
+reported launch failure shares that cause. The launcher now excludes concurrent
+preparation with an engine-session file lock, and the dedicated engine process
+terminates after SDL shutdown; unchanged engine assets are checksum-verified
+instead of rewritten. Duplicate launch taps are disabled until activity result.
+The default touch stick now maps horizontal input to the right-stick yaw axis,
+while Modern mode maps it to strafe; a held touch modifier provides strafe in
+Classic mode. Existing settings default to Classic, and swipe remains enabled.
+Host regression tests pass. Actual gameplay, startup failure diagnostics,
+process handoff, and the requested 20-cycle device acceptance remain pending.
