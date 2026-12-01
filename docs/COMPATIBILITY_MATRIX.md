@@ -13,7 +13,7 @@ Baseline from implementation ledger at 42eac47576aef45bf69141593860919210e34c7e,
 | Doom rerelease base IWADs | Exact selected base | Not validated | NOT RUN |
 | No Rest for the Living | Compatible Doom II + nerve.wad | Not validated | NOT RUN |
 | Master Levels | Compatible Doom II + appropriate map files | Not validated | NOT RUN |
-| Brutal Doom | Version-specific IWAD + PK3 | User reports import and load with Doom II; music plays, weapon and character effects missing | NOT RUN |
+| Brutal Doom | Doom II + `brutal22test6.pk3` | User reports effects and music audible with APK `409e141c487a4e5cc45f743686162437e6d7eb3d6db900a13e6abf173e048743` on Redmi Pad SE 8.7 | Partial audible check; full gate NOT RUN |
 | Project Brutality | Version-specific IWAD + mods | Not validated | NOT RUN |
 | MyHouse.wad / PK3 | Version-specific Doom II | Not validated | NOT RUN |
 | Ashes 2063 | Follow exact release requirements | Not validated | NOT RUN |
