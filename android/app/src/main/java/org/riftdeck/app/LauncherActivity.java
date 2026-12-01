@@ -30,7 +30,7 @@ public final class LauncherActivity extends Activity {
     private final ArrayList<ManagedGames.Game> games = new ArrayList<>();
     private TextView status;
     private Spinner selector;
-    private Button folder, files, play, cancel;
+    private Button folder, rescan, files, play, cancel;
     private final AtomicBoolean cancelImport = new AtomicBoolean();
     private boolean busy;
     private File library() { return new File(getFilesDir(), "iwads"); }
@@ -50,6 +50,12 @@ public final class LauncherActivity extends Activity {
             catch (Exception e) { showGames("Cannot open folder picker: " + message(e)); }
         });
         layout.addView(folder);
+        rescan = new Button(this); rescan.setText("Rescan saved folder");
+        rescan.setOnClickListener(v -> {
+            String saved = getPreferences(MODE_PRIVATE).getString("game_folder", null);
+            if (saved != null) importSources(Uri.parse(saved), null);
+        });
+        layout.addView(rescan);
         files = new Button(this); files.setText("Import game files");
         files.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -70,6 +76,7 @@ public final class LauncherActivity extends Activity {
     private static String message(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
     private void showGames(String text) {
         status.setText(text); folder.setEnabled(!busy); files.setEnabled(!busy);
+        rescan.setEnabled(!busy && getPreferences(MODE_PRIVATE).contains("game_folder"));
         cancel.setEnabled(busy && !cancelImport.get());
         selector.setEnabled(!busy && !games.isEmpty()); play.setEnabled(!busy && !games.isEmpty());
     }
@@ -176,6 +183,10 @@ public final class LauncherActivity extends Activity {
     private static void copy(InputStream in, FileOutputStream out) throws IOException {
         byte[] buffer = new byte[65536]; int n; while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
     }
+    @Override protected void onDestroy() {
+        cancelImport.set(true);
+        super.onDestroy();
+    }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null) return;
@@ -183,6 +194,7 @@ public final class LauncherActivity extends Activity {
             Uri tree = data.getData();
             try { getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
             catch (SecurityException e) { showGames("Cannot retain folder access: " + message(e)); return; }
+            getPreferences(MODE_PRIVATE).edit().putString("game_folder", tree.toString()).apply();
             importSources(tree, null);
         } else if (request == SELECT_FILES) {
             ArrayList<Uri> uris = new ArrayList<>(); ClipData clip = data.getClipData();
