@@ -15,3 +15,18 @@ References are implementation research, not blanket permission to copy. Record e
 | Local ~/Sync/git/wolf3d-revive | src/platform/touch_overlay.c, touch_tracker.c, virtual_input.c, controller_input.c; Android activity and cart.toml; inspect read-only | R2,R3,R8 |
 
 Wolf3D control source was previously reported GPL-2.0-only; do not copy it into GPLv3 engine components without confirmed compatibility. Reference implementations may differ in version or licence; verify exact API and actual device behavior. Delta Touch proprietary launcher is a behavioral benchmark, not a source dependency. No map editing features are in scope.
+
+### SDL2 Android receiver fix
+
+RiftDeck patch `patches/sdl2/0001-usb-permission-receiver.patch` applies to
+SDL 2.32.10 `5d249570393f7a37e037abf22cd6012a4cc56a71`, file
+`android-project/app/src/main/java/org/libsdl/app/HIDDeviceManager.java` (SDL
+zlib licence). It separates USB system notifications from the app-defined
+permission result and marks the latter non-exported on API 33+. The pinned
+SDL code already makes the permission PendingIntent package-specific on those
+versions. The patch is applied to generated Java staging, not the dependency
+checkout. Android's [receiver guidance](https://developer.android.com/develop/background-work/background-tasks/broadcasts)
+explains why receivers with different exposure requirements should be separated;
+its [Android 14 behavior changes](https://developer.android.com/about/versions/14/behavior-changes-14)
+require explicit exposure for non-system context-registered broadcasts. Device
+USB permission and Bluetooth controller behavior remain unverified.
