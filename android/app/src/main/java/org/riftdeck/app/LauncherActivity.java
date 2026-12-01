@@ -143,6 +143,7 @@ public final class LauncherActivity extends Activity {
             final int section = i; Button b = new Button(this); b.setText(theme.appearance.get("nav_labels", true) ? sections[i] : "");
             b.setContentDescription(sections[i]); b.setMaxLines(2); b.setEllipsize(android.text.TextUtils.TruncateAt.END); b.setPadding(dp(6), dp(4), dp(6), dp(4)); b.setOnClickListener(v -> showSection(section)); styleButton(b, false);
             android.graphics.drawable.Drawable icon = artwork("icons/" + icons[i] + "_glyph");
+            if (icon == null) icon = theme.asset("fallback", "covers/unknown");
             int availableIconWidth = Math.max(dp(16), navWidth - dp(theme.appearance.get("nav_labels", true) ? 72 : 20));
             int iconWidth = Math.min(dp(iconSize), availableIconWidth);
             if (icon != null) { int iconHeight = LauncherLayout.iconHeight(iconWidth, icon.getIntrinsicWidth(), icon.getIntrinsicHeight());

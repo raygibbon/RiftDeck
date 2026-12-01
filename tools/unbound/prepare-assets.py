@@ -36,14 +36,10 @@ with Image.open(SRC / 'RetroGrittyGameUIBadgeSet.png') as im:
         save(badge, 'icons/' + name)
         # The original badges include a label. Crop just the framed pictogram.
         save(badge.crop((7, 58, 210, 252)), 'icons/' + name + '_glyph')
-# Neutral fallback: do not imply the identity or compatibility of unknown content.
-with Image.open(SRC / 'Darkstonetexture.png') as im:
-    fallback = im.convert('RGB').crop((256, 0, 1280, 1024)).resize((256, 256), Image.Resampling.LANCZOS)
-    draw = ImageDraw.Draw(fallback)
-    draw.rectangle((8, 8, 247, 247), outline=(154, 125, 100), width=5)
-    draw.rectangle((23, 102, 232, 153), fill=(20, 16, 15), outline=(194, 162, 131), width=2)
-    draw.text((77, 120), 'UNKNOWN', fill=(240, 222, 200))
-    save(fallback, 'covers/unknown')
+# Unknown games and mods use the supplied Unbound application icon.
+fallback = OUT / 'covers/unknown.png'
+fallback.parent.mkdir(parents=True, exist_ok=True)
+fallback.write_bytes((ROOT / 'assets/unbound/icon.png').read_bytes())
 # Android launcher icon: retain the skull emblem at adaptive-icon safe-zone scale.
 # This deliberately does not use the wide banner as the launcher icon.
 with Image.open(SRC / 'unbound-logo.png') as im:
