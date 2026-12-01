@@ -28,3 +28,21 @@ Desired commands (targets, not claims of current support):
     cart test
 
 No ads SDK or permissions unrelated to gameplay. Keep signing credentials outside version control.
+
+## Current command-test workflow
+
+Cart's existing command-test runner can orchestrate the repository scripts; this
+does not yet implement a native SDL2 Android exporter or external CMake backend.
+With `ANDROID_HOME` and pinned `ANDROID_NDK_HOME` set, run:
+
+```sh
+../cart/build/linux/cart test --name android-apk
+../cart/build/linux/cart test --name android-verify
+../cart/build/linux/cart test --name android-install
+```
+
+`android-verify` inspects an existing APK and does not install it. It checks
+signature, ARM64 libraries, direct ELF dependencies, exports, engine resources,
+source marker and unexpected game-archive filenames. Device execution and
+runtime-loaded libraries require separate tests. `android-install` performs an
+ADB data-preserving upgrade; it must target an authorized device.
