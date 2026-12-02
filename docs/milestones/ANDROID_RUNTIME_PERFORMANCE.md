@@ -1,6 +1,6 @@
 # Android runtime performance investigation
 
-Status: **in progress; not ready for another user capture**. A previous real
+Status: **instrumented capture validated on Freedoom; user-workload investigation in progress**. A previous real
 session did not contain native frames or phase markers. The user has since
 observed that several minutes on the in-engine main menu improve both menu
 responsiveness and subsequent gameplay without entering a level. This makes a
@@ -137,16 +137,16 @@ See [Perfetto Android tracing](https://perfetto.dev/docs/learning-more/android),
 [Android memory summaries](https://developer.android.com/topic/performance/memory/guide/tools-overview).
 No permanent system tracing property was changed.
 
-## Remaining work before a real capture
+## Remaining investigation and limitations
 
-Measure opt-in/disabled overhead, shutdown handling, capture loss and clock
-alignment. Engine/menu events, level load and same-map reload, a manual marker,
+Continue measuring opt-in/disabled overhead, shutdown handling, capture loss and clock
+alignment under the user workload. Engine/menu events, level load and same-map reload, a manual marker,
 and basic frame interval consistency have been observed on a synthetic test.
 Add Vulkan pipeline/cache and texture/resource instrumentation, renderer GPU
 timing where supported, native allocation and finer ZScript profiling, reliable
 process restart and loss reporting, and correlate Perfetto with native timestamps.
-Complete host regression and optimised APK build/verification after changes. Do not ask for another
-manual session until these checks pass.
+The host regression suite and optimised APK build/verification pass for this candidate.
+Actual GPU timing, complete cache-hit/residency accounting and allocation events remain unavailable; do not infer them from zeroes.
 
 Once ready, use a fixed build, device state, DOOM2.WAD, brutal22test6.pk3 and
 identical settings. Record startup and five stationary minutes on the in-engine
@@ -167,8 +167,8 @@ new RelWithDebInfo candidate was installed with `adb install -r`; the pulled
 installed APK matched candidate SHA-256
 `2527ffe9562c8d1674734b2204b0989a2d081e392edd1fb5312dc01d35f0dc26`.
 The native build cache confirms `-O2 -g -DNDEBUG`. This candidate remains installed.
-An isolated Freedoom stationary-menu validation is in progress; it uses the
-test-only configuration and save directory, not the user's profile.
+The isolated Freedoom stationary-menu validation uses the test-only
+configuration and save directory, not the user's profile.
 
 An earlier native run on candidate `bd311edf4a6ce2e78c8a51dde0337ac7ef8fdde86a9cb7dd594656d642642a33`
 recorded five minutes of menu and 11,736 consecutive frames. Its stop
@@ -180,3 +180,28 @@ acknowledgement while the engine remained running. Regression tests now cover
 ordinary sample records and a process-group Ctrl-C. The final APK additionally
 resets counters at each session boundary to avoid attributing earlier work to a
 new recording.
+
+The final candidate produced `/tmp/unbound-menu-five-minute-final/report.html`
+and `capture.json`. All 10,906 native frames, sequences 1–10,906, arrived in
+order and the engine acknowledged stopping. The 30-second cold and warm menu
+windows contain 1,047 and 1,051 frames respectively; mean FPS was 34.90 and
+35.00, and 1% lows were 23.36 and 30.65 FPS. This isolated Freedoom test is
+not evidence about Brutal Doom or the user's root cause. The report includes
+separate startup resource totals, measured system samples and continuous menu
+and active GLES state.
+
+A paired exploratory CPU measurement on the same isolated process measured
+SDLThread for three eight-second intervals near the warm window with telemetry
+on (32.55%, 32.20%, 32.05% of one core) and three intervals after stopping it
+(32.94%, 32.55%, 33.18%). Workload variation, timing and the system sampler
+confound this small experiment, so it does not establish zero cost or bound
+overhead in gameplay. The profiler batches logs and performs no per-frame file
+writes; disabled telemetry still checks the shared-memory property each loop.
+
+The final candidate's five-minute recording stopped with its engine process
+still alive and the property empty; a subsequent opt-in capture in that running
+engine began and produced native frames. The engine changed process during that
+short recording and the collector rejected it for a missing stop acknowledgement,
+as intended. A full stop acknowledgement in an already-running engine was also
+observed in the earlier 432-frame live-session test. The app was left running
+after the process transition and no package was restored or uninstalled.

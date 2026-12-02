@@ -1,3 +1,4 @@
+#include "riftdeck/perf_telemetry.h"
 /*
 ** gles_hwtexture.cpp
 **
@@ -87,7 +88,7 @@ unsigned int FHardwareTexture::CreateTexture(unsigned char * buffer, int w, int 
 	if (texunit == -1)	glGetIntegerv(GL_TEXTURE_BINDING_2D, &textureBinding);
 	if (texunit > 0) glActiveTexture(GL_TEXTURE0+texunit);
 	if (texunit >= 0) lastbound[texunit] = glTexID;
-	glBindTexture(GL_TEXTURE_2D, glTexID);
+	RIFT_PERF_GL(RP_BIND_TEXTURE, "gles_hwtexture.cpp:90", glBindTexture(GL_TEXTURE_2D, glTexID));
 
 
 	rw = GetTexDimension(w);
@@ -154,7 +155,7 @@ unsigned int FHardwareTexture::CreateTexture(unsigned char * buffer, int w, int 
 	const bool riftPerfActive = RiftPerfIsEnabled();
 	const uint64_t riftPerfStart = riftPerfActive ? RiftPerfNowNs() : 0;
 #endif
-	glTexImage2D(GL_TEXTURE_2D, 0, texformat, rw, rh, 0, sourcetype, GL_UNSIGNED_BYTE, buffer);
+	RIFT_PERF_GL(RP_TEX_IMAGE, "gles_hwtexture.cpp:157", glTexImage2D(GL_TEXTURE_2D, 0, texformat, rw, rh, 0, sourcetype, GL_UNSIGNED_BYTE, buffer));
 #ifdef __ANDROID__
 	if (riftPerfActive) RiftPerfRecordTextureUpload(RiftPerfNowNs() - riftPerfStart, buffer ? uint64_t(rw) * uint64_t(rh) * uint64_t(glTextureBytes) : 0);
 #endif
@@ -174,12 +175,12 @@ unsigned int FHardwareTexture::CreateTexture(unsigned char * buffer, int w, int 
 
 	if (mipmap && TexFilter[gl_texture_filter].mipmapping)
 	{
-		glGenerateMipmap(GL_TEXTURE_2D);
+		RIFT_PERF_GL(RP_MIPMAP, "gles_hwtexture.cpp:177", glGenerateMipmap(GL_TEXTURE_2D));
 		mipmapped = true;
 	}
 
 	if (texunit > 0) glActiveTexture(GL_TEXTURE0);
-	else if (texunit == -1) glBindTexture(GL_TEXTURE_2D, textureBinding);
+	else if (texunit == -1) RIFT_PERF_GL(RP_BIND_TEXTURE, "gles_hwtexture.cpp:182", glBindTexture(GL_TEXTURE_2D, textureBinding));
 	return glTexID;
 }
 
@@ -228,11 +229,11 @@ unsigned int FHardwareTexture::Bind(int texunit, bool needmipmap)
 		if (lastbound[texunit] == glTexID) return glTexID;
 		lastbound[texunit] = glTexID;
 		if (texunit != 0) glActiveTexture(GL_TEXTURE0 + texunit);
-		glBindTexture(GL_TEXTURE_2D, glTexID);
+		RIFT_PERF_GL(RP_BIND_TEXTURE, "gles_hwtexture.cpp:231", glBindTexture(GL_TEXTURE_2D, glTexID));
 		// Check if we need mipmaps on a texture that was creted without them.
 		if (needmipmap && !mipmapped && TexFilter[gl_texture_filter].mipmapping)
 		{
-			glGenerateMipmap(GL_TEXTURE_2D);
+			RIFT_PERF_GL(RP_MIPMAP, "gles_hwtexture.cpp:235", glGenerateMipmap(GL_TEXTURE_2D));
 			mipmapped = true;
 		}
 		if (texunit != 0) glActiveTexture(GL_TEXTURE0);
@@ -246,7 +247,7 @@ void FHardwareTexture::Unbind(int texunit)
 	if (lastbound[texunit] != 0)
 	{
 		if (texunit != 0) glActiveTexture(GL_TEXTURE0+texunit);
-		glBindTexture(GL_TEXTURE_2D, 0);
+		RIFT_PERF_GL(RP_BIND_TEXTURE, "gles_hwtexture.cpp:249", glBindTexture(GL_TEXTURE_2D, 0));
 		if (texunit != 0) glActiveTexture(GL_TEXTURE0);
 		lastbound[texunit] = 0;
 	}

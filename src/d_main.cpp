@@ -22,6 +22,7 @@
 */
 
 // HEADER FILES ------------------------------------------------------------
+#include "riftdeck/perf_telemetry.h"
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -29,7 +30,6 @@
 #include <string.h>
 #include <atomic>
 #include "dobjgc.h"
-#include "riftdeck/perf_telemetry.h"
 void RiftPerfThinkerSnapshot(double &ms, int &count);
 int RiftPerfActiveBackend();
 static std::atomic<bool> riftPerfEnabled{false};
@@ -49,6 +49,32 @@ static void RiftPerfLog(const char *message) {
     __android_log_print(ANDROID_LOG_INFO, "UnboundPerf", "session=%s %s", riftPerfSession, message);
 }
 static RiftPerfBuffer riftPerfBuffer(RiftPerfLog);
+static const char *riftGlNames[RP_GL_COUNT] = {"bind_texture", "tex_image", "tex_subimage", "mipmap", "buffer_data", "buffer_subdata", "map_buffer", "unmap_buffer", "draw_elements", "draw_arrays", "read_pixels", "finish", "flush", "fence", "wait_sync", "framebuffer", "bsp_worker_wait", "sprite_setup", "sprite_trim", "image_bitmap", "render_view", "end_2d", "overlays"};
+static std::atomic<uint64_t> riftGlCount[RP_GL_COUNT]{}, riftGlWall[RP_GL_COUNT]{}, riftGlCpu[RP_GL_COUNT]{};
+static std::atomic<unsigned> riftGlSlowCount{0};
+void RiftPerfRecordGLCall(int op, const char *site, uint64_t wall, uint64_t cpu) {
+    if (op < 0 || op >= RP_GL_COUNT) return;
+    riftGlCount[op].fetch_add(1, std::memory_order_relaxed);
+    riftGlWall[op].fetch_add(wall, std::memory_order_relaxed);
+    riftGlCpu[op].fetch_add(cpu, std::memory_order_relaxed);
+    if (wall >= 50000000 && riftGlSlowCount.fetch_add(1, std::memory_order_relaxed) < 64) {
+        char message[300];
+        snprintf(message, sizeof(message), "gl_slow %llu %s %s %llu %llu", (unsigned long long)RiftPerfNowNs(), riftGlNames[op], site, (unsigned long long)wall, (unsigned long long)cpu);
+        RiftPerfLog(message);
+    }
+}
+static void RiftPerfGLReset() {
+    for (int i=0; i<RP_GL_COUNT; ++i) { riftGlCount[i]=0; riftGlWall[i]=0; riftGlCpu[i]=0; }
+    riftGlSlowCount=0;
+}
+static void RiftPerfGLReport() {
+    for (int i=0; i<RP_GL_COUNT; ++i) {
+        char message[240];
+        snprintf(message, sizeof(message), "gl_total %s %llu %llu %llu", riftGlNames[i], (unsigned long long)riftGlCount[i].load(), (unsigned long long)riftGlWall[i].load(), (unsigned long long)riftGlCpu[i].load());
+        RiftPerfLog(message);
+    }
+    char message[100]; snprintf(message, sizeof(message), "gl_slow_count %u", riftGlSlowCount.load()); RiftPerfLog(message);
+}
 static void RiftPerfEvent(const char *name, int levelTime) {
     char message[128];
     snprintf(message, sizeof(message), "event %s %llu %d", name,
@@ -67,12 +93,14 @@ static bool RiftPerfUpdateSession() {
     if (!strcmp(value, riftPerfSession)) return false;
     if (riftPerfEnabled) {
         riftPerfBuffer.flush();
+        RiftPerfGLReport();
         RiftPerfEvent("capture_stopped", (int)riftPerfSequence);
         riftPerfEnabled = false;
     }
     snprintf(riftPerfSession, sizeof(riftPerfSession), "%s", value);
     riftPerfSequence = 0;
     if (value[0] && strcmp(value, "0")) {
+        RiftPerfGLReset();
         // Discard work left over from the prior session before collecting again.
         riftShaderNs.exchange(0); riftShaderCount.exchange(0);
         riftPipelineNs.exchange(0); riftPipelineCount.exchange(0);
@@ -1450,10 +1478,10 @@ void D_Display ()
 		//E_RenderFrame();
 		//
 
-		D_Render([&]()
+        RIFT_PERF_GL(RP_RENDER_VIEW, "d_main.cpp:RenderView", D_Render([&]()
 		{
 			viewsec = RenderView(&players[consoleplayer]);
-		}, true);
+		}, true));
 
 		twod->Begin(screen->GetWidth(), screen->GetHeight());
 		if (!hud_toggled)
@@ -1612,8 +1640,8 @@ void D_Display ()
 	{
 		if (wipestart != nullptr) wipestart->DecRef();
 		wipestart = nullptr;
-		DrawOverlays();
-		End2DAndUpdate ();
+        RIFT_PERF_GL(RP_OVERLAYS, "d_main.cpp:DrawOverlays", DrawOverlays());
+        RIFT_PERF_GL(RP_END_2D, "d_main.cpp:End2DAndUpdate", End2DAndUpdate());
 	}
 	else
 	{

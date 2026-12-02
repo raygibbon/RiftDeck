@@ -75,6 +75,23 @@ def parse_native_events(log, session):
                            'level_tics': int(match.group(5))})
     return events
 
+def parse_gl_diagnostics(log, session):
+    totals, slow, dropped = [], [], []
+    prefix = re.compile(r'^\s*([0-9]+\.[0-9]+)\s+(\d+)\s+(\d+)\s+\w\s+UnboundPerf\s*:\s*session=' + re.escape(session) + r' (.*)$')
+    for line in log.splitlines():
+        match = prefix.match(line)
+        if not match: continue
+        parts = match.group(4).split()
+        try:
+            if len(parts) == 5 and parts[0] == 'gl_total':
+                totals.append({'pid': int(match.group(2)), 'operation': parts[1], 'count': int(parts[2]), 'wall_ns': int(parts[3]), 'thread_cpu_ns': int(parts[4])})
+            elif len(parts) == 6 and parts[0] == 'gl_slow':
+                slow.append({'pid': int(match.group(2)), 'tid': int(match.group(3)), 'device_monotonic_ns': int(parts[1]), 'operation': parts[2], 'site': parts[3], 'wall_ns': int(parts[4]), 'thread_cpu_ns': int(parts[5])})
+            elif len(parts) == 2 and parts[0] == 'gl_slow_count':
+                dropped.append({'pid': int(match.group(2)), 'total_slow_calls': int(parts[1]), 'event_limit': 64})
+        except ValueError: continue
+    return {'totals': totals, 'slow_calls': slow, 'slow_call_counts': dropped}
+
 def parse_startup_resources(log, session):
     pattern = re.compile(r'^\s*[0-9]+\.[0-9]+\s+(\d+)\s+\d+\s+\w\s+UnboundPerf\s*:\s*session=' + re.escape(session) + r' startup ((?:\d+ ?){9})$')
     rows = []
@@ -267,7 +284,7 @@ def report(directory, records, serial, started, ended, frames):
             if menu_comparison and elapsed is not None:
                 menu_comparison['cold_system'] = system_window(records, elapsed, elapsed + 30)
                 menu_comparison['warm_system'] = system_window(records, elapsed + 270, elapsed + 300)
-    payload = {'startup_resources': [r for r in records if r.get('kind') == 'startup_resources'], 'schema': 3, 'completeness': completeness, 'menu_comparison': menu_comparison, 'serial': serial, 'started_utc': started, 'ended_utc': ended,
+    payload = {'gl_diagnostics': next((r['data'] for r in records if r.get('kind') == 'gl_diagnostics'), None), 'startup_resources': [r for r in records if r.get('kind') == 'startup_resources'], 'schema': 3, 'completeness': completeness, 'menu_comparison': menu_comparison, 'serial': serial, 'started_utc': started, 'ended_utc': ended,
                'unavailable': UNAVAILABLE, 'records': records, 'frames': frames, 'frame_summary': frame_summary(frames),
                'notes': ['Backend codes: 0 OpenGL, 1 Vulkan, 2 OpenGL ES, -1 unknown. Menu state: 0 closed, 1 open, 2 awaiting key, 3 open without pause.',
                          'A final in-progress frame is intentionally excluded because its duration is not yet known at capture stop.',
@@ -296,6 +313,8 @@ def report(directory, records, serial, started, ended, frames):
     rows = ''.join('<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % (r['elapsed_seconds'], html.escape(str(r['metrics']['mem_pss_kb'])), html.escape(str(r['metrics']['native_heap_alloc_kb'])), html.escape(str(r['metrics']['thermal_status'])), html.escape(json.dumps(r['metrics']['cpu_frequency_khz']))) for r in records if r['kind'] == 'sample')
     page = '<!doctype html><meta charset="utf-8"><title>Unbound capture</title><h1>Unbound Android capture</h1><p>Device %s; UTC %s to %s.</p><p>This report does not establish engine FPS or gameplay performance. See raw logcat and gfxinfo for context.</p><h2>Markers (seconds)</h2><ul>%s</ul><h2>Samples</h2><table><tr><th>Elapsed s</th><th>PSS KiB</th><th>Native heap allocated KiB</th><th>Thermal status</th><th>CPU frequency kHz</th></tr>%s</table><h2>Unavailable</h2><ul>%s</ul>' % (html.escape(serial), html.escape(started), html.escape(ended), markers, rows, limitations)
     page = page.replace('<h2>Markers (seconds)</h2>', '<h2>Startup resource preparation (nanoseconds)</h2><pre>' + html.escape(json.dumps(payload['startup_resources'], indent=2)) + '</pre><h2>Capture completeness</h2><pre>' + html.escape(json.dumps(completeness, indent=2)) + '</pre><h2>Markers (seconds)</h2>')
+    if payload['gl_diagnostics'] is not None:
+        page = page.replace('<h2>Markers (seconds)</h2>', '<h2>GLES call totals and slow events</h2><pre>' + html.escape(json.dumps(payload['gl_diagnostics'], indent=2)) + '</pre><h2>Markers (seconds)</h2>')
     if frames and not completeness['complete']:
         page = page.replace('<h1>Unbound Android capture</h1>', '<h1>INCOMPLETE: native frame loss or missing stop acknowledgement</h1>')
     if frames:
@@ -422,6 +441,7 @@ def main():
         align_native(frames, native_events, correlation_start, start)
         records.extend(native_events)
         records.extend(parse_startup_resources(log_text, session))
+        records.append({'kind': 'gl_diagnostics', 'data': parse_gl_diagnostics(log_text, session)})
         records.extend(parse_lifecycle(log_text, correlation_start, start))
         records.append({'kind': 'clock_correlation', 'start': correlation_start, 'end': clock_correlation(a.adb, serial)})
         report(a.output, records, serial, started, now(), frames)

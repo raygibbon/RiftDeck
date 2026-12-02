@@ -43,6 +43,10 @@ assert not capture.capture_completeness(frames, [])['complete']
 assert not capture.capture_completeness(frames, [stop, {'name': 'capture_started', 'pid': 4}])['complete']
 startup = capture.parse_startup_resources('100.5 3 4 I UnboundPerf: session=abc startup 1 2 3 4 5 6 7 8 9\n', 'abc')
 assert startup[0]['shader_ns'] == 2 and startup[0]['upload_bytes'] == 8
+gl = capture.parse_gl_diagnostics('100.5 3 4 I UnboundPerf: session=abc gl_total finish 2 1000 200\n100.6 3 4 I UnboundPerf: session=abc gl_slow 123 finish gles_framebuffer.cpp:348 999 123\n100.7 3 4 I UnboundPerf: session=abc gl_slow_count 70\n', 'abc')
+assert gl['totals'][0]['count'] == 2 and gl['slow_calls'][0]['site'] == 'gles_framebuffer.cpp:348'
+assert gl['slow_call_counts'][0]['total_slow_calls'] == 70
+
 
 life = capture.parse_lifecycle('100.000 3 4 I RiftDeck: session=s phase=STOPPING pid=3\n',
                                {'device_epoch_seconds': 100.0, 'host_monotonic_midpoint_ns': 2000000000}, 1.0)

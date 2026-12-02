@@ -91,3 +91,21 @@ void RiftPerfRecordSwap(uint64_t elapsed_ns);
 void RiftPerfRecordTextureUpload(uint64_t elapsed_ns, uint64_t bytes);
 void RiftPerfRecordTextureMiss(uint64_t elapsed_ns);
 #endif
+
+// Opt-in GLES call timing; labels identify the statically selected call site.
+enum RiftPerfGLOp { RP_BIND_TEXTURE, RP_TEX_IMAGE, RP_TEX_SUBIMAGE, RP_MIPMAP,
+    RP_BUFFER_DATA, RP_BUFFER_SUBDATA, RP_MAP, RP_UNMAP, RP_DRAW_ELEMENTS,
+    RP_DRAW_ARRAYS, RP_READ_PIXELS, RP_FINISH, RP_FLUSH, RP_FENCE, RP_WAIT_SYNC,
+    RP_FRAMEBUFFER, RP_BSP_WAIT, RP_SPRITE_SETUP, RP_TRIM, RP_DECODE, RP_RENDER_VIEW, RP_END_2D, RP_OVERLAYS, RP_GL_COUNT };
+#ifdef __ANDROID__
+void RiftPerfRecordGLCall(int op, const char *site, uint64_t wall, uint64_t cpu);
+struct RiftPerfGLScope {
+    int op; const char *site; bool active; uint64_t wall, cpu;
+    RiftPerfGLScope(int o, const char *s) : op(o), site(s), active(RiftPerfIsEnabled()),
+        wall(active ? RiftPerfNowNs() : 0), cpu(active ? RiftPerfThreadCpuNs() : 0) {}
+    ~RiftPerfGLScope() { if (active) RiftPerfRecordGLCall(op, site, RiftPerfNowNs()-wall, RiftPerfThreadCpuNs()-cpu); }
+};
+#define RIFT_PERF_GL(op, site, expression) ([&]() { RiftPerfGLScope scope(op, site); return (expression); }())
+#else
+#define RIFT_PERF_GL(op, site, expression) (expression)
+#endif
