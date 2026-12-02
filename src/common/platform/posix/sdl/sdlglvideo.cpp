@@ -374,6 +374,11 @@ void SDLVideo::DumpAdapters()
 }
 
 
+#ifdef __ANDROID__
+static int riftPerfBackend = -1;
+int RiftPerfActiveBackend() { return riftPerfBackend; }
+#endif
+
 DFrameBuffer *SDLVideo::CreateFrameBuffer ()
 {
 	SystemBaseFrameBuffer *fb = nullptr;
@@ -426,6 +431,15 @@ DFrameBuffer *SDLVideo::CreateFrameBuffer ()
 			fb = new OpenGLRenderer::OpenGLFrameBuffer(0, vid_fullscreen);
 	}
 
+#ifdef __ANDROID__
+    // The framebuffer type selected after Vulkan fallback is the active renderer.
+    riftPerfBackend = Priv::vulkanEnabled ? BACKEND_VULKAN :
+#ifdef HAVE_GLES2
+        (vid_preferbackend != BACKEND_OPENGL ? BACKEND_OPENGLES : BACKEND_OPENGL);
+#else
+        BACKEND_OPENGL;
+#endif
+#endif
 	return fb;
 }
 

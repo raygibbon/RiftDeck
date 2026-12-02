@@ -31,6 +31,7 @@
 #include "dobjgc.h"
 #include "riftdeck/perf_telemetry.h"
 void RiftPerfThinkerSnapshot(double &ms, int &count);
+int RiftPerfActiveBackend();
 static std::atomic<bool> riftPerfEnabled{false};
 static std::atomic<uint64_t> riftShaderNs{0}, riftShaderCount{0}, riftUploadNs{0}, riftUploadCount{0}, riftUploadBytes{0}, riftSwapNs{0}, riftPipelineNs{0}, riftPipelineCount{0}, riftTextureMissNs{0}, riftTextureMissCount{0};
 bool RiftPerfIsEnabled() { return riftPerfEnabled.load(std::memory_order_relaxed); }
@@ -43,10 +44,8 @@ static double riftPerfGcMs = 0, riftRenderCpuMs = 0, riftRenderWallMs = 0;
 static uint64_t riftGcBytes = 0, riftGcAllocatedBytes = 0;
 static int riftGcState = 0;
 static char riftPerfSession[PROP_VALUE_MAX] = {};
+static uint64_t riftPerfSequence = 0;
 static void RiftPerfLog(const char *message) {
-    char current[PROP_VALUE_MAX] = {};
-    __system_property_get("debug.unbound.perf", current);
-    if (strcmp(current, riftPerfSession) != 0) { riftPerfEnabled = false; return; }
     __android_log_print(ANDROID_LOG_INFO, "UnboundPerf", "session=%s %s", riftPerfSession, message);
 }
 static RiftPerfBuffer riftPerfBuffer(RiftPerfLog);
@@ -58,6 +57,45 @@ static void RiftPerfEvent(const char *name, int levelTime) {
 }
 void RiftPerfLevelEvent(const char *name) { if (riftPerfEnabled) RiftPerfEvent(name, -1); }
 static void RiftPerfShutdown() { if (riftPerfEnabled) { riftPerfBuffer.flush(); RiftPerfEvent("engine_shutdown", -1); } }
+// Android properties live in shared memory; reading one does not perform disk I/O.
+static bool RiftPerfUpdateSession() {
+    static const prop_info *property = nullptr;
+    if (!property) property = __system_property_find("debug.unbound.perf");
+    if (!property) return false;
+    char value[PROP_VALUE_MAX] = {};
+    __system_property_read(property, nullptr, value);
+    if (!strcmp(value, riftPerfSession)) return false;
+    if (riftPerfEnabled) {
+        riftPerfBuffer.flush();
+        RiftPerfEvent("capture_stopped", (int)riftPerfSequence);
+        riftPerfEnabled = false;
+    }
+    snprintf(riftPerfSession, sizeof(riftPerfSession), "%s", value);
+    riftPerfSequence = 0;
+    if (value[0] && strcmp(value, "0")) {
+        // Discard work left over from the prior session before collecting again.
+        riftShaderNs.exchange(0); riftShaderCount.exchange(0);
+        riftPipelineNs.exchange(0); riftPipelineCount.exchange(0);
+        riftUploadNs.exchange(0); riftUploadCount.exchange(0); riftUploadBytes.exchange(0);
+        riftTextureMissNs.exchange(0); riftTextureMissCount.exchange(0); riftSwapNs.exchange(0);
+        riftPerfEnabled = true;
+        RiftPerfEvent("capture_started", 0);
+    }
+    return true;
+}
+static void RiftPerfStartupResources() {
+    if (!riftPerfEnabled) return;
+    char message[300];
+    snprintf(message, sizeof(message), "startup %llu %llu %llu %llu %llu %llu %llu %llu %llu",
+        (unsigned long long)RiftPerfNowNs(), (unsigned long long)riftShaderNs.exchange(0),
+        (unsigned long long)riftShaderCount.exchange(0), (unsigned long long)riftPipelineNs.exchange(0),
+        (unsigned long long)riftPipelineCount.exchange(0), (unsigned long long)riftUploadNs.exchange(0),
+        (unsigned long long)riftUploadCount.exchange(0), (unsigned long long)riftUploadBytes.exchange(0),
+        (unsigned long long)riftTextureMissCount.exchange(0));
+    riftTextureMissNs.exchange(0); riftSwapNs.exchange(0);
+    RiftPerfLog(message);
+}
+
 #endif
 
 #include "c_cvars.h"
@@ -1636,8 +1674,9 @@ void D_DoomLoop ()
 	RiftPerfSample riftPreviousSample{};
 	int riftLastLevelTime = -1;
 	bool riftMenuObserved = false;
-	double riftLastVmMs = 0;
-	int riftLastVmCalls = 0;
+	RiftPerfStartupResources();
+	double riftLastVmMs = VMCycles[0].TimeMS();
+	int riftLastVmCalls = VMCalls[0];
 #endif
 
 	// Clamp the timer to TICRATE until the playloop has been entered.
@@ -1663,6 +1702,7 @@ void D_DoomLoop ()
 			I_SetFrameTime();
 
 #ifdef __ANDROID__
+			if (RiftPerfUpdateSession()) { riftLastFrame = 0; riftLastLevelTime = -1; riftMenuObserved = false; riftLastVmMs = VMCycles[0].TimeMS(); riftLastVmCalls = VMCalls[0]; }
 			const uint64_t riftFrameStart = riftPerfEnabled ? RiftPerfNowNs() : 0;
 			const uint64_t riftCpuStart = riftPerfEnabled ? RiftPerfThreadCpuNs() : 0;
 #endif
@@ -1702,6 +1742,7 @@ void D_DoomLoop ()
 				RiftPerfThinkerSnapshot(thinkerMs, thinkerCount);
 				if (riftLastFrame) {
 					riftPreviousSample.frame_ms = (riftFrameStart - riftLastFrame) / 1e6;
+					riftPreviousSample.sequence = ++riftPerfSequence;
 					riftPerfBuffer.push(riftPreviousSample);
 				}
 				riftPreviousSample = {riftFrameStart, 0, (riftSimEnd - riftFrameStart) / 1e6,
@@ -1712,7 +1753,8 @@ void D_DoomLoop ()
 					riftSwapNs.exchange(0) / 1e6, riftGcBytes, riftGcAllocatedBytes, riftGcState,
 					(riftCpuSimEnd - riftCpuStart) / 1e6, (riftCpuDisplayEnd - riftCpuSimEnd) / 1e6,
 					riftPipelineNs.exchange(0) / 1e6, riftPipelineCount.exchange(0), vmDelta, vmCallDelta,
-					riftRenderCpuMs, riftRenderWallMs, riftTextureMissNs.exchange(0) / 1e6, riftTextureMissCount.exchange(0)};
+					riftRenderCpuMs, riftRenderWallMs, riftTextureMissNs.exchange(0) / 1e6, riftTextureMissCount.exchange(0),
+					0, (int)menuactive, RiftPerfActiveBackend()};
 				riftLastFrame = riftFrameStart;
 			}
 #endif
@@ -4207,15 +4249,10 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<FileSys::ResourceN
 static int D_DoomMain_Internal (void)
 {
 #ifdef __ANDROID__
-	char riftPerfProperty[PROP_VALUE_MAX] = {};
-	__system_property_get("debug.unbound.perf", riftPerfProperty);
-	riftPerfEnabled = riftPerfProperty[0] != '\0' && strcmp(riftPerfProperty, "0") != 0;
-	if (riftPerfEnabled) {
-		memcpy(riftPerfSession, riftPerfProperty, sizeof(riftPerfSession));
-		RiftPerfEvent("engine_start", -1);
-		static bool registered = false;
-		if (!registered) { atexit(RiftPerfShutdown); registered = true; }
-	}
+	RiftPerfUpdateSession();
+	if (riftPerfEnabled) RiftPerfEvent("engine_start", -1);
+	static bool registered = false;
+	if (!registered) { atexit(RiftPerfShutdown); registered = true; }
 #endif
 	const char *wad;
 	FIWadManager *iwad_man;

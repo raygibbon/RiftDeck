@@ -33,6 +33,7 @@ public final class PerfTelemetryValidationTest {
             if ((context.getPackageName() + ":engine").equals(process.processName)) engineRunning = true;
         }
         assertTrue("Isolated engine exited before telemetry validation", engineRunning);
-        Thread.sleep(22000);
+        String duration = InstrumentationRegistry.getArguments().getString("duration_ms", "30000");
+        Thread.sleep(Math.max(0, Long.parseLong(duration) - 8000));
     }
 }

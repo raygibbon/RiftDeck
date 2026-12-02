@@ -23,10 +23,12 @@ console statistics, not continuous Android telemetry. ACS is not ZScript.
 ## Implemented, not yet accepted
 
 - Android native telemetry is enabled by a temporary debug system property at
-  engine startup; the collector chooses a unique session value and restores an
-  empty property on normal exit. No sample timestamps or log messages are
-  generated on the normal disabled path. Disabled-path overhead has not yet
-  been measured. An abrupt collector kill can leave the property set.
+  engine startup or during an already running engine. The collector chooses a unique
+  session value and clears it on normal exit, then waits for a native flush and
+  stop acknowledgement. Property changes are checked at game-loop boundaries;
+  a stalled engine cannot acknowledge until it resumes. An abrupt collector kill
+  can leave the property set. The disabled path reads a shared-memory Android
+  property each game-loop iteration but produces no telemetry samples or logs.
 - Fixed-size native batches contain individual monotonic frame intervals,
   simulation and display wall times and main-thread CPU times, GC check wall
   time, GC bytes, allocated bytes since the previous check and GC state, music
@@ -38,14 +40,17 @@ console statistics, not continuous Android telemetry. ACS is not ZScript.
 - GLES shader compile, program-link and texture upload calls are counted and
   timed on the CPU; upload bytes are approximate source bytes, not resident GPU memory.
   GLES cache miss creation time and count cover `BindOrCreate`; they are not
-  total cache hit/miss statistics. The first recorded frame can include shader,
-  link, upload and miss totals accumulated during startup before the game loop;
-  those totals should not be interpreted as work performed in that frame.
+  total cache hit/miss statistics. Startup shader, link, upload and miss totals are emitted as a separate
+  startup resource record and reset before the first gameplay frame.
   GLES `SDL_GL_SwapWindow` wall time includes waits but is not a GPU timer.
   Vulkan pipeline, shader and upload activity is not captured. The main-thread
   display interval includes event handling, GC and renderer work; it is not a
   standalone renderer CPU timer. These limitations preclude root-cause claims.
-- The frame buffer splits messages below the device's logcat limit. A device
+- Every emitted frame has a session-local sequence; the collector checks gaps,
+  duplicates, order and the final acknowledged sequence before calling a capture
+  complete. The final unfinished frame is deliberately omitted because its duration
+  is unknown. Frames carry continuous menu state and the actual selected backend.
+  The frame buffer splits messages below the device's logcat limit. A device
   probe initially lost 6 of 32 samples to logcat truncation; after the fix,
   all 32 synthetic samples arrived. The probe is an independent Android native
   executable, **not** a run of the game engine.
@@ -64,7 +69,8 @@ console statistics, not continuous Android telemetry. ACS is not ZScript.
 - Phase labels can be supplied on stdin, including a pipe, or through the
   separate marker utility while capture is active. Reports include native-frame
   CSV/JSON, a frame-time graph, mean FPS and tail-average 1%/0.1% lows, and
-  conditional first 30 seconds and 4:30–5:00 menu-window summaries. The default
+  conditional first 30 seconds and 4:30–5:00 menu-window summaries,
+  including system CPU, thread CPU, frequency, PSS and native heap where available. The default
   capture duration includes an extra minute for startup. Empty native captures fail
   explicitly. Low-FPS estimates from short captures are statistically weak.
 
@@ -150,3 +156,27 @@ GPU synchronisation and allocations. Then use the same map, settings and
 workload for matched cold and warm gameplay. Document instrumentation overhead,
 missing counters and actual phase boundaries. Never introduce a wait or reduce
 quality as a workaround.
+
+
+## Continuation from b6d72e919
+
+The data-preserving backup `/tmp/unbound-perf-appdata-before-b6-followup.tar`
+has SHA-256 `10e9ab27d69fa3b8688b2f49debedce6c70f0714702bb816683a21d714862d92`.
+The package name, version and signing certificate matched before upgrade. The
+new RelWithDebInfo candidate was installed with `adb install -r`; the pulled
+installed APK matched candidate SHA-256
+`2527ffe9562c8d1674734b2204b0989a2d081e392edd1fb5312dc01d35f0dc26`.
+The native build cache confirms `-O2 -g -DNDEBUG`. This candidate remains installed.
+An isolated Freedoom stationary-menu validation is in progress; it uses the
+test-only configuration and save directory, not the user's profile.
+
+An earlier native run on candidate `bd311edf4a6ce2e78c8a51dde0337ac7ef8fdde86a9cb7dd594656d642642a33`
+recorded five minutes of menu and 11,736 consecutive frames. Its stop
+acknowledgement matched, but report generation failed on a system-sample record,
+so system samples were lost. Reprocessing its native log produced cold and warm
+frame summaries; it is not counted as the final end-to-end validation. A later
+short live-session test recorded 432 consecutive frames and a matching stop
+acknowledgement while the engine remained running. Regression tests now cover
+ordinary sample records and a process-group Ctrl-C. The final APK additionally
+resets counters at each session boundary to avoid attributing earlier work to a
+new recording.

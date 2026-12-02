@@ -8,7 +8,7 @@ static std::vector<std::string> messages;
 static void sink(const char *s) { ++calls; last = s; messages.emplace_back(s); }
 int main() {
     RiftPerfBuffer buffer(sink);
-    RiftPerfSample sample{1000000, 16.5, 2, 3, .2, .1, 35, 1.25, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    RiftPerfSample sample{1000000, 16.5, 2, 3, .2, .1, 35, 1.25, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2};
     for (int i = 0; i < 7; ++i) buffer.push(sample);
     assert(calls == 0);
     buffer.push(sample);

@@ -23,6 +23,8 @@ struct RiftPerfSample {
     double render_cpu_ms, render_wall_ms;
     double texture_miss_ms;
     uint64_t texture_miss_count;
+    uint64_t sequence;
+    int menu_state, backend;
 };
 
 class RiftPerfBuffer {
@@ -44,12 +46,12 @@ public:
             const auto &s = samples[i];
             char item[512];
             int written = snprintf(item, sizeof(item),
-                " %llu,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%.3f,%d,%.3f,%.3f,%llu,%llu,%llu,%.3f,%llu,%llu,%d,%.3f,%.3f,%.3f,%llu,%.3f,%d,%.3f,%.3f,%.3f,%llu",
+                " %llu,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%.3f,%d,%.3f,%.3f,%llu,%llu,%llu,%.3f,%llu,%llu,%d,%.3f,%.3f,%.3f,%llu,%.3f,%d,%.3f,%.3f,%.3f,%llu,%llu,%d,%d",
                 (unsigned long long)s.timestamp_ns, s.frame_ms, s.simulation_ms,
                 s.display_ms, s.gc_ms, s.music_ms, s.level_time, s.thinker_ms, s.thinker_count,
                 s.shader_ms, s.texture_upload_ms, (unsigned long long)s.shader_count,
                 (unsigned long long)s.texture_upload_count, (unsigned long long)s.texture_upload_bytes, s.swap_ms, (unsigned long long)s.gc_bytes,
-                (unsigned long long)s.gc_allocated_bytes, s.gc_state, s.simulation_cpu_ms, s.display_cpu_ms, s.pipeline_ms, (unsigned long long)s.pipeline_count, s.vm_ms, s.vm_calls, s.render_cpu_ms, s.render_wall_ms, s.texture_miss_ms, (unsigned long long)s.texture_miss_count);
+                (unsigned long long)s.gc_allocated_bytes, s.gc_state, s.simulation_cpu_ms, s.display_cpu_ms, s.pipeline_ms, (unsigned long long)s.pipeline_count, s.vm_ms, s.vm_calls, s.render_cpu_ms, s.render_wall_ms, s.texture_miss_ms, (unsigned long long)s.texture_miss_count, (unsigned long long)s.sequence, s.menu_state, s.backend);
             if (written < 0 || (size_t)written >= sizeof(item)) continue;
             if (length + (size_t)written >= sizeof(message)) {
                 sink(message);
