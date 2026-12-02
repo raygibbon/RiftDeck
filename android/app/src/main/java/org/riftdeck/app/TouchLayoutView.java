@@ -23,7 +23,7 @@ final class TouchLayoutView extends View {
     private final Bitmap atlas;
     interface SelectionListener { void onSelected(int index); }
     private SelectionListener selectionListener;
-    private static final float[] RADII = {.125f, .085f, .070f, .070f, .062f, .062f, .050f, .050f, .050f, .050f, .090f, .050f};
+    private static final float[] RADII = {.125f, .085f, .070f, .070f, .062f, .062f, .050f, .050f, .050f, .090f, .050f};
     TouchLayoutView(Context context, TouchLayout layout) { super(context); this.layout = layout; atlas = BitmapFactory.decodeResource(context.getResources(), R.drawable.rdtabler); }
     void setSkin(int value) { skin = value == 1 ? 1 : 0; invalidate(); }
     void setSelectionListener(SelectionListener listener) { selectionListener = listener; }
@@ -66,16 +66,16 @@ final class TouchLayoutView extends View {
             int alpha = 255 * previewOpacity * Math.max(5, Math.min(100, layout.opacity[i])) / 10000;
             if (!layout.enabled[i]) alpha = Math.max(20, alpha / 3);
             paint.setStyle(Paint.Style.FILL); paint.setColor(Color.argb(alpha, 24, 30, 36));
-            if (i == 10) canvas.drawRoundRect(x-r, y-r*.32f, x+r, y+r*.32f, r*.32f, r*.32f, paint); else canvas.drawCircle(x, y, r, paint);
+            if (i == 9) canvas.drawRoundRect(x-r, y-r*.32f, x+r, y+r*.32f, r*.32f, r*.32f, paint); else canvas.drawCircle(x, y, r, paint);
             paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(i == selected ? 3 : 1.5f);
             paint.setColor(i == selected ? Color.rgb(151, 210, 247) : Color.argb(alpha, 225, 235, 240));
-            if (i == 10) canvas.drawRoundRect(x-r, y-r*.32f, x+r, y+r*.32f, r*.32f, r*.32f, paint); else canvas.drawCircle(x, y, r, paint);
+            if (i == 9) canvas.drawRoundRect(x-r, y-r*.32f, x+r, y+r*.32f, r*.32f, r*.32f, paint); else canvas.drawCircle(x, y, r, paint);
             paint.setStyle(Paint.Style.FILL);
             if (i == 0) {
                 paint.setColor(Color.argb(alpha, 225, 235, 240)); paint.setStyle(Paint.Style.STROKE);
                 canvas.drawCircle(x, y, r * .24f, paint);
-            } else if (skin == 1 && atlas != null && i != 10) {
-                int[] icons = {-1, 0, 1, 2, 4, 5, 7, 8, 11, 12, -1, 18};
+            } else if ((skin == 1 || i == 6) && atlas != null && i != 9) {
+                int[] icons = {-1, 0, 1, 2, 4, 5, 20, 11, 12, -1, 18};
                 int icon = icons[i]; float size = r * 1.1f;
                 paint.setColor(Color.WHITE); paint.setAlpha(alpha);
                 canvas.drawBitmap(atlas, new Rect((icon % 5) * 96, (icon / 5) * 96, (icon % 5 + 1) * 96, (icon / 5 + 1) * 96),

@@ -112,7 +112,6 @@ TOUCH_POSITION(altfire, .960f, .500f)
 TOUCH_POSITION(use, .700f, .680f)
 TOUCH_POSITION(jump, .880f, .360f)
 TOUCH_POSITION(crouch, .780f, .500f)
-TOUCH_POSITION(prev, .720f, .180f)
 TOUCH_POSITION(next, .810f, .180f)
 TOUCH_POSITION(pause, .960f, .100f)
 TOUCH_POSITION(menu, .960f, .230f)
@@ -124,7 +123,7 @@ TOUCH_POSITION(visibility, .500f, .100f)
     CVAR(Float, touch_##name##_opacity, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
     CVAR(Bool, touch_##name##_enabled, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 TOUCH_STYLE(move) TOUCH_STYLE(fire) TOUCH_STYLE(altfire) TOUCH_STYLE(use)
-TOUCH_STYLE(jump) TOUCH_STYLE(crouch) TOUCH_STYLE(prev) TOUCH_STYLE(next)
+TOUCH_STYLE(jump) TOUCH_STYLE(crouch) TOUCH_STYLE(next)
 TOUCH_STYLE(pause) TOUCH_STYLE(menu) TOUCH_STYLE(strafe)
 TOUCH_STYLE(visibility)
 #undef TOUCH_STYLE
@@ -143,7 +142,6 @@ enum TouchRole
 	ROLE_USE,         // +use
 	ROLE_JUMP,        // +jump
 	ROLE_CROUCH,      // +crouch / toggle
-	ROLE_WEAPON_PREV, // weapprev
 	ROLE_WEAPON_NEXT, // weapnext
 	ROLE_PAUSE,       // pause
 	ROLE_MENU,        // menu_main
@@ -168,8 +166,7 @@ static const int RoleKey[NUM_ROLES] = {
 	KEY_PAD_A,          // USE        -> +use   (menu: confirm)
 	KEY_PAD_Y,          // JUMP       -> +jump
 	KEY_PAD_B,          // CROUCH     -> crouch (menu: back)
-	KEY_PAD_LSHOULDER,  // WEAPON_PREV-> weapprev
-	KEY_PAD_RSHOULDER,  // WEAPON_NEXT-> weapnext
+	0,                  // WEAPON_NEXT invokes weapnext once per touch
 	KEY_PAD_GUIDE,      // PAUSE      -> pause
 	KEY_PAD_START,      // MENU       -> menu_main
 	0,                  // STRAFE analogue
@@ -198,7 +195,6 @@ static const ControlLayout g_layout[NUM_ROLES] = {
 	{0.700f, 0.680f, 0.070f, 1.0f},         // USE
 	{0.880f, 0.360f, 0.062f, 1.0f},         // JUMP
 	{0.780f, 0.500f, 0.062f, 1.0f},         // CROUCH
-	{0.720f, 0.180f, 0.050f, 1.0f},         // WEAPON_PREV
 	{0.810f, 0.180f, 0.050f, 1.0f},         // WEAPON_NEXT
 	{0.960f, 0.100f, 0.050f, 1.0f},         // PAUSE
 	{0.960f, 0.230f, 0.050f, 1.0f},         // MENU
@@ -221,7 +217,6 @@ static ControlLayout ControlForRole(int role)
 		TOUCH_ROLE_POSITION(ROLE_USE, use)
 		TOUCH_ROLE_POSITION(ROLE_JUMP, jump)
 		TOUCH_ROLE_POSITION(ROLE_CROUCH, crouch)
-		TOUCH_ROLE_POSITION(ROLE_WEAPON_PREV, prev)
 		TOUCH_ROLE_POSITION(ROLE_WEAPON_NEXT, next)
 		TOUCH_ROLE_POSITION(ROLE_PAUSE, pause)
 		TOUCH_ROLE_POSITION(ROLE_MENU, menu)
@@ -244,7 +239,7 @@ static float ControlOpacity(int role)
 		TOUCH_ROLE_OPACITY(ROLE_MOVE, move) TOUCH_ROLE_OPACITY(ROLE_FIRE, fire)
 		TOUCH_ROLE_OPACITY(ROLE_ALTFIRE, altfire) TOUCH_ROLE_OPACITY(ROLE_USE, use)
 		TOUCH_ROLE_OPACITY(ROLE_JUMP, jump) TOUCH_ROLE_OPACITY(ROLE_CROUCH, crouch)
-		TOUCH_ROLE_OPACITY(ROLE_WEAPON_PREV, prev) TOUCH_ROLE_OPACITY(ROLE_WEAPON_NEXT, next)
+		TOUCH_ROLE_OPACITY(ROLE_WEAPON_NEXT, next)
 		TOUCH_ROLE_OPACITY(ROLE_PAUSE, pause) TOUCH_ROLE_OPACITY(ROLE_MENU, menu)
 		TOUCH_ROLE_OPACITY(ROLE_STRAFE, strafe)
 		TOUCH_ROLE_OPACITY(ROLE_VISIBILITY, visibility)
@@ -261,7 +256,7 @@ static bool ControlEnabled(int role)
 		TOUCH_ROLE_ENABLED(ROLE_MOVE, move) TOUCH_ROLE_ENABLED(ROLE_FIRE, fire)
 		TOUCH_ROLE_ENABLED(ROLE_ALTFIRE, altfire) TOUCH_ROLE_ENABLED(ROLE_USE, use)
 		TOUCH_ROLE_ENABLED(ROLE_JUMP, jump) TOUCH_ROLE_ENABLED(ROLE_CROUCH, crouch)
-		TOUCH_ROLE_ENABLED(ROLE_WEAPON_PREV, prev) TOUCH_ROLE_ENABLED(ROLE_WEAPON_NEXT, next)
+		TOUCH_ROLE_ENABLED(ROLE_WEAPON_NEXT, next)
 		TOUCH_ROLE_ENABLED(ROLE_PAUSE, pause) TOUCH_ROLE_ENABLED(ROLE_MENU, menu)
 		TOUCH_ROLE_ENABLED(ROLE_STRAFE, strafe)
 		TOUCH_ROLE_ENABLED(ROLE_VISIBILITY, visibility)
@@ -596,7 +591,7 @@ static TouchRole Pick(float px, float py)
 {
 	static const TouchRole order[] = {
 		ROLE_FIRE, ROLE_ALTFIRE, ROLE_USE, ROLE_JUMP, ROLE_CROUCH,
-		ROLE_WEAPON_PREV, ROLE_WEAPON_NEXT, ROLE_PAUSE, ROLE_MENU, ROLE_STRAFE, ROLE_MOVE
+		ROLE_WEAPON_NEXT, ROLE_PAUSE, ROLE_MENU, ROLE_STRAFE, ROLE_MOVE
 	};
 	for (unsigned i = 0; i < sizeof(order) / sizeof(order[0]); ++i)
 		if (ControlEnabled(order[i]) && Inside(order[i], px, py)) return order[i];
@@ -794,6 +789,7 @@ void FingerDown(FingerID id, float nx, float ny)
 			g_fingers[i].aimRemainderX = g_fingers[i].aimRemainderY = 0.0f;
 
 			int key = RoleKey[role];
+			if (role == ROLE_WEAPON_NEXT) AddCommandString("weapnext");
 			if (key) SetKey(key, true);
 			if (role == ROLE_MOVE) RecomputeMove();
 			if (role == ROLE_STRAFE) RecomputeStrafe();
@@ -1025,7 +1021,7 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press
 
 	uint8_t aStroke, aFill;
 	int accent = role == ROLE_MOVE ? 0xA5D3EF : role == ROLE_FIRE ? 0xEAA4A4 :
-		(role == ROLE_WEAPON_PREV || role == ROLE_WEAPON_NEXT) ? 0xE8CC9C : FG_RGB;
+		(role == ROLE_WEAPON_NEXT) ? 0xE8CC9C : FG_RGB;
 	if (touch_skin == 1) accent = FG_RGB;
 	PalEntry stroke = OverlayColor(press, false, accent, aStroke, opacity);
 	PalEntry fill = OverlayColor(press, true, FILL_RGB, aFill, opacity);
@@ -1055,11 +1051,10 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press
 	}
 	if ((touch_skin != 1 && role != ROLE_VISIBILITY) || role == ROLE_MOVE) AddFilledCircle(d, cx, cy, r, fill, aFill);
 	AddCircleOutline(d, cx, cy, r, sc, sa);
-	if ((touch_skin == 1 && role != ROLE_MOVE) || role == ROLE_VISIBILITY)
+	if ((touch_skin == 1 && role != ROLE_MOVE) || role == ROLE_VISIBILITY || role == ROLE_WEAPON_NEXT)
 	{
 		int icon = role == ROLE_FIRE ? 0 : role == ROLE_ALTFIRE ? 1 : role == ROLE_USE ? 2 :
-			role == ROLE_JUMP ? 4 : role == ROLE_CROUCH ? 5 : role == ROLE_WEAPON_PREV ? 7 :
-			role == ROLE_WEAPON_NEXT ? 8 : role == ROLE_PAUSE ? 11 : role == ROLE_MENU ? 12 :
+			role == ROLE_JUMP ? 4 : role == ROLE_CROUCH ? 5 : role == ROLE_WEAPON_NEXT ? 20 : role == ROLE_PAUSE ? 11 : role == ROLE_MENU ? 12 :
 			role == ROLE_VISIBILITY ? (Visible() ? 18 : 17) : -1;
 		FGameTexture *atlas = TexMan.GetGameTextureByName("rdtabler");
 		if (icon >= 0 && atlas)
@@ -1116,13 +1111,16 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press
 		AddLineC(d, cx - 0.34f*r, cy - 0.20f*r, cx, cy + 0.24f*r, sc, sa);
 		AddLineC(d, cx, cy + 0.24f*r, cx + 0.34f*r, cy - 0.20f*r, sc, sa);
 		break;
-	case ROLE_WEAPON_PREV:
-		AddLineC(d, cx + 0.35f*r, cy - 0.30f*r, cx - 0.35f*r, cy, sc, sa);
-		AddLineC(d, cx - 0.35f*r, cy, cx + 0.35f*r, cy + 0.30f*r, sc, sa);
-		break;
 	case ROLE_WEAPON_NEXT:
-		AddLineC(d, cx - 0.35f*r, cy - 0.30f*r, cx + 0.35f*r, cy, sc, sa);
-		AddLineC(d, cx + 0.35f*r, cy, cx - 0.35f*r, cy + 0.30f*r, sc, sa);
+		for (int i = -1; i <= 1; ++i)
+		{
+			float x = cx + i * .32f * r;
+			AddLineC(d, x - .12f*r, cy + .35f*r, x - .12f*r, cy - .20f*r, sc, sa);
+			AddLineC(d, x - .12f*r, cy - .20f*r, x, cy - .40f*r, sc, sa);
+			AddLineC(d, x, cy - .40f*r, x + .12f*r, cy - .20f*r, sc, sa);
+			AddLineC(d, x + .12f*r, cy - .20f*r, x + .12f*r, cy + .35f*r, sc, sa);
+			AddLineC(d, x - .12f*r, cy + .35f*r, x + .12f*r, cy + .35f*r, sc, sa);
+		}
 		break;
 	case ROLE_PAUSE:
 		AddLineC(d, cx - 0.14f*r, cy - 0.40f*r, cx - 0.14f*r, cy + 0.40f*r, sc, sa);

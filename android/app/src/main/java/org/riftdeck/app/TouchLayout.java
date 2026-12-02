@@ -2,10 +2,10 @@ package org.riftdeck.app;
 
 /** Normalized centers shared by the launcher editor and native CVAR names. */
 final class TouchLayout {
-    static final String[] NAMES = {"move", "fire", "altfire", "use", "jump", "crouch", "prev", "next", "pause", "menu", "strafe", "visibility"};
-    static final String[] LABELS = {"MOVE", "FIRE", "ALT", "USE", "JUMP", "CROUCH", "PREV", "NEXT", "PAUSE", "MENU", "STRAFE", "VISIBILITY"};
-    static final int[] DEFAULT_X = {150, 880, 960, 700, 880, 780, 720, 810, 960, 960, 150, 500};
-    static final int[] DEFAULT_Y = {600, 680, 500, 680, 360, 500, 180, 180, 100, 230, 370, 100};
+    static final String[] NAMES = {"move", "fire", "altfire", "use", "jump", "crouch", "next", "pause", "menu", "strafe", "visibility"};
+    static final String[] LABELS = {"MOVE", "FIRE", "ALT", "USE", "JUMP", "CROUCH", "WEAPON", "PAUSE", "MENU", "STRAFE", "VISIBILITY"};
+    static final int[] DEFAULT_X = {150, 880, 960, 700, 880, 780, 810, 960, 960, 150, 500};
+    static final int[] DEFAULT_Y = {600, 680, 500, 680, 360, 500, 180, 100, 230, 370, 100};
     final int[] x = DEFAULT_X.clone(), y = DEFAULT_Y.clone();
     final int[] scale = new int[NAMES.length], opacity = new int[NAMES.length];
     final boolean[] enabled = new boolean[NAMES.length];

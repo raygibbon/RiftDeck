@@ -9,11 +9,12 @@ root = Path(__file__).resolve().parents[2]
 names = ('current-location', 'crosshair', 'hand-click', 'refresh', 'arrow-bar-up',
          'arrow-bar-down', 'arrows-exchange', 'chevron-left', 'chevron-right',
          'map', 'backpack', 'player-pause', 'menu-2', 'check', 'arrow-back-up',
-         'run', 'settings', 'eye', 'eye-off', 'device-gamepad-2')
+         'run', 'settings', 'eye', 'eye-off', 'device-gamepad-2', 'weapon-switch')
 size, columns = 96, 5
 atlas = Image.new('RGBA', (size * columns, size * ((len(names) + columns - 1) // columns)))
 for index, name in enumerate(names):
-    svg = (root / 'assets/tabler/outline' / (name + '.svg')).read_text(encoding='utf-8')
+    svg_dir = 'assets/riftdeck' if name == 'weapon-switch' else 'assets/tabler/outline'
+    svg = (root / svg_dir / (name + '.svg')).read_text(encoding='utf-8')
     svg = svg.replace('stroke="currentColor"', 'stroke="white"')
     png = cairosvg.svg2png(bytestring=svg.encode('utf-8'), output_width=size, output_height=size)
     atlas.paste(Image.open(BytesIO(png)).convert('RGBA'), ((index % columns) * size, (index // columns) * size))
