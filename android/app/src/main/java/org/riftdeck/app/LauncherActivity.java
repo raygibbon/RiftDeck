@@ -478,7 +478,9 @@ public final class LauncherActivity extends Activity {
         panel.addView(slider); return slider;
     }
     private void showTouchSettings() {
-        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        showTouchSettings(getPreferences(MODE_PRIVATE));
+    }
+    private void showTouchSettings(android.content.SharedPreferences prefs) {
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(16 * getResources().getDisplayMetrics().density); panel.setPadding(pad, 0, pad, 0);
         SeekBar opacity = settingSlider(panel, "Opacity", 5, 100, prefs.getInt("touch.opacity", 35));
@@ -537,7 +539,9 @@ public final class LauncherActivity extends Activity {
             .setNegativeButton("Cancel", null).show();
     }
     private TouchLayout loadTouchLayout() {
-        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        return loadTouchLayout(getPreferences(MODE_PRIVATE));
+    }
+    private TouchLayout loadTouchLayout(android.content.SharedPreferences prefs) {
         TouchLayout layout = new TouchLayout();
         for (int i = 0; i < TouchLayout.NAMES.length; i++) {
             layout.x[i] = TouchLayout.clamp(prefs.getInt("layout." + TouchLayout.NAMES[i] + ".x", layout.x[i]));
@@ -548,8 +552,8 @@ public final class LauncherActivity extends Activity {
         }
         return layout;
     }
-    private void saveTouchLayout(TouchLayout layout) {
-        android.content.SharedPreferences.Editor edit = getPreferences(MODE_PRIVATE).edit().putBoolean("layout.configured", true);
+    private void saveTouchLayout(android.content.SharedPreferences prefs, TouchLayout layout) {
+        android.content.SharedPreferences.Editor edit = prefs.edit().putBoolean("layout.configured", true);
         for (int i = 0; i < TouchLayout.NAMES.length; i++) {
             edit.putInt("layout." + TouchLayout.NAMES[i] + ".x", TouchLayout.clamp(layout.x[i]));
             edit.putInt("layout." + TouchLayout.NAMES[i] + ".y", TouchLayout.clamp(layout.y[i]));
@@ -560,11 +564,13 @@ public final class LauncherActivity extends Activity {
         edit.apply();
     }
     private void showTouchLayout() {
-        TouchLayout layout = loadTouchLayout();
+        showTouchLayout(getPreferences(MODE_PRIVATE));
+    }
+    private void showTouchLayout(android.content.SharedPreferences prefs) {
+        TouchLayout layout = loadTouchLayout(prefs);
         TouchLayoutView preview = new TouchLayoutView(this, layout);
-        android.content.SharedPreferences skinPrefs = getPreferences(MODE_PRIVATE);
+        android.content.SharedPreferences skinPrefs = prefs;
         preview.setSkin(skinPrefs.getInt("touch.skin", skinPrefs.getBoolean("touch.configured", false) ? 0 : 1));
-        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         panel.addView(preview);
         TextView selected = new TextView(this); selected.setText("Tap a control to adjust it"); panel.addView(selected);
@@ -608,20 +614,20 @@ public final class LauncherActivity extends Activity {
         panel.addView(resetAll);
         ScrollView scroll = new ScrollView(this); scroll.addView(panel);
         new AlertDialog.Builder(this).setTitle("Drag controls to reposition")
-            .setView(scroll).setPositiveButton("Save", (dialog, which) -> { saveTouchLayout(layout); prefs.edit().putBoolean("touch.configured", true).putInt("touch.skin", skinPrefs.getInt("touch.skin", skinPrefs.getBoolean("touch.configured", false) ? 0 : 1)).putInt("touch.opacity", global.getProgress() + 5).apply(); })
+            .setView(scroll).setPositiveButton("Save", (dialog, which) -> { saveTouchLayout(prefs, layout); prefs.edit().putBoolean("touch.configured", true).putInt("touch.skin", skinPrefs.getInt("touch.skin", skinPrefs.getBoolean("touch.configured", false) ? 0 : 1)).putInt("touch.opacity", global.getProgress() + 5).apply(); })
             .setNegativeButton("Cancel", null).show();
     }
-    private String[] touchArguments() {
-        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+    private String[] touchArguments(ManagedGames.Game game) {
+        android.content.SharedPreferences prefs = activeControllerProfile(game);
         ArrayList<String> args = new ArrayList<>();
-        if (prefs.getBoolean("touch.configured", false)) java.util.Collections.addAll(args,
+        java.util.Collections.addAll(args,
             TouchOptions.arguments(prefs.getInt("touch.opacity", 35), prefs.getInt("touch.size", 100),
                 prefs.getInt("touch.sensitivity", 100), prefs.getInt("touch.visibility", 0),
                 prefs.getInt("touch.mode", 0), prefs.getInt("touch.turn_speed", 100), prefs.getInt("touch.deadzone", 15),
                 prefs.getInt("touch.move_sensitivity", 100), prefs.getInt("touch.run_on", 80), prefs.getInt("touch.run_off", 72),
                 prefs.getBoolean("touch.floating", false), prefs.getInt("touch.aim_vertical", 100), prefs.getBoolean("touch.invert_vertical", false),
                 prefs.getInt("touch.aim_start", 45)));
-        if (prefs.getBoolean("layout.configured", false)) java.util.Collections.addAll(args, loadTouchLayout().arguments());
+        java.util.Collections.addAll(args, loadTouchLayout(prefs).arguments());
         args.add("+touch_skin"); args.add(Integer.toString(Math.max(0, Math.min(1, prefs.getInt("touch.skin", prefs.getBoolean("touch.configured", false) ? 0 : 1)))));
         args.add("+touch_debug"); args.add(prefs.getBoolean("touch.debug", false) ? "true" : "false");
         return args.toArray(new String[0]);
@@ -648,6 +654,78 @@ public final class LauncherActivity extends Activity {
         return id.isEmpty() ? "Default" : getPreferences(MODE_PRIVATE).getString("pack.name." + game.hash + "." + id, "Unnamed pack");
     }
     private String profileOptionsKey(ManagedGames.Game game) { return "options." + game.hash + "." + currentPack(game); }
+    private android.content.SharedPreferences controllerProfile(ManagedGames.Game game, String pack) {
+        return getSharedPreferences("controller." + game.hash + (pack.isEmpty() ? "" : "." + pack), MODE_PRIVATE);
+    }
+    private android.content.SharedPreferences activeControllerProfile(ManagedGames.Game game) {
+        String pack = currentPack(game);
+        android.content.SharedPreferences packProfile = pack.isEmpty() ? null : controllerProfile(game, pack);
+        android.content.SharedPreferences gameProfile = controllerProfile(game, "");
+        int scope = ControllerProfiles.resolve(packProfile != null,
+            packProfile != null && packProfile.getBoolean("profile.active", false), gameProfile.getBoolean("profile.active", false));
+        return scope == ControllerProfiles.PACK ? packProfile : scope == ControllerProfiles.GAME ? gameProfile : getPreferences(MODE_PRIVATE);
+    }
+    private void copyControllerProfile(android.content.SharedPreferences from, android.content.SharedPreferences to) {
+        android.content.SharedPreferences.Editor edit = to.edit().clear();
+        for (java.util.Map.Entry<String, ?> entry : from.getAll().entrySet()) {
+            String key = entry.getKey(); Object value = entry.getValue();
+            if (!key.startsWith("touch.") && !key.startsWith("layout.")) continue;
+            if (value instanceof Integer) edit.putInt(key, (Integer)value);
+            else if (value instanceof Boolean) edit.putBoolean(key, (Boolean)value);
+            else if (value instanceof String) edit.putString(key, (String)value);
+            else if (value instanceof Float) edit.putFloat(key, (Float)value);
+            else if (value instanceof Long) edit.putLong(key, (Long)value);
+        }
+        edit.putBoolean("profile.active", true).apply();
+    }
+    private void showControllerProfile(ManagedGames.Game game) {
+        String pack = currentPack(game);
+        android.content.SharedPreferences global = getPreferences(MODE_PRIVATE);
+        android.content.SharedPreferences gameProfile = controllerProfile(game, "");
+        android.content.SharedPreferences packProfile = pack.isEmpty() ? null : controllerProfile(game, pack);
+        android.content.SharedPreferences active = activeControllerProfile(game);
+        String scope = active == global ? "Global default" : active == packProfile ? "Pack override" : "Game profile";
+        ArrayList<String> actions = new ArrayList<>();
+        java.util.Collections.addAll(actions, "Edit active profile", "Edit active layout", "Create or edit game profile", "Use global profile", "Copy profile from another game", "Apply preset");
+        if (packProfile != null) { actions.add("Create or edit pack override"); actions.add("Remove pack override"); }
+        new AlertDialog.Builder(this).setTitle("Controller Profile · " + scope)
+            .setItems(actions.toArray(new String[0]), (dialog, which) -> {
+                if (which == 0) showTouchSettings(active);
+                else if (which == 1) showTouchLayout(active);
+                else if (which == 2) {
+                    if (!gameProfile.getBoolean("profile.active", false)) copyControllerProfile(active, gameProfile);
+                    showTouchSettings(gameProfile);
+                } else if (which == 3) {
+                    gameProfile.edit().putBoolean("profile.active", false).apply();
+                    if (packProfile != null) packProfile.edit().putBoolean("profile.active", false).apply();
+                } else if (which == 4) {
+                    String[] names = new String[games.size()];
+                    for (int i = 0; i < games.size(); i++) names[i] = overrides.name("game", games.get(i).hash, games.get(i).wad.getName());
+                    new AlertDialog.Builder(this).setTitle("Copy controller profile from").setItems(names, (d, selected) -> {
+                        android.content.SharedPreferences source = activeControllerProfile(games.get(selected));
+                        if (source != gameProfile) copyControllerProfile(source, gameProfile);
+                        showTouchSettings(gameProfile);
+                    }).setNegativeButton("Cancel", null).show();
+                } else if (which == 5) showControllerPresets(active);
+                else if (which == 6 && packProfile != null) {
+                    if (!packProfile.getBoolean("profile.active", false)) copyControllerProfile(active, packProfile);
+                    showTouchSettings(packProfile);
+                } else if (which == 7 && packProfile != null) packProfile.edit().putBoolean("profile.active", false).apply();
+            }).setNegativeButton("Close", null).show();
+    }
+    private void showControllerPresets(android.content.SharedPreferences prefs) {
+        new AlertDialog.Builder(this).setTitle("Suggested controller profiles")
+            .setItems(new String[]{"Classic Doom", "Modern Doom Mods", "Minimal", "Physical Controller"}, (dialog, choice) -> {
+                android.content.SharedPreferences.Editor edit = prefs.edit().putBoolean("layout.configured", true).putBoolean("touch.configured", true);
+                for (String name : TouchLayout.NAMES) {
+                    boolean enabled = true;
+                    if (choice == 0 && (name.equals("altfire") || name.equals("jump") || name.equals("crouch"))) enabled = false;
+                    if (choice == 2) enabled = name.equals("move") || name.equals("fire") || name.equals("use") || name.equals("menu");
+                    edit.putBoolean("layout." + name + ".enabled", enabled);
+                }
+                edit.putInt("touch.visibility", choice == 3 ? 0 : 1).apply();
+            }).setNegativeButton("Cancel", null).show();
+    }
     private String[] profileArguments(ManagedGames.Game game) {
         android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE); String key = profileOptionsKey(game);
         if (!prefs.getBoolean(key + ".configured", false)) return new String[0];
@@ -662,6 +740,8 @@ public final class LauncherActivity extends Activity {
         SeekBar master = settingSlider(panel, "Master volume", 0, 100, prefs.getInt(key + ".master", 50));
         SeekBar effects = settingSlider(panel, "Effects volume", 0, 100, prefs.getInt(key + ".effects", 100));
         SeekBar music = settingSlider(panel, "Music volume", 0, 100, prefs.getInt(key + ".music", 100));
+        Button controller = new Button(this); controller.setText("Controller Profile");
+        controller.setOnClickListener(v -> showControllerProfile(game)); panel.addView(controller);
         TextView label = new TextView(this); label.setText("Frame cap"); panel.addView(label);
         Spinner fps = new Spinner(this); fps.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
             new String[]{"Engine default", "60 FPS", "30 FPS"}));
@@ -875,7 +955,7 @@ public final class LauncherActivity extends Activity {
         }
         ArrayList<String> requestedMods = selectedMods(game);
         String packId = currentPack(game);
-        String[] touchOptions = touchArguments();
+        String[] touchOptions = touchArguments(game);
         String[] profileOptions = profileArguments(game);
         String session = UUID.randomUUID().toString();
         Log.i(TAG, "session=" + session + " phase=PREPARING content_id=" + game.hash);
