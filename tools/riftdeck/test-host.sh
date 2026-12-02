@@ -9,6 +9,8 @@ sh tests/riftdeck/test_cart_adapter.sh
 sh tests/riftdeck/test_native_profile.sh
 sh tests/riftdeck/test_build_settings.sh
 sh tests/riftdeck/test_sdl_include_link.sh
+c++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/riftdeck/test_perf_buffer.cpp -o "$tmp/perf-buffer"
+"$tmp/perf-buffer"
 cc -std=c17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay -c src/riftdeck/overlay/overlay.c -o "$tmp/overlay.o"
 cc -std=c17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay tests/riftdeck/test_overlay_core.c "$tmp/overlay.o" -lm -o "$tmp/overlay"
 "$tmp/overlay"

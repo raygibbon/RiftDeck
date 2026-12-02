@@ -22,6 +22,9 @@
 */
 
 #include "gles_system.h"
+#ifdef __ANDROID__
+#include "riftdeck/perf_telemetry.h"
+#endif
 
 #include "c_cvars.h"
 #include "hw_material.h"
@@ -147,7 +150,14 @@ unsigned int FHardwareTexture::CreateTexture(unsigned char * buffer, int w, int 
 		}
 	}
 
+#ifdef __ANDROID__
+	const bool riftPerfActive = RiftPerfIsEnabled();
+	const uint64_t riftPerfStart = riftPerfActive ? RiftPerfNowNs() : 0;
+#endif
 	glTexImage2D(GL_TEXTURE_2D, 0, texformat, rw, rh, 0, sourcetype, GL_UNSIGNED_BYTE, buffer);
+#ifdef __ANDROID__
+	if (riftPerfActive) RiftPerfRecordTextureUpload(RiftPerfNowNs() - riftPerfStart, buffer ? uint64_t(rw) * uint64_t(rh) * uint64_t(glTextureBytes) : 0);
+#endif
 
 	if (gles.glesMode != GLES_MODE_GLES)
 	{
@@ -299,6 +309,10 @@ bool FHardwareTexture::BindOrCreate(FTexture *tex, int texunit, int clampmode, i
 	// Bind it to the system.
 	if (!Bind(texunit, needmipmap))
 	{
+#ifdef __ANDROID__
+		const bool riftPerfMissActive = RiftPerfIsEnabled();
+		const uint64_t riftPerfMissStart = riftPerfMissActive ? RiftPerfNowNs() : 0;
+#endif
 		if (flags & CTF_Indexed)
 		{
 			glTextureBytes = 1;
@@ -322,7 +336,11 @@ bool FHardwareTexture::BindOrCreate(FTexture *tex, int texunit, int clampmode, i
 			w = tex->GetWidth();
 			h = tex->GetHeight();
 		}
-		if (!CreateTexture(texbuffer.mBuffer, w, h, texunit, needmipmap, "FHardwareTexture.BindOrCreate"))
+		const bool created = CreateTexture(texbuffer.mBuffer, w, h, texunit, needmipmap, "FHardwareTexture.BindOrCreate") != 0;
+#ifdef __ANDROID__
+		if (riftPerfMissActive) RiftPerfRecordTextureMiss(RiftPerfNowNs() - riftPerfMissStart);
+#endif
+		if (!created)
 		{
 			// could not create texture
 			return false;

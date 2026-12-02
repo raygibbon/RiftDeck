@@ -25,6 +25,9 @@
 // HEADER FILES ------------------------------------------------------------
 
 #include <SDL2/SDL.h>
+#ifdef __ANDROID__
+#include "riftdeck/perf_telemetry.h"
+#endif
 
 #ifdef HAVE_VULKAN
 #include <SDL2/SDL_vulkan.h>
@@ -623,7 +626,14 @@ void SystemGLFrameBuffer::SetVSync( bool vsync )
 
 void SystemGLFrameBuffer::SwapBuffers()
 {
+#ifdef __ANDROID__
+	const bool riftPerfActive = RiftPerfIsEnabled();
+	const uint64_t riftPerfStart = riftPerfActive ? RiftPerfNowNs() : 0;
+#endif
 	SDL_GL_SwapWindow(Priv::window);
+#ifdef __ANDROID__
+	if (riftPerfActive) RiftPerfRecordSwap(RiftPerfNowNs() - riftPerfStart);
+#endif
 }
 
 

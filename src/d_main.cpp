@@ -23,6 +23,43 @@
 
 // HEADER FILES ------------------------------------------------------------
 
+#ifdef __ANDROID__
+#include <android/log.h>
+#include <sys/system_properties.h>
+#include <string.h>
+#include <atomic>
+#include "dobjgc.h"
+#include "riftdeck/perf_telemetry.h"
+void RiftPerfThinkerSnapshot(double &ms, int &count);
+static std::atomic<bool> riftPerfEnabled{false};
+static std::atomic<uint64_t> riftShaderNs{0}, riftShaderCount{0}, riftUploadNs{0}, riftUploadCount{0}, riftUploadBytes{0}, riftSwapNs{0}, riftPipelineNs{0}, riftPipelineCount{0}, riftTextureMissNs{0}, riftTextureMissCount{0};
+bool RiftPerfIsEnabled() { return riftPerfEnabled.load(std::memory_order_relaxed); }
+void RiftPerfRecordSwap(uint64_t ns) { riftSwapNs.fetch_add(ns, std::memory_order_relaxed); }
+void RiftPerfRecordPipeline(uint64_t ns) { riftPipelineNs.fetch_add(ns, std::memory_order_relaxed); riftPipelineCount.fetch_add(1, std::memory_order_relaxed); }
+void RiftPerfRecordShader(uint64_t ns) { riftShaderNs.fetch_add(ns, std::memory_order_relaxed); riftShaderCount.fetch_add(1, std::memory_order_relaxed); }
+void RiftPerfRecordTextureMiss(uint64_t ns) { riftTextureMissNs.fetch_add(ns, std::memory_order_relaxed); riftTextureMissCount.fetch_add(1, std::memory_order_relaxed); }
+void RiftPerfRecordTextureUpload(uint64_t ns, uint64_t bytes) { riftUploadNs.fetch_add(ns, std::memory_order_relaxed); riftUploadCount.fetch_add(1, std::memory_order_relaxed); riftUploadBytes.fetch_add(bytes, std::memory_order_relaxed); }
+static double riftPerfGcMs = 0, riftRenderCpuMs = 0, riftRenderWallMs = 0;
+static uint64_t riftGcBytes = 0, riftGcAllocatedBytes = 0;
+static int riftGcState = 0;
+static char riftPerfSession[PROP_VALUE_MAX] = {};
+static void RiftPerfLog(const char *message) {
+    char current[PROP_VALUE_MAX] = {};
+    __system_property_get("debug.unbound.perf", current);
+    if (strcmp(current, riftPerfSession) != 0) { riftPerfEnabled = false; return; }
+    __android_log_print(ANDROID_LOG_INFO, "UnboundPerf", "session=%s %s", riftPerfSession, message);
+}
+static RiftPerfBuffer riftPerfBuffer(RiftPerfLog);
+static void RiftPerfEvent(const char *name, int levelTime) {
+    char message[128];
+    snprintf(message, sizeof(message), "event %s %llu %d", name,
+        (unsigned long long)RiftPerfNowNs(), levelTime);
+    RiftPerfLog(message);
+}
+void RiftPerfLevelEvent(const char *name) { if (riftPerfEnabled) RiftPerfEvent(name, -1); }
+static void RiftPerfShutdown() { if (riftPerfEnabled) { riftPerfBuffer.flush(); RiftPerfEvent("engine_shutdown", -1); } }
+#endif
+
 #include "c_cvars.h"
 #include "i_net.h"
 #include "i_soundinternal.h"
@@ -74,6 +111,10 @@
 #include "gstrings.h"
 #include "hu_stuff.h"
 #include "hw_clock.h"
+#ifdef __ANDROID__
+extern cycle_t VMCycles[10];
+extern int VMCalls[10];
+#endif
 #include "hwrenderer/scene/hw_drawinfo.h"
 #include "i_interface.h"
 #include "i_sound.h"
@@ -1248,7 +1289,15 @@ void D_Display ()
 	int wipe_type;
 	sector_t *viewsec;
 
+#ifdef __ANDROID__
+	const uint64_t riftGcStart = riftPerfEnabled ? RiftPerfNowNs() : 0;
+	if (riftPerfEnabled) { riftRenderCpuMs = 0; riftRenderWallMs = 0; }
+	if (riftPerfEnabled) { riftGcBytes = GC::AllocBytes; riftGcAllocatedBytes = GC::RunningAllocBytes; riftGcState = int(GC::State); }
+#endif
 	GC::CheckGC();
+#ifdef __ANDROID__
+	if (riftPerfEnabled) riftPerfGcMs = (RiftPerfNowNs() - riftGcStart) / 1e6;
+#endif
 
 	SetDeltaTime();
 
@@ -1260,6 +1309,9 @@ void D_Display ()
 		return;
 	}
 
+#ifdef __ANDROID__
+	const uint64_t riftRenderCpuStart = riftPerfEnabled ? RiftPerfThreadCpuNs() : 0;
+#endif
 	cycle_t cycles;
 
 	cycles.Reset();
@@ -1531,6 +1583,12 @@ void D_Display ()
 	}
 	cycles.Unclock();
 	FrameCycles = cycles;
+#ifdef __ANDROID__
+	if (riftPerfEnabled) {
+		riftRenderCpuMs = (RiftPerfThreadCpuNs() - riftRenderCpuStart) / 1e6;
+		riftRenderWallMs = cycles.TimeMS();
+	}
+#endif
 }
 
 //==========================================================================
@@ -1573,6 +1631,14 @@ void D_ErrorCleanup ()
 void D_DoomLoop ()
 {
 	int lasttic = 0;
+#ifdef __ANDROID__
+	uint64_t riftLastFrame = 0;
+	RiftPerfSample riftPreviousSample{};
+	int riftLastLevelTime = -1;
+	bool riftMenuObserved = false;
+	double riftLastVmMs = 0;
+	int riftLastVmCalls = 0;
+#endif
 
 	// Clamp the timer to TICRATE until the playloop has been entered.
 	r_NoInterpolate = true;
@@ -1596,12 +1662,60 @@ void D_DoomLoop ()
 			}
 			I_SetFrameTime();
 
+#ifdef __ANDROID__
+			const uint64_t riftFrameStart = riftPerfEnabled ? RiftPerfNowNs() : 0;
+			const uint64_t riftCpuStart = riftPerfEnabled ? RiftPerfThreadCpuNs() : 0;
+#endif
 			TryRunTics (); // will run at least one tic
+#ifdef __ANDROID__
+			const uint64_t riftSimEnd = riftPerfEnabled ? RiftPerfNowNs() : 0;
+			const uint64_t riftCpuSimEnd = riftPerfEnabled ? RiftPerfThreadCpuNs() : 0;
+#endif
 			// Update display, next frame, with current state.
 			I_StartTic ();
 			D_ProcessEvents();
 			D_Display ();
+#ifdef __ANDROID__
+			const uint64_t riftDisplayEnd = riftPerfEnabled ? RiftPerfNowNs() : 0;
+			const uint64_t riftCpuDisplayEnd = riftPerfEnabled ? RiftPerfThreadCpuNs() : 0;
+#endif
 			S_UpdateMusic();
+#ifdef __ANDROID__
+			if (riftPerfEnabled) {
+				const uint64_t end = RiftPerfNowNs();
+				if (!riftMenuObserved && menuactive != MENU_Off) {
+					RiftPerfEvent("menu_visible_observed", -1);
+					riftMenuObserved = true;
+				}
+				const int currentLevelTime = gamestate == GS_LEVEL && primaryLevel ? primaryLevel->maptime : -1;
+				if (currentLevelTime >= 0 && riftLastLevelTime < 0) RiftPerfEvent("level_entry_observed", currentLevelTime);
+				else if (currentLevelTime >= 0 && currentLevelTime < riftLastLevelTime) RiftPerfEvent("level_time_reset_observed", currentLevelTime);
+				else if (currentLevelTime < 0 && riftLastLevelTime >= 0) RiftPerfEvent("level_exit_observed", currentLevelTime);
+				riftLastLevelTime = currentLevelTime;
+				const double vmMs = VMCycles[0].TimeMS();
+				const int vmCalls = VMCalls[0];
+				const double vmDelta = vmMs >= riftLastVmMs ? vmMs - riftLastVmMs : -1;
+				const int vmCallDelta = vmCalls >= riftLastVmCalls ? vmCalls - riftLastVmCalls : -1;
+				riftLastVmMs = vmMs;
+				riftLastVmCalls = vmCalls;
+				double thinkerMs = 0; int thinkerCount = 0;
+				RiftPerfThinkerSnapshot(thinkerMs, thinkerCount);
+				if (riftLastFrame) {
+					riftPreviousSample.frame_ms = (riftFrameStart - riftLastFrame) / 1e6;
+					riftPerfBuffer.push(riftPreviousSample);
+				}
+				riftPreviousSample = {riftFrameStart, 0, (riftSimEnd - riftFrameStart) / 1e6,
+					(riftDisplayEnd - riftSimEnd) / 1e6, riftPerfGcMs,
+					(end - riftDisplayEnd) / 1e6, currentLevelTime, thinkerMs, thinkerCount,
+					riftShaderNs.exchange(0) / 1e6, riftUploadNs.exchange(0) / 1e6,
+					riftShaderCount.exchange(0), riftUploadCount.exchange(0), riftUploadBytes.exchange(0),
+					riftSwapNs.exchange(0) / 1e6, riftGcBytes, riftGcAllocatedBytes, riftGcState,
+					(riftCpuSimEnd - riftCpuStart) / 1e6, (riftCpuDisplayEnd - riftCpuSimEnd) / 1e6,
+					riftPipelineNs.exchange(0) / 1e6, riftPipelineCount.exchange(0), vmDelta, vmCallDelta,
+					riftRenderCpuMs, riftRenderWallMs, riftTextureMissNs.exchange(0) / 1e6, riftTextureMissCount.exchange(0)};
+				riftLastFrame = riftFrameStart;
+			}
+#endif
 
 			if (gameloop_abort)
 			{
@@ -4092,6 +4206,17 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<FileSys::ResourceN
 
 static int D_DoomMain_Internal (void)
 {
+#ifdef __ANDROID__
+	char riftPerfProperty[PROP_VALUE_MAX] = {};
+	__system_property_get("debug.unbound.perf", riftPerfProperty);
+	riftPerfEnabled = riftPerfProperty[0] != '\0' && strcmp(riftPerfProperty, "0") != 0;
+	if (riftPerfEnabled) {
+		memcpy(riftPerfSession, riftPerfProperty, sizeof(riftPerfSession));
+		RiftPerfEvent("engine_start", -1);
+		static bool registered = false;
+		if (!registered) { atexit(RiftPerfShutdown); registered = true; }
+	}
+#endif
 	const char *wad;
 	FIWadManager *iwad_man;
 
