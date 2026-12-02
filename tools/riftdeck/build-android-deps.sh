@@ -7,8 +7,17 @@ work=${RIFTDECK_DEPS_DIR:-"$root/build/riftdeck-deps"}
 mkdir -p "$work"
 work=$(CDPATH= cd -- "$work" && pwd)
 . "$root/tools/riftdeck/build-guard.sh"
+. "$root/tools/riftdeck/build-settings.sh"
 . "$root/tools/riftdeck/cmake-configure.sh"
 riftdeck_build_lock
+riftdeck_build_settings
+if [ "${RIFTDECK_COMPILER_CACHE##*/}" = ccache ]; then
+    CCACHE_DIR=${RIFTDECK_CCACHE_DIR:-"$work/cache/ccache"}
+    mkdir -p "$CCACHE_DIR"
+    export CCACHE_DIR
+    CCACHE_COMPILERCHECK=content
+    export CCACHE_COMPILERCHECK
+fi
 ndk=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}
 if [ -z "$ndk" ] || [ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]; then
     echo 'Set ANDROID_NDK_HOME to Android NDK 27.0.12077973.' >&2; exit 1
@@ -51,11 +60,16 @@ for name in sdl2 libvpx audiolibs openal mpg123; do
         openal) archive=$openal_archive; checksum=395f7f3906455594e8d15df7f017d85d7f521d261c52a7756d85d6867182be51; target=openal-android ;;
         mpg123) archive=$mpg_archive; checksum=3b6a632708d22745f3b38ed340f92e38938b7b1de26a8b1bab9a4d26a30e4510; target=mpg123-android ;;
     esac
-    python3 "$root/tools/riftdeck/stage-android-dependency.py" \
-        "$archive" "$checksum" "$dir" "$work/build/$target"
+    if [ "$name" = mpg123 ]; then
+        python3 "$root/tools/riftdeck/stage-android-dependency.py" \
+            "$archive" "$checksum" "$dir" "$work/build/$target" src/include/mpg123.h
+    else
+        python3 "$root/tools/riftdeck/stage-android-dependency.py" \
+            "$archive" "$checksum" "$dir" "$work/build/$target"
+    fi
 done
 riftdeck_cmake_configure -S "$root" -B "$work/build/host" -DNO_OPENAL=ON -DHAVE_VULKAN=OFF -DDYN_OPENAL=OFF
-cmake --build "$work/build/host" --target re2c lemon zipdir -j "${RIFTDECK_JOBS:-4}"
+cmake --build "$work/build/host" --target re2c lemon zipdir -j "$RIFTDECK_JOBS"
 mkdir -p "$work/empty-pkgconfig"
 export PKG_CONFIG_LIBDIR="$work/empty-pkgconfig"
 unset PKG_CONFIG_PATH
@@ -65,7 +79,7 @@ riftdeck_cmake_configure -S "$work/src/sdl2" -B "$work/build/sdl2-android" \
     -DCMAKE_C_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" \
     -DCMAKE_C_FLAGS_RELEASE="$riftdeck_release_flags" -DCMAKE_CXX_FLAGS_RELEASE="$riftdeck_release_flags" \
     -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF
-cmake --build "$work/build/sdl2-android" -j "${RIFTDECK_JOBS:-4}"
+cmake --build "$work/build/sdl2-android" -j "$RIFTDECK_JOBS"
 riftdeck_cmake_configure -S "$work/src/openal" -B "$work/build/openal-android" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DCMAKE_POLICY_DEFAULT_CMP0057=NEW -DANDROID_ABI=arm64-v8a \
@@ -73,16 +87,18 @@ riftdeck_cmake_configure -S "$work/src/openal" -B "$work/build/openal-android" \
     -DCMAKE_C_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" \
     -DCMAKE_C_FLAGS_RELEASE="$riftdeck_release_flags" -DCMAKE_CXX_FLAGS_RELEASE="$riftdeck_release_flags" \
     -DALSOFT_UTILS=OFF -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF
-cmake --build "$work/build/openal-android" -j "${RIFTDECK_JOBS:-4}"
+cmake --build "$work/build/openal-android" -j "$RIFTDECK_JOBS"
 # The fork ships a corrected Android header; its generic copy has an unmatched #endif.
-cp "$work/src/mpg123/android/mpg123.h" "$work/src/mpg123/src/include/mpg123.h"
+if ! cmp -s "$work/src/mpg123/android/mpg123.h" "$work/src/mpg123/src/include/mpg123.h"; then
+    cp "$work/src/mpg123/android/mpg123.h" "$work/src/mpg123/src/include/mpg123.h"
+fi
 riftdeck_cmake_configure -S "$work/src/mpg123/ports/cmake" -B "$work/build/mpg123-android" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE="$riftdeck_build_type" \
     -DCMAKE_C_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" \
     -DCMAKE_C_FLAGS_RELEASE="$riftdeck_release_flags" -DCMAKE_CXX_FLAGS_RELEASE="$riftdeck_release_flags" \
     -DBUILD_LIBOUT123=OFF -DBUILD_SHARED_LIBS=ON
-cmake --build "$work/build/mpg123-android" --target libmpg123 -j "${RIFTDECK_JOBS:-4}"
+cmake --build "$work/build/mpg123-android" --target libmpg123 -j "$RIFTDECK_JOBS"
 riftdeck_cmake_configure -S "$work/src/audiolibs/fluidsynth-lite" -B "$work/build/fluidlite-android" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE="$riftdeck_build_type" \
@@ -90,7 +106,7 @@ riftdeck_cmake_configure -S "$work/src/audiolibs/fluidsynth-lite" -B "$work/buil
     -DCMAKE_C_FLAGS_RELEASE="$riftdeck_release_flags" -DCMAKE_CXX_FLAGS_RELEASE="$riftdeck_release_flags" \
     -DBUILD_SHARED_LIBS=OFF \
     '-DCMAKE_C_FLAGS=-Wno-error=single-bit-bitfield-constant-conversion -Wno-error=unused-but-set-variable'
-cmake --build "$work/build/fluidlite-android" -j "${RIFTDECK_JOBS:-4}"
+cmake --build "$work/build/fluidlite-android" -j "$RIFTDECK_JOBS"
 python3 "$root/tools/riftdeck/check-fluidlite-api.py" \
     "$root/libraries/ZMusic/source/mididevices/music_fluidsynth_mididevice.cpp" \
     "$work/build/fluidlite-android/src/libfluidsynth.a" \
@@ -103,11 +119,27 @@ if [ ! -e "$work/include/SDL2" ]; then ln -s "$work/src/sdl2/include" "$work/inc
     export CC=aarch64-linux-android24-clang CXX=aarch64-linux-android24-clang++
     export AR=llvm-ar AS=aarch64-linux-android24-clang LD=aarch64-linux-android24-clang
     export RANLIB=llvm-ranlib STRIP=llvm-strip
-    "$work/src/libvpx/configure" --target=arm64-android-gcc --disable-examples \
-        --disable-tools --disable-docs --disable-unit-tests --disable-webm-io \
-        --enable-pic --disable-shared
-    python3 "$root/tools/riftdeck/repair-libvpx-dependencies.py" \
-        "$work/build/libvpx-android" "$work/src/libvpx"
-    make -j "${RIFTDECK_JOBS:-4}"
+    vpx_configure_args='--target=arm64-android-gcc --disable-examples --disable-tools --disable-docs --disable-unit-tests --disable-webm-io --enable-pic --disable-shared'
+    vpx_compiler_version=$(aarch64-linux-android24-clang --version | sed -n '1p')
+    vpx_make_version=$(make --version | sed -n '1p')
+    vpx_source_identity=$(cat "$work/src/libvpx/.riftdeck-integrity")
+    vpx_fingerprint=$(printf '%s\n' "$vpx_commit" "$vpx_source_identity" "$ndk" \
+        "$work/src/libvpx" "$work/build/libvpx-android" "$vpx_compiler_version" \
+        "$vpx_make_version" "$vpx_configure_args" | sha256sum | awk '{print $1}')
+    vpx_archive="$work/build/libvpx-android/libvpx.a"
+    vpx_stamp="$work/build/libvpx-android/.riftdeck-output.json"
+    archive_tool="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+    if python3 "$root/tools/riftdeck/cache-output.py" check \
+        "$vpx_stamp" "$vpx_fingerprint" "$vpx_archive" "$archive_tool"; then
+        :
+    else
+        rm -f "$vpx_archive"
+        "$work/src/libvpx/configure" $vpx_configure_args
+        python3 "$root/tools/riftdeck/repair-libvpx-dependencies.py" \
+            "$work/build/libvpx-android" "$work/src/libvpx"
+        make -j "$RIFTDECK_JOBS"
+        python3 "$root/tools/riftdeck/cache-output.py" record \
+            "$vpx_stamp" "$vpx_fingerprint" "$vpx_archive" "$archive_tool"
+    fi
 )
 printf 'Host tools: %s\nSDL2: %s\nlibvpx: %s\n' "$work/build/host/ImportExecutables.cmake" "$work/build/sdl2-android/libSDL2.so" "$work/build/libvpx-android/libvpx.a"

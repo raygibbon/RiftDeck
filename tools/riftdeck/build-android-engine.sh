@@ -7,9 +7,18 @@ work=${RIFTDECK_DEPS_DIR:-"$root/build/riftdeck-deps"}
 mkdir -p "$work"
 work=$(CDPATH= cd -- "$work" && pwd)
 . "$root/tools/riftdeck/build-guard.sh"
+. "$root/tools/riftdeck/build-settings.sh"
 . "$root/tools/riftdeck/cmake-configure.sh"
 riftdeck_build_lock
 riftdeck_check_build_space
+riftdeck_build_settings
+if [ "${RIFTDECK_COMPILER_CACHE##*/}" = ccache ]; then
+    CCACHE_DIR=${RIFTDECK_CCACHE_DIR:-"$work/cache/ccache"}
+    mkdir -p "$CCACHE_DIR"
+    export CCACHE_DIR
+    CCACHE_COMPILERCHECK=content
+    export CCACHE_COMPILERCHECK
+fi
 ndk=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}
 if [ -z "$ndk" ] || [ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]; then
     echo 'Set ANDROID_NDK_HOME to Android NDK 27.0.12077973.' >&2; exit 1
@@ -27,7 +36,14 @@ done
 python3 "$root/tools/riftdeck/stage-android-engine.py" "$root" "$work"
 stage="$work/engine-stage"
 nonfree=${RIFTDECK_BUILD_NONFREE:-ON}
-case "$nonfree" in ON) engine_build="$work/build/engine-android" ;; OFF) engine_build="$work/build/engine-android-free" ;; *) echo 'RIFTDECK_BUILD_NONFREE must be ON or OFF.' >&2; exit 1 ;; esac
+profile=${RIFTDECK_NATIVE_PROFILE:-RelWithDebInfo}
+case "$nonfree:$profile" in
+    ON:RelWithDebInfo) engine_build="$work/build/engine-android" ;;
+    OFF:RelWithDebInfo) engine_build="$work/build/engine-android-free" ;;
+    ON:*) engine_build="$work/build/engine-android-$profile" ;;
+    OFF:*) engine_build="$work/build/engine-android-free-$profile" ;;
+    *) echo 'RIFTDECK_BUILD_NONFREE must be ON or OFF.' >&2; exit 1 ;;
+esac
 mkdir -p "$work/empty-pkgconfig"
 export PKG_CONFIG_LIBDIR="$work/empty-pkgconfig"
 unset PKG_CONFIG_PATH

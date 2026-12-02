@@ -14,6 +14,7 @@ p.add_argument('apk', type=Path)
 p.add_argument('--ndk', type=Path, default=Path(os.environ.get('ANDROID_NDK_HOME', '')))
 p.add_argument('--apksigner', required=True, type=Path)
 p.add_argument('--nonfree-off', action='store_true', help='Expect the BUILD_NONFREE=OFF resource set')
+p.add_argument('--engine-fingerprint', help='Require this staged engine output fingerprint')
 a = p.parse_args()
 tools = a.ndk / 'toolchains/llvm/prebuilt/linux-x86_64/bin'
 readelf, nm = tools / 'llvm-readelf', tools / 'llvm-nm'
@@ -60,8 +61,14 @@ with zipfile.ZipFile(a.apk) as apk, tempfile.TemporaryDirectory() as tmp:
                         ('libmpg123.so', 'mpg123_new')]:
         if not re.search(r'\b' + re.escape(symbol) + r'(?:@@?[^\s]+)?$', run(nm, '-D', '--defined-only', extracted[lib]), re.M):
             raise ValueError(lib + ' missing export ' + symbol)
-    if not re.search(rb'5\.0\.3-riftdeck-g[0-9a-f]+(?:-dirty)?-src[0-9a-f]+', extracted['libmain.so'].read_bytes()):
+    engine_version = re.search(
+        rb'5\.0\.3-riftdeck-engine-([0-9a-f]{12})',
+        extracted['libmain.so'].read_bytes(),
+    )
+    if not engine_version:
         raise ValueError('Engine snapshot version marker missing')
+    if a.engine_fingerprint and engine_version.group(1).decode() != a.engine_fingerprint[:12]:
+        raise ValueError('APK engine fingerprint does not match the staged engine')
 run(a.apksigner, 'verify', a.apk)
 print('PASS: APK signature, ARM64 ELF, direct dependencies, JNI/SDL exports, resources and source marker')
 print('SHA-256: ' + hashlib.sha256(a.apk.read_bytes()).hexdigest())

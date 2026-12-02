@@ -29,6 +29,15 @@ STAGE = BUILD / "engine-stage"
 MANIFEST = BUILD / "engine-stage.manifest.json"
 MARKER = ".riftdeck-staged"
 MANIFEST_VERSION = 2
+GENERATED_STAGE_FILES = {
+    "wadsrc/static/contributors.txt",
+    "wadsrc/static/language.csv",
+    "wadsrc/static/meta.xml",
+    "wadsrc_extra/static/filter/chex.chex3/language.csv",
+    "wadsrc_extra/static/filter/hacx.hacx1/after_iwad/language.csv",
+    "wadsrc_extra/static/filter/harmony/language.csv",
+    "wadsrc_extra/static/language.csv",
+}
 
 
 def is_engine_input(name: str) -> bool:
@@ -179,7 +188,9 @@ def tree_manifest(directory: Path) -> dict[str, dict[str, object]]:
     for path in directory.rglob("*"):
         if path == directory / MARKER or path.is_dir() and not path.is_symlink():
             continue
-        entries[path.relative_to(directory).as_posix()] = describe_path(path)
+        relative = path.relative_to(directory).as_posix()
+        if relative not in GENERATED_STAGE_FILES:
+            entries[relative] = describe_path(path)
     return entries
 
 
@@ -310,7 +321,8 @@ def main() -> None:
             raise RuntimeError("Android engine staging verification failed")
 
     output_fingerprint = tree_fingerprint(expected_entries)
-    atomic_write(marker, output_fingerprint + "\n")
+    if not marker.is_file() or marker.read_text(encoding="utf-8").strip() != output_fingerprint:
+        atomic_write(marker, output_fingerprint + "\n")
     atomic_write(
         MANIFEST,
         json.dumps(

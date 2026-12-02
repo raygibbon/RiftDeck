@@ -6,8 +6,17 @@ work=${RIFTDECK_DEPS_DIR:-"$root/build/riftdeck-deps"}
 mkdir -p "$work"
 work=$(CDPATH= cd -- "$work" && pwd)
 . "$root/tools/riftdeck/build-guard.sh"
+. "$root/tools/riftdeck/build-settings.sh"
 . "$root/tools/riftdeck/cmake-configure.sh"
 riftdeck_build_lock
+riftdeck_build_settings
+if [ "${RIFTDECK_COMPILER_CACHE##*/}" = ccache ]; then
+    CCACHE_DIR=${RIFTDECK_CCACHE_DIR:-"$work/cache/ccache"}
+    mkdir -p "$CCACHE_DIR"
+    export CCACHE_DIR
+    CCACHE_COMPILERCHECK=content
+    export CCACHE_COMPILERCHECK
+fi
 ndk=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}
 [ -f "$ndk/build/cmake/android.toolchain.cmake" ] || { echo 'Android NDK is required' >&2; exit 1; }
 prefix="$work/codecs-android"
@@ -36,7 +45,7 @@ build_codec() {
         -DCMAKE_POLICY_DEFAULT_CMP0057=NEW -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$prefix" \
         -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_FIND_ROOT_PATH="$prefix" -DBUILD_TESTING=OFF -DBUILD_PROGRAMS=OFF "$@"
-    cmake --build "$work/build/codec-$name" -j "${RIFTDECK_JOBS:-4}"
+    cmake --build "$work/build/codec-$name" -j "$RIFTDECK_JOBS"
     cmake --install "$work/build/codec-$name"
 }
 build_codec ogg -DBUILD_SHARED_LIBS=OFF

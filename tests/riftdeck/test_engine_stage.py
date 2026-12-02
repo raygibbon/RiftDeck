@@ -41,7 +41,15 @@ with tempfile.TemporaryDirectory() as directory:
     assert (work / "engine-stage/CONTRIBUTORS").read_text() == "native package metadata\n"
     first_fingerprint = marker.read_text()
     first_mtime = staged_source.stat().st_mtime_ns
+    marker_mtime = marker.stat().st_mtime_ns
     build_sentinel = sentinel("preserve")
+
+    generated_resource = work / "engine-stage/wadsrc/static/language.csv"
+    generated_resource.parent.mkdir(parents=True, exist_ok=True)
+    generated_resource.write_text("generated resource\n")
+    stage()
+    assert generated_resource.read_text() == "generated resource\n"
+    assert marker.read_text() == first_fingerprint
 
     # Unrelated documentation, launcher, and artwork do not affect engine staging.
     (repo / "docs").mkdir()
@@ -55,6 +63,7 @@ with tempfile.TemporaryDirectory() as directory:
     (repo / "assets/icon.png").write_bytes(b"artwork")
     stage()
     assert marker.read_text() == first_fingerprint
+    assert marker.stat().st_mtime_ns == marker_mtime
     assert staged_source.stat().st_mtime_ns == first_mtime
     assert not (work / "engine-stage/libraries/docs/notes.rst").exists()
     assert not (work / "engine-stage/libraries/README.md").exists()

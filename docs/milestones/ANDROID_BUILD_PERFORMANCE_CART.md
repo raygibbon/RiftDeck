@@ -12,20 +12,72 @@ preserved.
 
 | ID | Scope | Status |
 | --- | --- | --- |
-| B00 | Preserve optimized native performance independently of APK Debug mode; verify compiler commands, packaged identity, and installed binary. | In progress |
-| B01 | Profile clean and unchanged full build pipelines and record per-stage timings. | Baseline partial; see below |
-| B02 | Incrementally stage only native engine inputs; retain integrity and patch tests. | Implemented; host tests pass, Android engine/APK build pending |
-| B03 | Fingerprint dependency inputs and validate cached outputs, including deep verification. | Not started |
-| B04 | Use incremental CMake/Ninja builds, safe parallelism, and profile-specific caches. | Not started |
-| B05 | Make generated Java, assets, JNI libraries, stripping, and Gradle packaging dependency-aware. | Not started |
+| B00 | Preserve optimized native performance independently of APK Debug mode; verify compiler commands, packaged identity, and installed binary. | Profile identity and data-preserving device smoke test verified; gameplay benchmark pending |
+| B01 | Profile clean and unchanged full build pipelines and record per-stage timings. | Incremental timings measured; clean-from-empty baseline pending |
+| B02 | Incrementally stage only native engine inputs; retain integrity and patch tests. | Implemented; full Android engine/APK build and host tests pass |
+| B03 | Fingerprint dependency inputs and validate cached outputs, including deep verification. | Partial: staged-source integrity and libvpx output validation implemented; other dependency outputs still rely on native build-system checks |
+| B04 | Use incremental CMake/Ninja builds, safe parallelism, and profile-specific caches. | Implemented and exercised with Ninja, ccache, memory-aware jobs, and profile-separated engine directories |
+| B05 | Make generated Java, assets, JNI libraries, stripping, and Gradle packaging dependency-aware. | Incremental source/library/resource staging implemented; unchanged Gradle package verified |
 | B06 | Extend CART's generic external-CMake orchestration and preserve SDL3 projects. | Not started |
-| B07 | Detect and repair relocated caches and symlinks; report/prune cache safely. | Relocation retry and libvpx dependency repair implemented; full matrix pending |
-| B08 | Report decisions, rebuild reasons, identities, errors, and stage timings. | Not started |
-| B09 | Verify equivalent gameplay performance for default and explicit RelWithDebInfo. | Not started |
-| B10 | Add the full build-isolation, cache, corruption, relocation, lock, and CART compatibility matrix. | Not started |
-| B11 | Measure before/after time, cache-hit rate, and disk usage against acceptance goals. | Not started |
+| B07 | Detect and repair relocated caches and symlinks; report/prune cache safely. | Relocation retry and libvpx dependency repair implemented; inspection/pruning matrix pending |
+| B08 | Report decisions, rebuild reasons, identities, errors, and stage timings. | Stage timings and selected cache hit/miss reasons implemented; full diagnostics pending |
+| B09 | Verify equivalent gameplay performance for default and explicit RelWithDebInfo. | Not tested; launcher smoke test only |
+| B10 | Add the full build-isolation, cache, corruption, relocation, lock, and CART compatibility matrix. | Host regression suite passes; full acceptance matrix pending |
+| B11 | Measure before/after time, cache-hit rate, and disk usage against acceptance goals. | Warm incremental timings recorded; clean-build comparison and acceptance thresholds pending |
 
-## Baseline record
+## Current verification (2026-12-02)
+
+- Tested Unbound source revision: `2d658e141c4d6c896405276c8ca759b28e7bfc3d`
+  on `feature/android-platform`, with the working-tree changes described in
+  this campaign. CART source revision: `31a11a457f06ad2af1226f9a0054fb1797c53fee`
+  on `feature/sdl2-cmake-backend`. Existing CART source changes were not edited;
+  its generated `build/linux` outputs were refreshed by running CART.
+- The standard `tools/riftdeck/cart android build debug` and APK verifier both
+  passed with the default profile and with
+  `RIFTDECK_NATIVE_PROFILE=RelWithDebInfo`. Both used Ninja and
+  `RelWithDebInfo`, `-O2 -g -DNDEBUG`, and `/usr/bin/ccache`.
+- The unstripped engine `libmain.so` SHA-256 was identical in both workflows:
+  `3d181fbe006f75365bb765c99bd36bc2ffe7f92503a7748e2212d3df9e8fbeae`.
+  The packaged `libmain.so` SHA-256 was identical:
+  `c8247dee836858b76a9504a9a604079bbdeb61ed644a2d17aae337aaab7dc363`.
+  The current APK SHA-256 is
+  `c74bd591c42e90e8c0014de0bdcd7432898084dbfc984449052a2fd448accd2f`.
+  Its signing certificate SHA-256 is
+  `12064a4600f435a7421e6381a7748b95bcb9ead2bb5f07b352b1a1ebc24822a8`.
+- After the warmed caches were stable, the default CART run reported
+  dependencies/engine/APK as **3/2/2 s**; explicit `RelWithDebInfo` reported
+  **3/2/1 s**. Total wall time for the two consecutive runs was **15 s**.
+  Ninja reported no engine work; direct unchanged engine builds measured
+  **4 s** including configure/staging, with `ninja: no work to do`.
+- Dependency staging recorded SHA-256 integrity manifests for extracted source
+  trees and checks them on subsequent runs. The libvpx archive has a separate
+  build-input fingerprint and output checksum/`llvm-ar` validation. A warm
+  dependency-only run took **3 s**, reported a libvpx output-cache hit, and
+  preserved `libvpx.a`'s mtime. Other CMake dependencies still use their
+  normal incremental build checks; complete output corruption coverage is
+  outstanding.
+- APK packaging now preserves mtimes/content for unchanged resources and
+  native libraries, validates stripped `libmain.so` staging, and stages the
+  patched SDL Java tree incrementally. A second unchanged APK packaging run
+  completed in **1 s**; Gradle reported **34/34 tasks up-to-date**. The host
+  suite includes corruption/recovery tests for the new dependency and APK
+  staging helpers.
+- `sh tools/riftdeck/test-host.sh` passed after these changes. The device had
+  the same package name, version code/name, and signing certificate as the
+  candidate APK. Before deployment, the 21 MiB app-private data tree was
+  backed up to `/tmp/unbound-appdata-before-build-upgrade.tar.gz`
+  (SHA-256 `1b96bbfd9c51e1abc3e22575d0f102bd5a2f819e68030613ddf84dc009045bb3`).
+  The candidate was installed with `adb install -r`; no uninstall or app-data
+  clear occurred. `LauncherActivity` started successfully in 2.0 s, and the
+  existing `doom`, `games`, and `profiles` directories remained present.
+- No gameplay workload was launched or benchmarked. Project Brutality
+  performance equivalence, a clean-from-empty full build, the complete B00–B11
+  acceptance matrix, CART's generic external-CMake integration, and safe cache
+  inspection/pruning remain open. The recorded ccache aggregate was 25 hits
+  out of 1,698 cacheable calls (1.47%); this is not yet a clean-build cache
+  effectiveness measurement.
+
+## Original baseline record (historical)
 
 - Unbound branch/revision: `feature/android-platform`,
   `c1828727dd6353bf91d2322a7a4df748787f3320`.

@@ -17,8 +17,30 @@ riftdeck_cmake_configure() {
                 mv "$build_dir" "$archive"
                 mkdir -p "$build_dir"
                 printf '[CACHE] CMake source moved; preserving stale build tree at %s.\n' "$archive"
+            else
+                cached_generator=$(sed -n 's/^CMAKE_GENERATOR:INTERNAL=//p' "$cache")
+                if [ -n "${RIFTDECK_CMAKE_GENERATOR:-}" ] &&
+                    [ -n "$cached_generator" ] &&
+                    [ "$cached_generator" != "$RIFTDECK_CMAKE_GENERATOR" ]; then
+                    index=1
+                    archive="$build_dir.previous-generator-$index"
+                    while [ -e "$archive" ]; do
+                        index=$((index + 1))
+                        archive="$build_dir.previous-generator-$index"
+                    done
+                    mv "$build_dir" "$archive"
+                    mkdir -p "$build_dir"
+                    printf '[CACHE] CMake generator changed; preserving prior build tree at %s.\n' "$archive"
+                fi
             fi
         fi
+    fi
+    if [ -n "${RIFTDECK_CMAKE_GENERATOR:-}" ]; then
+        set -- -G "$RIFTDECK_CMAKE_GENERATOR" "$@"
+    fi
+    if [ -n "${RIFTDECK_COMPILER_CACHE:-}" ]; then
+        set -- "$@" "-DCMAKE_C_COMPILER_LAUNCHER=$RIFTDECK_COMPILER_CACHE" \
+            "-DCMAKE_CXX_COMPILER_LAUNCHER=$RIFTDECK_COMPILER_CACHE"
     fi
     log=$(mktemp "${TMPDIR:-/tmp}/riftdeck-cmake-configure.XXXXXX") || {
         echo 'Cannot create temporary CMake configure log.' >&2
