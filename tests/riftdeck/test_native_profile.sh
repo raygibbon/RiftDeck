@@ -1,5 +1,9 @@
 #!/bin/sh
 set -eu
+default=$(env -u RIFTDECK_NATIVE_PROFILE sh -c '. tools/riftdeck/native-profile.sh; printf "%s|%s" "$riftdeck_build_type" "$riftdeck_rel_flags"')
+explicit=$(RIFTDECK_NATIVE_PROFILE=RelWithDebInfo sh -c '. tools/riftdeck/native-profile.sh; printf "%s|%s" "$riftdeck_build_type" "$riftdeck_rel_flags"')
+[ "$default" = 'RelWithDebInfo|-O2 -g -DNDEBUG' ]
+[ "$default" = "$explicit" ]
 for pair in 'Debug:Debug' 'Release:Release' 'RelWithDebInfo:RelWithDebInfo' 'Profiling:RelWithDebInfo'; do
     profile=${pair%%:*}
     expected=${pair#*:}

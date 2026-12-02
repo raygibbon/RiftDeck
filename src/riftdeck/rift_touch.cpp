@@ -49,6 +49,7 @@
 #include "rift_touch_logic.h"
 #include "overlay/overlay.h"
 #include "rift_input_ownership.h"
+#include "physical_mapping.h"
 
 #include <math.h>
 #include <string.h>
@@ -102,6 +103,8 @@ CVAR(Bool, touch_floating, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Float, touch_aim_vertical, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Bool, touch_aim_invert_vertical, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Float, touch_aim_start, 0.45f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+// 0 dual analogue, 1 legacy swipe. Launcher migrates existing profiles.
+CVAR(Int, touch_aim_scheme, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 // Normalized control centers, persisted by UZDoom and editable in the launcher.
 #define TOUCH_POSITION(name, x, y) \
     CVAR(Float, touch_##name##_x, x, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
@@ -116,6 +119,7 @@ TOUCH_POSITION(next, .810f, .180f)
 TOUCH_POSITION(pause, .960f, .100f)
 TOUCH_POSITION(menu, .960f, .230f)
 TOUCH_POSITION(strafe, .150f, .370f)
+TOUCH_POSITION(camera, .600f, .850f)
 TOUCH_POSITION(visibility, .500f, .100f)
 #undef TOUCH_POSITION
 #define TOUCH_STYLE(name) \
@@ -125,9 +129,46 @@ TOUCH_POSITION(visibility, .500f, .100f)
 TOUCH_STYLE(move) TOUCH_STYLE(fire) TOUCH_STYLE(altfire) TOUCH_STYLE(use)
 TOUCH_STYLE(jump) TOUCH_STYLE(crouch) TOUCH_STYLE(next)
 TOUCH_STYLE(pause) TOUCH_STYLE(menu) TOUCH_STYLE(strafe)
-TOUCH_STYLE(visibility)
+TOUCH_STYLE(camera) TOUCH_STYLE(visibility)
 #undef TOUCH_STYLE
 
+
+// Menu layouts are independent of the gameplay controls and profile-backed.
+CVAR(Float, touch_menu_controls_opacity, .35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+#define MENU_STYLE(name) \
+    CVAR(Float, touch_menuctrl_##name##_x, -1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
+    CVAR(Float, touch_menuctrl_##name##_y, -1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
+    CVAR(Float, touch_menuctrl_##name##_scale, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
+    CVAR(Float, touch_menuctrl_##name##_opacity, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
+    CVAR(Bool, touch_menuctrl_##name##_enabled, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+MENU_STYLE(dpad) MENU_STYLE(confirm) MENU_STYLE(back)
+#undef MENU_STYLE
+
+// Physical profiles translate source keys into engine-bound gamepad actions.
+// Touch continues to emit its own keys, independent of this mapping.
+#define PHYSICAL_BIND(context,name,key) CVAR(Int, physical_##context##_##name, key, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+PHYSICAL_BIND(game,fire,KEY_PAD_RTRIGGER) PHYSICAL_BIND(game,altfire,KEY_PAD_LTRIGGER)
+PHYSICAL_BIND(game,use,KEY_PAD_A) PHYSICAL_BIND(game,jump,KEY_PAD_Y)
+PHYSICAL_BIND(game,crouch,KEY_PAD_B) PHYSICAL_BIND(game,reload,KEY_PAD_X)
+PHYSICAL_BIND(game,weapon_prev,KEY_PAD_LSHOULDER) PHYSICAL_BIND(game,weapon_next,KEY_PAD_RSHOULDER)
+PHYSICAL_BIND(game,inventory_prev,KEY_PAD_DPAD_LEFT) PHYSICAL_BIND(game,inventory_next,KEY_PAD_DPAD_RIGHT)
+PHYSICAL_BIND(game,inventory_use,KEY_PAD_DPAD_DOWN) PHYSICAL_BIND(game,automap,KEY_PAD_BACK)
+PHYSICAL_BIND(game,pause,KEY_PAD_GUIDE) PHYSICAL_BIND(game,menu,KEY_PAD_START)
+PHYSICAL_BIND(menu,up,KEY_PAD_DPAD_UP) PHYSICAL_BIND(menu,down,KEY_PAD_DPAD_DOWN)
+PHYSICAL_BIND(menu,left,KEY_PAD_DPAD_LEFT) PHYSICAL_BIND(menu,right,KEY_PAD_DPAD_RIGHT)
+PHYSICAL_BIND(menu,confirm,KEY_PAD_A) PHYSICAL_BIND(menu,back,KEY_PAD_B) PHYSICAL_BIND(menu,pause,KEY_PAD_START)
+#undef PHYSICAL_BIND
+CVAR(Float, physical_left_deadzone, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, physical_right_deadzone, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, physical_move_sensitivity, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, physical_turn_sensitivity, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, physical_look_sensitivity, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Bool, physical_invert_x, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Bool, physical_invert_y, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Bool, physical_swap_sticks, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Bool, physical_custom_trigger, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, physical_trigger_press, .25f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Float, physical_trigger_release, .18f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 
 // ----------------------------------------------------------------------
 // Controls. Stable ids shared by drawing, hit-testing and emission.
@@ -146,6 +187,7 @@ enum TouchRole
 	ROLE_PAUSE,       // pause
 	ROLE_MENU,        // menu_main
 	ROLE_STRAFE,      // independent horizontal analogue strafe bar
+	ROLE_CAMERA,      // independent right analogue stick
 	ROLE_VISIBILITY,  // show or hide gameplay controls
 	ROLE_SWIPE,       // implicit swipe-to-aim surface (never drawn)
 	ROLE_MENU_DPAD,
@@ -170,6 +212,7 @@ static const int RoleKey[NUM_ROLES] = {
 	KEY_PAD_GUIDE,      // PAUSE      -> pause
 	KEY_PAD_START,      // MENU       -> menu_main
 	0,                  // STRAFE analogue
+	0,                  // CAMERA analogue
 	0,                  // VISIBILITY
 	0,                  // SWIPE
 	0,                  // menu direction handled separately
@@ -199,6 +242,7 @@ static const ControlLayout g_layout[NUM_ROLES] = {
 	{0.960f, 0.100f, 0.050f, 1.0f},         // PAUSE
 	{0.960f, 0.230f, 0.050f, 1.0f},         // MENU
 	{0.150f, 0.370f, 0.090f, 1.0f},         // STRAFE
+	{0.600f, 0.850f, 0.125f, 1.0f},         // CAMERA
 	{0.500f, 0.100f, 0.050f, 1.0f},         // VISIBILITY
 	{0,0,0,1},                              // SWIPE
 	{0,0,0,1}, {0,0,0,1}, {0,0,0,1},       // dedicated menu controller
@@ -221,6 +265,7 @@ static ControlLayout ControlForRole(int role)
 		TOUCH_ROLE_POSITION(ROLE_PAUSE, pause)
 		TOUCH_ROLE_POSITION(ROLE_MENU, menu)
 		TOUCH_ROLE_POSITION(ROLE_STRAFE, strafe)
+		TOUCH_ROLE_POSITION(ROLE_CAMERA, camera)
 		TOUCH_ROLE_POSITION(ROLE_VISIBILITY, visibility)
 		default: break;
 	}
@@ -242,6 +287,7 @@ static float ControlOpacity(int role)
 		TOUCH_ROLE_OPACITY(ROLE_WEAPON_NEXT, next)
 		TOUCH_ROLE_OPACITY(ROLE_PAUSE, pause) TOUCH_ROLE_OPACITY(ROLE_MENU, menu)
 		TOUCH_ROLE_OPACITY(ROLE_STRAFE, strafe)
+		TOUCH_ROLE_OPACITY(ROLE_CAMERA, camera)
 		TOUCH_ROLE_OPACITY(ROLE_VISIBILITY, visibility)
 		default: break;
 	}
@@ -259,6 +305,7 @@ static bool ControlEnabled(int role)
 		TOUCH_ROLE_ENABLED(ROLE_WEAPON_NEXT, next)
 		TOUCH_ROLE_ENABLED(ROLE_PAUSE, pause) TOUCH_ROLE_ENABLED(ROLE_MENU, menu)
 		TOUCH_ROLE_ENABLED(ROLE_STRAFE, strafe)
+		case ROLE_CAMERA: return touch_aim_scheme == 0 && touch_camera_enabled;
 		TOUCH_ROLE_ENABLED(ROLE_VISIBILITY, visibility)
 		default: return true;
 	}
@@ -361,21 +408,23 @@ static float Unit()
 	float shortest = w < h ? w : h;
 	float requested = shortest * Clampf(touch_scale, 0.5f, 2.0f) * Clampf(touch_size, 0.5f, 2.0f);
 	static float oldX = -1, oldY = -1, oldW = -1, oldH = -1, oldRequested = -1, fitted = 0;
+    static int oldCount = -1;
 	static RDOverlayLayout previous[NUM_ROLES] = {};
 	RDOverlayLayout layouts[NUM_ROLES]; int n = 0; bool changed = false;
-	for (int i = 1; i <= ROLE_STRAFE; ++i)
+	for (int i = 1; i <= ROLE_CAMERA; ++i)
 	{
+        if (i == ROLE_CAMERA && touch_aim_scheme != 0) continue;
 		ControlLayout L = ControlForRole(i);
 		layouts[n] = {L.fx, L.fy, L.radius, L.scale};
 		if (layouts[n].x != previous[n].x || layouts[n].y != previous[n].y ||
 			layouts[n].radius != previous[n].radius || layouts[n].scale != previous[n].scale) changed = true;
 		++n;
 	}
-	if (changed || x != oldX || y != oldY || w != oldW || h != oldH || requested != oldRequested)
+	if (changed || n != oldCount || x != oldX || y != oldY || w != oldW || h != oldH || requested != oldRequested)
 	{
 		fitted = rd_overlay_fit_unit(layouts, n, x, y, w, h, requested);
 		for (int i = 0; i < n; ++i) previous[i] = layouts[i];
-		oldX = x; oldY = y; oldW = w; oldH = h; oldRequested = requested;
+		oldX = x; oldY = y; oldW = w; oldH = h; oldRequested = requested; oldCount=n;
 	}
 	return fitted;
 }
@@ -402,7 +451,10 @@ bool LayoutValid()
 {
 	RDOverlayCircle circles[NUM_ROLES];
 	int n = 0;
-	for (int i = 1; i <= ROLE_STRAFE; ++i) Centre((TouchRole)i, circles[n].x, circles[n].y, circles[n].radius), ++n;
+	for (int i = 1; i <= ROLE_CAMERA; ++i) {
+        if(i==ROLE_CAMERA && touch_aim_scheme!=0) continue;
+        Centre((TouchRole)i, circles[n].x, circles[n].y, circles[n].radius); ++n;
+    }
 	return rd_overlay_layout_valid(circles, n) != 0;
 }
 
@@ -414,6 +466,7 @@ static bool g_menuMode = false;
 static RDOverlayContext g_context = RD_CONTEXT_SUSPENDED;
 static unsigned g_controllerCount = 0;
 
+static float g_cameraX = 0.0f, g_cameraY = 0.0f;
 static float g_moveX = 0.0f, g_moveY = 0.0f; // raw stick, screen-Y down
 static float g_strafe = 0.0f;
 static float g_analogX = 0.0f, g_analogY = 0.0f; // cleaned, forward=+Y
@@ -459,6 +512,34 @@ static void EmitOwnedKey(int64_t source, int key, bool down)
 	ev.type = change > 0 ? EV_KeyDown : EV_KeyUp;
 	ev.data1 = (int16_t)key;
 	D_PostEvent(&ev);
+}
+static RiftPhysicalState g_physicalHeld = {};
+static int PhysicalTarget(int key)
+{
+    const int gameSource[]={physical_game_fire,physical_game_altfire,physical_game_use,physical_game_jump,
+        physical_game_crouch,physical_game_reload,physical_game_weapon_prev,physical_game_weapon_next,
+        physical_game_inventory_prev,physical_game_inventory_next,physical_game_inventory_use,
+        physical_game_automap,physical_game_pause,physical_game_menu};
+    const int gameTarget[]={KEY_PAD_RTRIGGER,KEY_PAD_LTRIGGER,KEY_PAD_A,KEY_PAD_Y,KEY_PAD_B,KEY_PAD_X,
+        KEY_PAD_LSHOULDER,KEY_PAD_RSHOULDER,KEY_PAD_DPAD_LEFT,KEY_PAD_DPAD_RIGHT,KEY_PAD_DPAD_DOWN,
+        KEY_PAD_BACK,KEY_PAD_GUIDE,KEY_PAD_START};
+    const int menuSource[]={physical_menu_up,physical_menu_down,physical_menu_left,physical_menu_right,
+        physical_menu_confirm,physical_menu_back,physical_menu_pause};
+    const int menuTarget[]={KEY_PAD_DPAD_UP,KEY_PAD_DPAD_DOWN,KEY_PAD_DPAD_LEFT,KEY_PAD_DPAD_RIGHT,
+        KEY_PAD_A,KEY_PAD_B,KEY_PAD_START};
+    const int *source,*target;unsigned count;
+    if(g_context==RD_CONTEXT_GAMEPLAY) { source=gameSource;target=gameTarget;count=sizeof(gameTarget)/sizeof(gameTarget[0]); }
+    else if(g_context==RD_CONTEXT_MENU || g_context==RD_CONTEXT_INTERMISSION) { source=menuSource;target=menuTarget;count=sizeof(menuTarget)/sizeof(menuTarget[0]); }
+    else return key;
+    return RiftPhysicalMap(key,source,target,count);
+}
+static void ReleasePhysicalForContext()
+{
+    for(int i=0;i<g_physicalHeld.count;i++) {
+        RiftPhysicalHeld &held=g_physicalHeld.held[i];
+        if(held.target) EmitOwnedKey((int64_t)(uint32_t)held.instance+1,held.target,false);
+        held.target=0; // A held source must be released before the next context can use it.
+    }
 }
 static void EmitKey(int key, bool down) { EmitOwnedKey(-1, key, down); }
 
@@ -521,6 +602,20 @@ static void RecomputeMove()
 	ApplyStick();
 }
 
+static void RecomputeCamera()
+{
+    g_cameraX = g_cameraY = 0.0f;
+    for (int i = 0; i < MAX_FINGERS; ++i) {
+        Finger &f = g_fingers[i];
+        if (!f.owner.active || f.owner.control != ROLE_CAMERA) continue;
+        float cx,cy,r; Centre(ROLE_CAMERA,cx,cy,r);
+        float x=(f.lastX-cx)/(r>1.f?r:1.f),y=(f.lastY-cy)/(r>1.f?r:1.f);
+        float length=sqrtf(x*x+y*y);
+        if(length>1.f) { x/=length;y/=length; }
+        g_cameraX=x;g_cameraY=y;break;
+    }
+}
+
 static void RecomputeStrafe()
 {
 	g_strafe = 0.0f;
@@ -533,13 +628,31 @@ static void RecomputeStrafe()
 		}
 }
 
+static RDOverlayCircle MenuCircle(int index)
+{
+    float x[] = {touch_menuctrl_dpad_x,touch_menuctrl_confirm_x,touch_menuctrl_back_x};
+    float y[] = {touch_menuctrl_dpad_y,touch_menuctrl_confirm_y,touch_menuctrl_back_y};
+    float size[] = {touch_menuctrl_dpad_scale,touch_menuctrl_confirm_scale,touch_menuctrl_back_scale};
+    return rd_overlay_menu_circle(index,ScreenW(),ScreenH(),x[index],y[index],size[index]);
+}
+static bool MenuEnabled(int index)
+{
+    bool enabled[] = {touch_menuctrl_dpad_enabled,touch_menuctrl_confirm_enabled,touch_menuctrl_back_enabled};
+    return enabled[index];
+}
+static bool MenuRecoveryNeeded() { return !MenuEnabled(0) || !MenuEnabled(1) || !MenuEnabled(2); }
+static float MenuOpacity(int index)
+{
+    float alpha[] = {touch_menuctrl_dpad_opacity,touch_menuctrl_confirm_opacity,touch_menuctrl_back_opacity};
+    return Clampf(touch_menu_controls_opacity,.05f,1.f)*Clampf(alpha[index],.05f,1.f);
+}
 static void RecomputeMenuDirection()
 {
 	int direction = RD_MENU_NEUTRAL;
 	for (int i = 0; i < MAX_FINGERS; ++i)
 		if (g_fingers[i].owner.active && g_fingers[i].owner.control == ROLE_MENU_DPAD)
 		{
-			direction = rd_overlay_menu_direction(g_fingers[i].lastX, g_fingers[i].lastY, ScreenW(), ScreenH());
+			direction = rd_overlay_menu_direction_circle(g_fingers[i].lastX, g_fingers[i].lastY, MenuCircle(0));
 			break;
 		}
 	int key = direction == RD_MENU_UP ? KEY_PAD_DPAD_UP : direction == RD_MENU_DOWN ? KEY_PAD_DPAD_DOWN :
@@ -591,7 +704,7 @@ static TouchRole Pick(float px, float py)
 {
 	static const TouchRole order[] = {
 		ROLE_FIRE, ROLE_ALTFIRE, ROLE_USE, ROLE_JUMP, ROLE_CROUCH,
-		ROLE_WEAPON_NEXT, ROLE_PAUSE, ROLE_MENU, ROLE_STRAFE, ROLE_MOVE
+		ROLE_WEAPON_NEXT, ROLE_PAUSE, ROLE_MENU, ROLE_STRAFE, ROLE_CAMERA, ROLE_MOVE
 	};
 	for (unsigned i = 0; i < sizeof(order) / sizeof(order[0]); ++i)
 		if (ControlEnabled(order[i]) && Inside(order[i], px, py)) return order[i];
@@ -681,6 +794,27 @@ void SetControllerCount(unsigned count)
 }
 
 unsigned ControllerCount() { return g_controllerCount; }
+int PhysicalTrigger(float value,int held,int original)
+{
+    return physical_custom_trigger ? RiftPhysicalTrigger(value,held,physical_trigger_press,physical_trigger_release) : original;
+}
+
+void TransformPhysicalAxes(float axes[NUM_AXIS_CODES])
+{
+    if(!physical_swap_sticks && !physical_invert_x && !physical_invert_y &&
+       physical_left_deadzone==0.f && physical_right_deadzone==0.f &&
+       physical_move_sensitivity==1.f && physical_turn_sensitivity==1.f && physical_look_sensitivity==1.f) return;
+    const int pos[]={AXIS_CODE_PAD_LTHUMB_RIGHT,AXIS_CODE_PAD_LTHUMB_DOWN,AXIS_CODE_PAD_RTHUMB_RIGHT,AXIS_CODE_PAD_RTHUMB_DOWN};
+    const int neg[]={AXIS_CODE_PAD_LTHUMB_LEFT,AXIS_CODE_PAD_LTHUMB_UP,AXIS_CODE_PAD_RTHUMB_LEFT,AXIS_CODE_PAD_RTHUMB_UP};
+    float v[4]; for(int i=0;i<4;i++) v[i]=axes[pos[i]]-axes[neg[i]];
+    if(physical_swap_sticks) { float x=v[0],y=v[1];v[0]=v[2];v[1]=v[3];v[2]=x;v[3]=y; }
+    v[0]=RiftPhysicalAxis(v[0],physical_left_deadzone,physical_move_sensitivity,0);
+    v[1]=RiftPhysicalAxis(v[1],physical_left_deadzone,physical_move_sensitivity,0);
+    v[2]=RiftPhysicalAxis(v[2],physical_right_deadzone,physical_turn_sensitivity,physical_invert_x);
+    v[3]=RiftPhysicalAxis(v[3],physical_right_deadzone,physical_look_sensitivity,physical_invert_y);
+    for(int i=0;i<4;i++) { axes[pos[i]]=v[i]>0?v[i]:0;axes[neg[i]]=v[i]<0?-v[i]:0; }
+}
+
 
 void ControllerKey(int instance, int key, bool down)
 {
@@ -692,11 +826,15 @@ void ControllerKey(int instance, int key, bool down)
 	}
 	if (touch_debug) TracePrint("seq=%llu ms=%llu event=key source=controller instance=%d key=%d state=%s context=%d", ++g_traceSequence,
 		(unsigned long long)I_msTime(), instance, key, down ? "down" : "up", (int)g_context);
-	EmitOwnedKey((int64_t)(uint32_t)instance + 1, key, down);
+    int target=down ? RiftPhysicalPress(&g_physicalHeld,instance,key,PhysicalTarget(key))
+                    : RiftPhysicalRelease(&g_physicalHeld,instance,key);
+    if(target) EmitOwnedKey((int64_t)(uint32_t)instance+1,target,down);
+
 }
 
 void ReleaseController(int instance)
 {
+    RiftPhysicalForget(&g_physicalHeld,instance);
 	int64_t source = (int64_t)(uint32_t)instance + 1;
 	for (int i = g_inputOwners.count - 1; i >= 0; --i)
 		if (g_inputOwners.owners[i].source == source)
@@ -705,6 +843,7 @@ void ReleaseController(int instance)
 
 void ReleaseControllers()
 {
+    g_physicalHeld.count=0;
 	for (int i = g_inputOwners.count - 1; i >= 0; --i)
 		if (g_inputOwners.owners[i].source != -1)
 			EmitOwnedKey(g_inputOwners.owners[i].source, g_inputOwners.owners[i].key, false);
@@ -745,7 +884,17 @@ void FingerDown(FingerID id, float nx, float ny)
 	float px, py; WindowToScreen(nx, ny, px, py);
 	if (menu)
 	{
-		int hit = rd_overlay_menu_hit(px, py, ScreenW(), ScreenH());
+        if (MenuRecoveryNeeded()) {
+            float r=(ScreenW()<ScreenH()?ScreenW():ScreenH())*.04f;
+            float dx=px-r*1.3f,dy=py-r*1.3f;
+            if(dx*dx+dy*dy<=r*r) {
+                touch_menuctrl_dpad_enabled=true; touch_menuctrl_confirm_enabled=true; touch_menuctrl_back_enabled=true;
+                return;
+            }
+        }
+		RDOverlayCircle circles[3] = {MenuCircle(0),MenuCircle(1),MenuCircle(2)};
+		int enabled[3] = {MenuEnabled(0),MenuEnabled(1),MenuEnabled(2)};
+		int hit = rd_overlay_menu_hit_layout(px, py, circles, enabled);
 		TouchRole menuRole = hit == RD_MENU_DPAD ? ROLE_MENU_DPAD : hit == RD_MENU_CONFIRM ? ROLE_MENU_CONFIRM : hit == RD_MENU_BACK ? ROLE_MENU_BACK : ROLE_NONE;
 		if (menuRole != ROLE_NONE)
 		{
@@ -772,10 +921,10 @@ void FingerDown(FingerID id, float nx, float ny)
 	TouchRole role = Visible() ? Pick(px, py) : ROLE_NONE;
 	int surface = !g_menuMode && role == ROLE_NONE ? rd_overlay_surface(nx, ny, touch_floating && ControlEnabled(ROLE_MOVE), RoleHeld(ROLE_MOVE), touch_aim_start) : RD_SURFACE_NONE;
 	if (surface == RD_SURFACE_STICK) role = ROLE_MOVE;
-	if (role == ROLE_MOVE && !g_menuMode && touch_floating && RoleHeld(ROLE_MOVE)) return;
+	if ((role == ROLE_MOVE || role == ROLE_CAMERA) && RoleHeld(role)) return;
 	if (role == ROLE_NONE)
 	{
-		if (surface != RD_SURFACE_AIM) return;
+		if (surface != RD_SURFACE_AIM || touch_aim_scheme == 0) return;
 		role = ROLE_SWIPE; // unoccupied right-side aim surface
 	}
 
@@ -792,6 +941,7 @@ void FingerDown(FingerID id, float nx, float ny)
 			if (role == ROLE_WEAPON_NEXT) AddCommandString("weapnext");
 			if (key) SetKey(key, true);
 			if (role == ROLE_MOVE) RecomputeMove();
+			if (role == ROLE_CAMERA) RecomputeCamera();
 			if (role == ROLE_STRAFE) RecomputeStrafe();
 			return;
 		}
@@ -827,6 +977,7 @@ void FingerMotion(FingerID id, float nx, float ny)
 	f->lastX = px; f->lastY = py;
 	f->lastNX = nx; f->lastNY = ny;
 	if (f->owner.control == ROLE_MOVE) RecomputeMove();
+	if (f->owner.control == ROLE_CAMERA) RecomputeCamera();
 	if (f->owner.control == ROLE_STRAFE) RecomputeStrafe();
 	if (f->owner.control == ROLE_MENU_DPAD) RecomputeMenuDirection();
 }
@@ -858,6 +1009,7 @@ void FingerUp(FingerID id, bool cancelled)
 
 	if (RoleKey[role] && !RoleHeld(role)) SetKey(RoleKey[role], false);
 	if (role == ROLE_MOVE) RecomputeMove();
+	if (role == ROLE_CAMERA) RecomputeCamera();
 	if (role == ROLE_STRAFE) RecomputeStrafe();
 	if (role == ROLE_MENU_DPAD) RecomputeMenuDirection();
 }
@@ -886,7 +1038,7 @@ void ClearAll()
 		ev.data1 = -1; ev.data2 = -1;
 		D_PostEvent(&ev);
 	}
-	g_moveX = g_moveY = g_strafe = 0.0f; g_analogX = g_analogY = 0.0f; g_menuDirectionKey = 0;
+	g_cameraX = g_cameraY = 0.0f; g_moveX = g_moveY = g_strafe = 0.0f; g_analogX = g_analogY = 0.0f; g_menuDirectionKey = 0;
 	rd_overlay_reset(&g_overlayState);
 #ifndef __ANDROID__
 	buttonMap.ResetButtonStates();
@@ -896,6 +1048,9 @@ void ClearAll()
 void Pump()
 {
 	static bool previousControls = false, previousGameplay = false;
+    static int previousScheme = -1;
+    if (previousScheme != -1 && previousScheme != (int)touch_aim_scheme) ClearAll();
+    previousScheme = touch_aim_scheme;
 	bool controls = Visible();
 	bool gameplay = rd_overlay_gameplay_allowed(g_context, touch_enabled, touch_visibility, ActiveControllers()) != 0;
 	if (g_context == RD_CONTEXT_GAMEPLAY && ((previousControls && !controls) || (previousGameplay && !gameplay))) ClearAll();
@@ -919,12 +1074,12 @@ void AddAxes(float *axes)
 	// Classic uses the normal right-stick yaw bindings; modern uses the left
 	// stick strafe bindings. Polling every tic keeps a stationary hold active.
 	RDOverlayConfig config = {Clampf(touch_deadzone, 0.0f, 0.85f), Clampf(touch_move_sensitivity, 0.05f, 4.0f),
-		Clampf(touch_turn_speed, 0.05f, 4.0f), touch_run_on, touch_run_off, touch_move_mode == 1,
+		Clampf(touch_turn_speed, 0.05f, 4.0f), touch_run_on, touch_run_off, touch_aim_scheme == 0 || touch_move_mode == 1,
 		RD_OVERLAY_MOVE | RD_OVERLAY_TURN | RD_OVERLAY_STRAFE | RD_OVERLAY_RUN};
 	RDOverlayMovement movement = rd_overlay_move(&g_overlayState, &config, g_moveX, g_moveY, 0);
 	bool running = (buttonMap.ButtonDown(Button_Speed) ^ (int)cl_run) || movement.running;
 	movement.forward *= rd_overlay_walk_scale(cl_analog_run, running, (float)forwardmove[0], (float)forwardmove[1]);
-	bool strafe = touch_move_mode == 1;
+	bool strafe = touch_aim_scheme == 0 || touch_move_mode == 1;
 	float horizontal = strafe ? movement.strafe : movement.turn;
 	int right = strafe ? AXIS_CODE_PAD_LTHUMB_RIGHT : AXIS_CODE_PAD_RTHUMB_RIGHT;
 	int left = strafe ? AXIS_CODE_PAD_LTHUMB_LEFT : AXIS_CODE_PAD_RTHUMB_LEFT;
@@ -934,6 +1089,15 @@ void AddAxes(float *axes)
 	axes[AXIS_CODE_PAD_LTHUMB_LEFT] += g_strafe < 0.0f ? -g_strafe : 0.0f;
 	axes[AXIS_CODE_PAD_LTHUMB_DOWN]  += movement.forward < 0.0f ? -movement.forward : 0.0f;
 	axes[AXIS_CODE_PAD_LTHUMB_UP]    += movement.forward > 0.0f ? movement.forward : 0.0f;
+    if (touch_aim_scheme == 0) {
+        RiftTouchStick camera = RiftTouchStickClean(g_cameraX,g_cameraY,Clampf(touch_deadzone,0.0f,0.85f),STICK_DIGITAL);
+        float yaw=Clampf(camera.side * Clampf(touch_turn_speed,0.05f,4.f),-1.f,1.f);
+        float pitch=Clampf(-camera.fwd * Clampf(touch_aim_vertical,0.05f,4.f) * (touch_aim_invert_vertical?-1.f:1.f),-1.f,1.f);
+        axes[AXIS_CODE_PAD_RTHUMB_RIGHT] += yaw>0.f?yaw:0.f;
+        axes[AXIS_CODE_PAD_RTHUMB_LEFT] += yaw<0.f?-yaw:0.f;
+        axes[AXIS_CODE_PAD_RTHUMB_DOWN] += pitch>0.f?pitch:0.f;
+        axes[AXIS_CODE_PAD_RTHUMB_UP] += pitch<0.f?-pitch:0.f;
+    }
 }
 
 bool Running() { return touch_enabled && Visible() && !g_menuMode && g_overlayState.running; }
@@ -951,6 +1115,7 @@ void SetMenuMode(bool menu)
 void SetContext(RDOverlayContext context)
 {
 	if (g_context == context) return;
+    ReleasePhysicalForContext();
 	ClearAll();
 	g_context = context;
 	g_menuMode = context != RD_CONTEXT_GAMEPLAY;
@@ -1020,7 +1185,7 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press
 		{ cx = g_fingers[i].originX; cy = g_fingers[i].originY; break; }
 
 	uint8_t aStroke, aFill;
-	int accent = role == ROLE_MOVE ? 0xA5D3EF : role == ROLE_FIRE ? 0xEAA4A4 :
+	int accent = (role == ROLE_MOVE || role == ROLE_CAMERA) ? 0xA5D3EF : role == ROLE_FIRE ? 0xEAA4A4 :
 		(role == ROLE_WEAPON_NEXT) ? 0xE8CC9C : FG_RGB;
 	if (touch_skin == 1) accent = FG_RGB;
 	PalEntry stroke = OverlayColor(press, false, accent, aStroke, opacity);
@@ -1049,9 +1214,9 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press
 		AddFilledCircle(d, cx + g_strafe*.4f*r, cy, h*.22f, sc, sa);
 		return;
 	}
-	if ((touch_skin != 1 && role != ROLE_VISIBILITY) || role == ROLE_MOVE) AddFilledCircle(d, cx, cy, r, fill, aFill);
+	if ((touch_skin != 1 && role != ROLE_VISIBILITY) || role == ROLE_MOVE || role == ROLE_CAMERA) AddFilledCircle(d, cx, cy, r, fill, aFill);
 	AddCircleOutline(d, cx, cy, r, sc, sa);
-	if ((touch_skin == 1 && role != ROLE_MOVE) || role == ROLE_VISIBILITY || role == ROLE_WEAPON_NEXT)
+	if ((touch_skin == 1 && role != ROLE_MOVE && role != ROLE_CAMERA) || role == ROLE_VISIBILITY || role == ROLE_WEAPON_NEXT)
 	{
 		int icon = role == ROLE_FIRE ? 0 : role == ROLE_ALTFIRE ? 1 : role == ROLE_USE ? 2 :
 			role == ROLE_JUMP ? 4 : role == ROLE_CROUCH ? 5 : role == ROLE_WEAPON_NEXT ? 20 : role == ROLE_PAUSE ? 11 : role == ROLE_MENU ? 12 :
@@ -1071,6 +1236,12 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press
 
 	switch (role)
 	{
+	case ROLE_CAMERA:
+	{
+        AddFilledCircle(d,cx+g_cameraX*r*.55f,cy+g_cameraY*r*.55f,r*.24f,fill,aFill);
+        AddCircleOutline(d,cx+g_cameraX*r*.55f,cy+g_cameraY*r*.55f,r*.24f,sc,sa);
+        break;
+    }
 	case ROLE_MOVE:
 	{
 		static float visualX = 0, visualY = 0;
@@ -1147,29 +1318,33 @@ void Draw(F2DDrawer *drawer)
 	if (!drawer) return;
 	if (g_context == RD_CONTEXT_MENU || g_context == RD_CONTEXT_INTERMISSION)
 	{
-		float w = ScreenW(), h = ScreenH(), r = (w < h ? w : h) * .12f;
-		float x = r * 1.35f, y = h - r * 1.35f, confirmX = w - r * 1.2f, backX = w - r * 2.8f, buttonY = h - r * 1.25f;
-		uint8_t alpha = (uint8_t)(Clampf(touch_opacity, 0.05f, 1.0f) * 255.0f);
-		PalEntry fill = PalEntry(((uint32_t)(alpha * 3 / 4) << 24) | FILL_RGB);
-		AddFilledCircle(drawer, x, y, r, fill, alpha * 3 / 4);
-		AddCircleOutline(drawer, x, y, r, FG_RGB, alpha);
-		AddLineC(drawer, x, y - r*.68f, x - r*.2f, y - r*.43f, FG_RGB, alpha);
-		AddLineC(drawer, x, y - r*.68f, x + r*.2f, y - r*.43f, FG_RGB, alpha);
-		AddLineC(drawer, x, y + r*.68f, x - r*.2f, y + r*.43f, FG_RGB, alpha);
-		AddLineC(drawer, x, y + r*.68f, x + r*.2f, y + r*.43f, FG_RGB, alpha);
-		AddLineC(drawer, x - r*.68f, y, x - r*.43f, y - r*.2f, FG_RGB, alpha);
-		AddLineC(drawer, x - r*.68f, y, x - r*.43f, y + r*.2f, FG_RGB, alpha);
-		AddLineC(drawer, x + r*.68f, y, x + r*.43f, y - r*.2f, FG_RGB, alpha);
-		AddLineC(drawer, x + r*.68f, y, x + r*.43f, y + r*.2f, FG_RGB, alpha);
-		AddFilledCircle(drawer, confirmX, buttonY, r*.7f, fill, alpha * 3 / 4);
-		AddCircleOutline(drawer, confirmX, buttonY, r*.7f, 0xA8DBB0, alpha);
-		AddLineC(drawer, confirmX - r*.32f, buttonY, confirmX - r*.08f, buttonY + r*.22f, FG_RGB, alpha);
-		AddLineC(drawer, confirmX - r*.08f, buttonY + r*.22f, confirmX + r*.34f, buttonY - r*.25f, FG_RGB, alpha);
-		AddFilledCircle(drawer, backX, buttonY, r*.6f, fill, alpha * 3 / 4);
-		AddCircleOutline(drawer, backX, buttonY, r*.6f, FG_RGB, alpha);
-		AddLineC(drawer, backX - r*.25f, buttonY, backX + r*.25f, buttonY, FG_RGB, alpha);
-		AddLineC(drawer, backX - r*.25f, buttonY, backX, buttonY - r*.22f, FG_RGB, alpha);
-		AddLineC(drawer, backX - r*.25f, buttonY, backX, buttonY + r*.22f, FG_RGB, alpha);
+        if (MenuRecoveryNeeded()) {
+            float r=(ScreenW()<ScreenH()?ScreenW():ScreenH())*.04f,x=r*1.3f,y=r*1.3f;
+            uint8_t a=180; PalEntry fill=PalEntry(((uint32_t)(a*3/4)<<24)|FILL_RGB);
+            AddFilledCircle(drawer,x,y,r,fill,a*3/4); AddCircleOutline(drawer,x,y,r,FG_RGB,a);
+            AddLineC(drawer,x-r*.5f,y,x+r*.5f,y,FG_RGB,a); AddLineC(drawer,x,y-r*.5f,x,y+r*.5f,FG_RGB,a);
+        }
+        for (int i=0;i<3;i++) {
+            if (!MenuEnabled(i)) continue;
+            RDOverlayCircle c=MenuCircle(i); float x=c.x,y=c.y,r=c.radius;
+            uint8_t alpha=(uint8_t)(MenuOpacity(i)*255.f);
+            PalEntry fill=PalEntry(((uint32_t)(alpha*3/4)<<24)|FILL_RGB);
+            AddFilledCircle(drawer,x,y,r,fill,alpha*3/4);
+            AddCircleOutline(drawer,x,y,r,i==1?0xA8DBB0:FG_RGB,alpha);
+            if(i==0) {
+                AddLineC(drawer,x,y-r*.68f,x-r*.2f,y-r*.43f,FG_RGB,alpha); AddLineC(drawer,x,y-r*.68f,x+r*.2f,y-r*.43f,FG_RGB,alpha);
+                AddLineC(drawer,x,y+r*.68f,x-r*.2f,y+r*.43f,FG_RGB,alpha); AddLineC(drawer,x,y+r*.68f,x+r*.2f,y+r*.43f,FG_RGB,alpha);
+                AddLineC(drawer,x-r*.68f,y,x-r*.43f,y-r*.2f,FG_RGB,alpha); AddLineC(drawer,x-r*.68f,y,x-r*.43f,y+r*.2f,FG_RGB,alpha);
+                AddLineC(drawer,x+r*.68f,y,x+r*.43f,y-r*.2f,FG_RGB,alpha); AddLineC(drawer,x+r*.68f,y,x+r*.43f,y+r*.2f,FG_RGB,alpha);
+            } else if(i==1) {
+                AddLineC(drawer,x-r*.32f/.7f,y,x-r*.08f/.7f,y+r*.22f/.7f,FG_RGB,alpha);
+                AddLineC(drawer,x-r*.08f/.7f,y+r*.22f/.7f,x+r*.34f/.7f,y-r*.25f/.7f,FG_RGB,alpha);
+            } else {
+                AddLineC(drawer,x-r*.25f/.6f,y,x+r*.25f/.6f,y,FG_RGB,alpha);
+                AddLineC(drawer,x-r*.25f/.6f,y,x,y-r*.22f/.6f,FG_RGB,alpha);
+                AddLineC(drawer,x-r*.25f/.6f,y,x,y+r*.22f/.6f,FG_RGB,alpha);
+            }
+        }
 		return;
 	}
 	if (!touch_enabled || g_context != RD_CONTEXT_GAMEPLAY) return;

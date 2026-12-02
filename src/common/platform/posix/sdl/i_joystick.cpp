@@ -442,6 +442,8 @@ public:
 		);
 
 		axis.Value = float(axisval);
+		float rawTrigger = SDL_GameControllerGetAxis(Mapping, static_cast<SDL_GameControllerAxis>(index)) / 32767.0f;
+		buttonstate = RiftDeckTouch::PhysicalTrigger(rawTrigger, axis.ButtonValue != 0, buttonstate);
 		GenerateOwnedButtonEvents(axis.ButtonValue, buttonstate, 1, base);
 		axis.ButtonValue = buttonstate;
 	}
@@ -723,6 +725,7 @@ void I_GetAxes(float axes[NUM_AXIS_CODES])
 	if (use_joystick && JoystickManager)
 	{
 		JoystickManager->AddAxes(axes);
+		RiftDeckTouch::TransformPhysicalAxes(axes);
 	}
 
 	// RiftDeck touchscreen overlay: merge virtual analogue axes on top of

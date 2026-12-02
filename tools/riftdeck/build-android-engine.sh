@@ -7,6 +7,7 @@ work=${RIFTDECK_DEPS_DIR:-"$root/build/riftdeck-deps"}
 mkdir -p "$work"
 work=$(CDPATH= cd -- "$work" && pwd)
 . "$root/tools/riftdeck/build-guard.sh"
+. "$root/tools/riftdeck/cmake-configure.sh"
 riftdeck_build_lock
 riftdeck_check_build_space
 ndk=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}
@@ -21,8 +22,8 @@ for file in "$work/build/host/ImportExecutables.cmake" "$work/build/sdl2-android
     "$work/build/openal-android/libopenal.so" "$work/codecs-android/lib/libsndfile.so"; do
     if [ ! -f "$file" ]; then echo "Missing $file; run tools/riftdeck/build-android-deps.sh first." >&2; exit 1; fi
 done
-# The checkout is authoritative; the snapshot includes local source edits and
-# the patch series. A changed snapshot invalidates the CMake build cache.
+# The checkout is authoritative; native inputs and the patch series are staged
+# incrementally without replacing the CMake build tree.
 python3 "$root/tools/riftdeck/stage-android-engine.py" "$root" "$work"
 stage="$work/engine-stage"
 nonfree=${RIFTDECK_BUILD_NONFREE:-ON}
@@ -30,7 +31,7 @@ case "$nonfree" in ON) engine_build="$work/build/engine-android" ;; OFF) engine_
 mkdir -p "$work/empty-pkgconfig"
 export PKG_CONFIG_LIBDIR="$work/empty-pkgconfig"
 unset PKG_CONFIG_PATH
-cmake -S "$stage" -B "$engine_build" \
+riftdeck_cmake_configure -S "$stage" -B "$engine_build" \
     -DBUILD_NONFREE="$nonfree" \
     -DCMAKE_BUILD_TYPE="$riftdeck_build_type" \
     -DCMAKE_C_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" \
@@ -47,11 +48,9 @@ cmake -S "$stage" -B "$engine_build" \
     -DFORCE_INTERNAL_WEBP=ON -DFORCE_INTERNAL_BZIP2=ON \
     -DNO_OPENAL=OFF -DDYN_OPENAL=ON -DHAVE_VULKAN=ON \
     -DVULKAN_USE_XLIB=OFF -DVULKAN_USE_WAYLAND=OFF
-# The staged source has no .git directory; give upstream's revision generator
-# the real engine version and the RiftDeck source revision explicitly.
-revision=$(git -C "$root" rev-parse --short=12 HEAD)
-if [ -n "$(git -C "$root" status --porcelain --untracked-files=normal)" ]; then revision="$revision-dirty"; fi
+# The staged source has no .git directory. Use its native-input fingerprint so
+# documentation, launcher, and artwork-only commits do not change engine identity.
 snapshot=$(cut -c1-12 "$stage/.riftdeck-staged")
-export GIT_DESCRIBE="5.0.3-riftdeck-g$revision-src$snapshot"
+export GIT_DESCRIBE="5.0.3-riftdeck-engine-$snapshot"
 SOURCE_DATE_EPOCH=$(git -C "$root" log -1 --format=%ct); export SOURCE_DATE_EPOCH
 cmake --build "$engine_build" -j "${RIFTDECK_JOBS:-4}"

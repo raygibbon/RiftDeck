@@ -58,6 +58,17 @@ int main(void) {
     assert(rd_overlay_menu_hit(730.88f, 408.0f, 800, 480) == RD_MENU_CONFIRM);
     assert(rd_overlay_menu_hit(638.72f, 408.0f, 800, 480) == RD_MENU_BACK);
     assert(rd_overlay_menu_hit(400, 200, 800, 480) == RD_MENU_NONE);
+    /* Menu geometry and enabled state are profile driven without changing defaults. */
+    RDOverlayCircle menu[3]={rd_overlay_menu_circle(0,800,480,.30f,.45f,1.5f),
+        rd_overlay_menu_circle(1,800,480,.80f,.60f,.5f),rd_overlay_menu_circle(2,800,480,-1,-1,1)};
+    int menu_enabled[3]={1,0,1};
+    assert(fabsf(menu[0].x-240)<.001f && fabsf(menu[0].y-216)<.001f);
+    assert(fabsf(menu[0].radius-86.4f)<.001f);
+    assert(rd_overlay_menu_hit_layout(240,216,menu,menu_enabled)==RD_MENU_DPAD);
+    assert(rd_overlay_menu_direction_circle(240,180,menu[0])==RD_MENU_UP);
+    assert(rd_overlay_menu_hit_layout(640,288,menu,menu_enabled)==RD_MENU_NONE);
+    menu_enabled[1]=1;assert(rd_overlay_menu_hit_layout(640,288,menu,menu_enabled)==RD_MENU_CONFIRM);
+    menu_enabled[0]=0;assert(rd_overlay_menu_hit_layout(240,216,menu,menu_enabled)==RD_MENU_NONE);
     /* Replay duplicate downs, foreign releases, reuse, and cancellation. */
     RDOverlayOwner fingers[8] = {{0}};
     for (int pass = 0; pass < 256; ++pass) {

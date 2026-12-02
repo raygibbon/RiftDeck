@@ -12,7 +12,7 @@ cc -std=c17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay tests/riftdec
 "$tmp/overlay"
 c++ -std=c++17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay tests/riftdeck/test_overlay_cpp.cpp "$tmp/overlay.o" -lm -o "$tmp/overlay-cpp"
 "$tmp/overlay-cpp"
-for test in test_build_guard.py test_engine_stage.py test_dependency_stage.py test_apk_verifier.py test_metrics_harness.py test_touch_layout_contract.py test_unbound_theme.py; do
+for test in test_build_guard.py test_cmake_configure.py test_engine_stage.py test_dependency_stage.py test_libvpx_dependencies.py test_apk_verifier.py test_metrics_harness.py test_touch_layout_contract.py test_unbound_theme.py; do
     python3 "tests/riftdeck/$test"
 done
 cc -std=c17 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -Isrc/riftdeck \
@@ -28,6 +28,7 @@ java_root=$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")
 cc -shared -fPIC -Wall -Wextra -Werror -I"$java_root/include" -I"$java_root/include/linux" \
     -Isrc/riftdeck tools/riftdeck/launch_jni.c src/riftdeck/launch_spec.c src/riftdeck/overlay/overlay.c -lm -o "$tmp/libriftlaunch.so"
 javac -d "$tmp" android/app/src/main/java/org/riftdeck/app/WadInfo.java \
+    android/app/src/main/java/org/riftdeck/app/ContentFingerprint.java \
     android/app/src/main/java/org/riftdeck/app/ManagedGames.java \
     android/app/src/main/java/org/riftdeck/app/LibrarySelection.java \
     android/app/src/main/java/org/riftdeck/app/LauncherLayout.java \
@@ -37,11 +38,13 @@ javac -d "$tmp" android/app/src/main/java/org/riftdeck/app/WadInfo.java \
     android/app/src/main/java/org/riftdeck/app/ControllerProfiles.java \
     android/app/src/main/java/org/riftdeck/app/ProfileOptions.java \
     android/app/src/main/java/org/riftdeck/app/TouchLayout.java \
+    android/app/src/main/java/org/riftdeck/app/MenuLayoutStorage.java \
+    android/app/src/main/java/org/riftdeck/app/PhysicalBindings.java \
     android/app/src/main/java/org/riftdeck/app/AtomicFiles.java \
     android/app/src/main/java/org/riftdeck/app/EngineLock.java \
     android/app/src/main/java/org/riftdeck/app/PackManifest.java \
     tests/riftdeck/java/org/riftdeck/app/*.java
-for test in LauncherLayoutTest LibrarySelectionTest WadInfoTest ModSelectionTest NativeLaunchTest TouchOptionsTest ControllerProfilesTest ProfileOptionsTest TouchLayoutTest AtomicFilesTest EngineLockTest PackManifestTest; do
+for test in LauncherLayoutTest LibrarySelectionTest WadInfoTest ContentFingerprintTest ModSelectionTest NativeLaunchTest TouchOptionsTest ControllerProfilesTest ProfileOptionsTest TouchLayoutTest PhysicalBindingsTest AtomicFilesTest EngineLockTest PackManifestTest; do
     java -Djava.library.path="$tmp" -cp "$tmp" "org.riftdeck.app.$test"
 done
 printf '%s\n' 'PASS: host regression suite'

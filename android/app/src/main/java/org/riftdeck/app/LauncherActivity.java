@@ -30,13 +30,13 @@ import java.util.UUID;
 
 /** App-private game library; originals remain in the user's document provider. */
 public final class LauncherActivity extends Activity {
-    private static final int SELECT_FOLDER = 0x5244, SELECT_FILES = 0x5245, SELECT_MODS = 0x5246, IMPORT_PACK = 0x5247, EXPORT_PACK = 0x5248, RUN_GAME = 0x5249, SELECT_ARTWORK = 0x524a, SELECT_MOD_FOLDER = 0x524b;
+    private static final int SELECT_FOLDER = 0x5244, SELECT_FILES = 0x5245, SELECT_MODS = 0x5246, IMPORT_PACK = 0x5247, EXPORT_PACK = 0x5248, RUN_GAME = 0x5249, SELECT_ARTWORK = 0x524a, SELECT_MOD_FOLDER = 0x524b, SELECT_LOCATE = 0x524c, SELECT_RECONNECT = 0x524d;
     private static final String TAG = "Unbound";
     private final ArrayList<ManagedGames.Game> games = new ArrayList<>();
     private TextView status, launchSummary;
     private String selectedId;
     private final ArrayList<android.view.View> gameCards = new ArrayList<>();
-    private Button folder, rescan, files, modImport, modSelect, packButton, profileSettings, touchSettings, editLayout, play, cancel;
+    private Button folder, rescan, files, modImport, modSelect, packButton, profileSettings, touchSettings, editLayout, physicalSettings, play, cancel;
     private final AtomicBoolean cancelImport = new AtomicBoolean();
     private LinearLayout contentPanel, detailsPanel, gameGrid;
     private android.widget.ImageView detailsArtwork;
@@ -51,6 +51,7 @@ public final class LauncherActivity extends Activity {
     private ContentCatalog catalog;
     private android.os.CancellationSignal scanCancel;
     private String pendingExport;
+    private String pendingLocateCategory, pendingLocateId, pendingReconnectCategory, pendingReconnectUri;
     private File library() { return new File(getFilesDir(), "iwads"); }
     private File modLibrary() { return new File(getFilesDir(), "mods"); }
 
@@ -59,7 +60,13 @@ public final class LauncherActivity extends Activity {
         theme = new UnboundTheme(this); overrides = new ArtworkOverrides(this); catalog = new ContentCatalog(this);
         if (state != null) { pendingArtworkKind = state.getString("art_kind"); pendingArtworkHash = state.getString("art_hash"); }
         selectedId = state != null ? state.getString("selected_game") : getPreferences(MODE_PRIVATE).getString("selected_game", null);
-        if (state != null) { pendingExport = state.getString("pending_export"); currentSection = state.getInt("section", 0); }
+        if (state != null) {
+            pendingExport = state.getString("pending_export"); currentSection = state.getInt("section", 0);
+            pendingLocateCategory = state.getString("locate_category");
+            pendingLocateId = state.getString("locate_id");
+            pendingReconnectCategory = state.getString("reconnect_category");
+            pendingReconnectUri = state.getString("reconnect_uri");
+        }
         if (state != null) { gameStarting = state.getBoolean("game_starting"); busy = gameStarting; }
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -92,6 +99,8 @@ public final class LauncherActivity extends Activity {
         touchSettings.setOnClickListener(v -> showTouchSettings()); layout.addView(touchSettings);
         editLayout = new Button(this); editLayout.setText("Edit touch layout");
         editLayout.setOnClickListener(v -> showTouchLayout()); layout.addView(editLayout);
+        physicalSettings = new Button(this); physicalSettings.setText("Physical controller");
+        physicalSettings.setOnClickListener(v -> { ManagedGames.Game game=selectedGame(); showPhysicalController(game==null ? getPreferences(MODE_PRIVATE) : activeControllerProfile(game)); }); layout.addView(physicalSettings);
         packButton = new Button(this); packButton.setText("Game packs");
         packButton.setOnClickListener(v -> managePacks()); layout.addView(packButton);
         profileSettings = new Button(this); profileSettings.setText("Configure");
@@ -106,7 +115,10 @@ public final class LauncherActivity extends Activity {
         play.setOnClickListener(v -> startSelectedGame()); layout.addView(play);
         layout.removeAllViews();
         buildLauncher();
-        refresh("Choose a game, or import game files.");
+        busy = true;
+        refresh("Checking registered inventory…");
+        busy = false;
+        scanFolders(catalog.folders());
     }
     private int dp(float value) { return theme.dp(value); }
     private android.graphics.drawable.Drawable artwork(String path) { return theme.artwork(path); }
@@ -136,8 +148,8 @@ public final class LauncherActivity extends Activity {
         int detailWidth = Math.min(dp(205), Math.max(dp(150), windowWidth * 24 / 100));
         ScrollView navScroll = new ScrollView(this); navScroll.setFillViewport(false); navScroll.setBackground(theme.panelBackground()); body.addView(navScroll, new LinearLayout.LayoutParams(navWidth, -1));
         LinearLayout nav = new LinearLayout(this); nav.setOrientation(LinearLayout.VERTICAL); nav.setPadding(dp(4), dp(3), dp(4), dp(3)); navScroll.addView(nav);
-        String[] sections = {"Library", "Mods", "Game Packs", "Settings", "About"};
-        String[] icons = {"library", "mods", "packs", "settings", "about"};
+        String[] sections = {"Library", "Mods", "Game Packs", "Settings", "About", "Inventory"};
+        String[] icons = {"library", "mods", "packs", "settings", "about", "library"};
         int iconSize = theme.appearance.get("nav_icon_size", theme.dimension("nav_icon_width", 24), 16, 40);
         for (int i = 0; i < sections.length; i++) {
             final int section = i; Button b = new Button(this); b.setText(theme.appearance.get("nav_labels", true) ? sections[i] : "");
@@ -167,13 +179,14 @@ public final class LauncherActivity extends Activity {
     }
     private void showSection(int section) {
         currentSection = section; for (int i = 0; i < navigation.size(); i++) navigation.get(i).setSelected(i == section); contentPanel.removeAllViews();
-        contentPanel.addView(label(new String[]{"GAME LIBRARY", "MOD LIBRARY", "GAME PACKS", "SETTINGS", "ABOUT"}[section], 18));
+        contentPanel.addView(label(new String[]{"GAME LIBRARY", "MOD LIBRARY", "GAME PACKS", "SETTINGS", "ABOUT", "INVENTORY MANAGEMENT"}[section], 18));
         ScrollView scroll = new ScrollView(this); contentPanel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); scroll.addView(panel);
         if (section == 0) {
             LinearLayout actions = new LinearLayout(this); panel.addView(actions);
             for (Button b : new Button[]{folder, rescan, files}) { if (b.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup)b.getParent()).removeView(b); styleButton(b, false); actions.addView(b, new LinearLayout.LayoutParams(0, dp(44), 1)); }
             Button manageFolders = new Button(this); manageFolders.setText("Manage Folders"); manageFolders.setEnabled(!busy); manageFolders.setOnClickListener(v -> manageFolders()); addButton(panel, manageFolders);
+            Button manageInventory = new Button(this); manageInventory.setText("Inventory Management"); manageInventory.setEnabled(!busy); manageInventory.setOnClickListener(v -> showSection(5)); addButton(panel, manageInventory);
             if (games.isEmpty()) panel.addView(label("Your library is empty. Add a games folder or file to begin.", 14));
             gameCards.clear();
             android.widget.GridLayout grid = new android.widget.GridLayout(this);
@@ -228,8 +241,9 @@ public final class LauncherActivity extends Activity {
                 }
             }
         }
-        else if (section == 3) { Button appearance = new Button(this); appearance.setText("Appearance"); appearance.setOnClickListener(v -> showAppearance()); addButton(panel, appearance); addButton(panel, touchSettings); addButton(panel, editLayout); Button options = new Button(this); options.setText("Configure"); options.setOnClickListener(v -> showProfileSettings()); addButton(panel, options); }
-        else panel.addView(label("UNBOUND\nPowered by UZDoom", 16));
+        else if (section == 3) { Button appearance = new Button(this); appearance.setText("Appearance"); appearance.setOnClickListener(v -> showAppearance()); addButton(panel, appearance); addButton(panel, touchSettings); addButton(panel, editLayout); addButton(panel, physicalSettings); Button options = new Button(this); options.setText("Configure"); options.setOnClickListener(v -> showProfileSettings()); addButton(panel, options); }
+        else if (section == 4) panel.addView(label("UNBOUND\nPowered by UZDoom", 16));
+        else showInventory(panel);
         if (status.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup)status.getParent()).removeView(status);
         status.setTextColor(0xffd9c9b8); status.setTextSize(12); panel.addView(status); addButton(panel, cancel);
     }
@@ -253,7 +267,7 @@ public final class LauncherActivity extends Activity {
                     else if (code == android.view.KeyEvent.KEYCODE_BUTTON_B) { if (currentSection != 0) showSection(0); else onBackPressed(); }
                     else if (code == android.view.KeyEvent.KEYCODE_BUTTON_X) selectMods();
                     else if (code == android.view.KeyEvent.KEYCODE_BUTTON_Y) { android.view.View focused = getCurrentFocus(); if (focused != null) focused.performLongClick(); }
-                    else { int delta = code == android.view.KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1; showSection((currentSection + delta + 5) % 5); navigation.get(currentSection).requestFocus(); }
+                    else { int delta = code == android.view.KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1; showSection((currentSection + delta + 6) % 6); navigation.get(currentSection).requestFocus(); }
                 }
             }
             return true;
@@ -307,7 +321,8 @@ public final class LauncherActivity extends Activity {
     private static String message(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
     private void showGames(String text) {
         status.setText(text); folder.setEnabled(!busy); files.setEnabled(!busy);
-        rescan.setEnabled(!busy && !catalog.folders().isEmpty());
+        rescan.setEnabled(!busy && (!catalog.folders().isEmpty() ||
+            !catalog.entries(ContentCatalog.GAMES).isEmpty() || !catalog.entries(ContentCatalog.MODS).isEmpty()));
         cancel.setEnabled(busy && !cancelImport.get()); cancel.setVisibility(busy ? android.view.View.VISIBLE : android.view.View.GONE);
         ManagedGames.Game selected = selectedGame();
         play.setEnabled(!busy && selected != null && selected.available && !selected.info.needsBase);
@@ -324,11 +339,42 @@ public final class LauncherActivity extends Activity {
         if (detailsArtwork != null) detailsArtwork.setImageDrawable(contentArtwork("game", game, coverName(game)));
     }
     private void refresh(String text) {
-        games.clear(); games.addAll(ManagedGames.list(library())); games.addAll(references(ContentCatalog.GAMES));
+        ArrayList<ManagedGames.Game> inventory = ManagedGames.list(library());
+        inventory.addAll(references(ContentCatalog.GAMES));
+        java.util.HashSet<String> preserve = new java.util.HashSet<>();
+        if (selectedId != null) preserve.add(selectedId);
+        games.clear(); games.addAll(deduplicateByFingerprint(LibrarySelection.availableGames(inventory), preserve));
         ArrayList<String> available = new ArrayList<>(); for (ManagedGames.Game game : games) available.add(gameId(game));
         selectedId = LibrarySelection.reconcile(selectedId, available);
         showGames(text);
         if (contentPanel != null) showSection(currentSection);
+    }
+    private static ArrayList<ManagedGames.Game> deduplicateByFingerprint(
+            ArrayList<ManagedGames.Game> source, java.util.Set<String> preserveIds) {
+        ArrayList<ManagedGames.Game> result = new ArrayList<>();
+        HashMap<String, Integer> byFingerprint = new HashMap<>();
+        for (ManagedGames.Game candidate : source) {
+            if (candidate.fingerprint == null) {
+                result.add(candidate);
+                continue;
+            }
+            Integer index = byFingerprint.get(candidate.fingerprint);
+            if (index == null) {
+                byFingerprint.put(candidate.fingerprint, result.size());
+                result.add(candidate);
+                continue;
+            }
+            ManagedGames.Game prior = result.get(index);
+            boolean candidatePreserved = preserveIds.contains(candidate.hash);
+            boolean priorPreserved = preserveIds.contains(prior.hash);
+            if ((candidatePreserved && !priorPreserved) ||
+                (candidatePreserved == priorPreserved && candidate.available && !prior.available) ||
+                (candidatePreserved == priorPreserved && candidate.available == prior.available &&
+                    candidate.uri == null && prior.uri != null)) {
+                result.set(index, candidate);
+            }
+        }
+        return result;
     }
     private void selectDocuments(int request) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -337,29 +383,57 @@ public final class LauncherActivity extends Activity {
         try { startActivityForResult(intent, request); }
         catch (Exception e) { showGames("Cannot open file picker: " + message(e)); }
     }
+    private void retainFolderPermission(Intent result, Uri tree) {
+        int flags = result.getFlags();
+        if ((flags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) == 0 ||
+            (flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0)
+            throw new SecurityException("Folder picker did not grant persistent read access");
+        getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        for (android.content.UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+            if (tree.equals(permission.getUri()) && permission.isReadPermission()) return;
+        }
+        throw new SecurityException("Android did not retain read access to the selected folder");
+    }
     private void registerFiles(ArrayList<Uri> uris, String category) {
+        cancelImport.set(false);
+        scanCancel = new android.os.CancellationSignal();
         busy = true; showGames("Registering files…");
         new Thread(() -> {
             int count = 0; ArrayList<String> errors = new ArrayList<>();
-            for (Uri uri : uris) try {
+            for (Uri uri : uris) {
+                if (cancelImport.get()) break;
+                try {
                 getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 Source source = querySource(uri);
-                catalog.addFile(uri, category, source.name, source.size); count++;
-            } catch (Exception e) { errors.add(message(e)); }
-            String message = "Registered " + count + " file(s)." + (errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", errors));
-            runOnUiThread(() -> { if (!isDestroyed()) { busy = false; refresh(message); } });
+                    catalog.addFile(uri, category, source.name, source.size, source.modified, null, scanCancel); count++;
+                } catch (Exception e) {
+                    if (!cancelImport.get()) errors.add(message(e));
+                    break;
+                }
+            }
+            String result = cancelImport.get() ? "Registration cancelled; completed references were retained." :
+                "Registered and fingerprinted " + count + " file(s)." +
+                    (errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", errors));
+            runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refresh(result); } });
         }, "register-documents").start();
     }
     private ArrayList<ManagedGames.Game> references(String category) {
         ArrayList<ManagedGames.Game> result = new ArrayList<>();
         for (ContentCatalog.Entry entry : catalog.entries(category))
-            result.add(new ManagedGames.Game(new File(entry.name), WadInfo.reference(entry.size), entry.id, entry.uri, entry.available));
+            result.add(new ManagedGames.Game(new File(entry.name), WadInfo.reference(entry.size),
+                entry.id, entry.fingerprint, entry.uri, entry.available));
         return result;
     }
     private ArrayList<ManagedGames.Game> allMods() {
         ArrayList<ManagedGames.Game> result = ManagedGames.listMods(modLibrary());
         result.addAll(references(ContentCatalog.MODS));
-        return result;
+        java.util.HashSet<String> preserve = new java.util.HashSet<>();
+        ManagedGames.Game game = selectedGame();
+        if (game != null) for (String id : selectedMods(game)) {
+            int slash = id.indexOf('/');
+            if (slash > 0) preserve.add(id.substring(0, slash));
+        }
+        return deduplicateByFingerprint(LibrarySelection.availableGames(result), preserve);
     }
     private void manageFolders() {
         if (busy) return;
@@ -374,9 +448,19 @@ public final class LauncherActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Manage Folders").setItems(labels, (dialog, index) -> {
             ContentCatalog.Folder folder = folders.get(index);
             new AlertDialog.Builder(this).setTitle("Folder options")
-                .setItems(new String[]{"Rescan", "Remove Reference"}, (choice, action) -> {
+                .setItems(new String[]{"Rescan", "Reconnect Folder", "Remove Reference"}, (choice, action) -> {
                     if (action == 0) { ArrayList<Uri> one = new ArrayList<>(); one.add(folder.uri); scanFolders(one); }
-                    else new AlertDialog.Builder(this).setTitle("Remove folder reference?")
+                    else if (action == 1) {
+                        pendingReconnectCategory = folder.category;
+                        pendingReconnectUri = folder.uri.toString();
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                        try { startActivityForResult(intent, SELECT_RECONNECT); }
+                        catch (Exception e) {
+                            pendingReconnectCategory = null; pendingReconnectUri = null;
+                            showGames("Cannot reconnect folder: " + message(e));
+                        }
+                    } else new AlertDialog.Builder(this).setTitle("Remove folder reference?")
                         .setMessage("Remove this folder from the library? Original files will not be deleted. Existing assignments are retained.")
                         .setNegativeButton("Cancel", null).setPositiveButton("Remove Reference", (confirm, ignored) -> {
                             catalog.removeFolder(folder.uri); refresh("Folder reference removed. Original files were retained.");
@@ -384,38 +468,149 @@ public final class LauncherActivity extends Activity {
                 }).setNegativeButton("Cancel", null).show();
         }).setNegativeButton("Close", null).show();
     }
+    private void addSelectedFolder(Uri tree, String category) {
+        ArrayList<ContentCatalog.Folder> unavailable = new ArrayList<>();
+        for (ContentCatalog.Folder folder : catalog.folderDetails())
+            if (category.equals(folder.category) && !folder.available) unavailable.add(folder);
+        if (unavailable.isEmpty()) {
+            catalog.addFolder(tree, category);
+            ArrayList<Uri> one = new ArrayList<>(); one.add(tree); scanFolders(one);
+            return;
+        }
+
+        CharSequence[] choices = new CharSequence[unavailable.size() + 1];
+        for (int i = 0; i < unavailable.size(); i++)
+            choices[i] = "Reconnect " + unavailable.get(i).uri;
+        choices[unavailable.size()] = "Add as a separate folder";
+        new AlertDialog.Builder(this).setTitle("Unavailable folders found")
+            .setMessage("Reconnect one unavailable folder to this selection, or keep it as a separate location. Existing content references will be preserved.")
+            .setItems(choices, (dialog, choice) -> {
+                try {
+                    if (choice == unavailable.size()) catalog.addFolder(tree, category);
+                    else catalog.reconnectFolder(unavailable.get(choice).uri, tree, category);
+                } catch (Exception e) {
+                    showGames("Cannot register folder: " + message(e));
+                    return;
+                }
+                ArrayList<Uri> one = new ArrayList<>(); one.add(tree); scanFolders(one);
+            }).setNegativeButton("Cancel", null).show();
+    }
+    private void showInventory(LinearLayout panel) {
+        Button rescanAll = new Button(this); rescanAll.setText("Rescan All");
+        rescanAll.setEnabled(!busy); rescanAll.setOnClickListener(v -> scanFolders(catalog.folders())); addButton(panel, rescanAll);
+        Button folders = new Button(this); folders.setText("Manage Folders");
+        folders.setEnabled(!busy); folders.setOnClickListener(v -> manageFolders()); addButton(panel, folders);
+        Button repair = new Button(this); repair.setText("Repair Inventory");
+        repair.setEnabled(!busy); repair.setOnClickListener(v -> scanFolders(catalog.folders())); addButton(panel, repair);
+        Button removeMissing = new Button(this); removeMissing.setText("Remove Missing References");
+        removeMissing.setEnabled(!busy); removeMissing.setOnClickListener(v ->
+            new AlertDialog.Builder(this).setTitle("Remove missing references?")
+                .setMessage("Only unavailable catalogue references will be removed. Original files will never be deleted.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d, w) -> {
+                    int removed = catalog.removeMissingReferences();
+                    refresh("Removed " + removed + " missing reference(s). Original files were retained.");
+                }).show());
+        addButton(panel, removeMissing);
+
+        ArrayList<ContentCatalog.Entry> entries = new ArrayList<>();
+        entries.addAll(catalog.entries(ContentCatalog.GAMES));
+        entries.addAll(catalog.entries(ContentCatalog.MODS));
+        if (entries.isEmpty()) panel.addView(label("No document references are registered.", 14));
+        for (ContentCatalog.Entry entry : entries) {
+            String state = entry.available ? "Available" : "Unavailable — missing or permission revoked";
+            TextView row = label((ContentCatalog.GAMES.equals(entry.category) ? "Game · " : "Mod · ") +
+                entry.name + "\n" + state + " · " + catalog.locations(entry.category, entry.id).size() + " location(s)", 13);
+            row.setPadding(dp(8), dp(8), dp(8), dp(8));
+            row.setOnClickListener(v -> manageEntry(entry));
+            panel.addView(row);
+        }
+    }
+
+    private void manageEntry(ContentCatalog.Entry entry) {
+        String[] actions = {"View content locations", "Locate Missing File", "Remove Inventory Entry"};
+        new AlertDialog.Builder(this).setTitle(entry.name).setItems(actions, (dialog, action) -> {
+            if (action == 0) {
+                ArrayList<String> locations = catalog.locations(entry.category, entry.id);
+                new AlertDialog.Builder(this).setTitle("Content locations")
+                    .setMessage(locations.isEmpty() ? "No references remain." : android.text.TextUtils.join("\n", locations))
+                    .setPositiveButton("Close", null).show();
+            } else if (action == 1) {
+                pendingLocateCategory = entry.category;
+                pendingLocateId = entry.id;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try { startActivityForResult(intent, SELECT_LOCATE); }
+                catch (Exception e) { pendingLocateCategory = null; pendingLocateId = null; showGames("Cannot locate file: " + message(e)); }
+            } else {
+                new AlertDialog.Builder(this).setTitle("Remove inventory entry?")
+                    .setMessage("Remove its document references only? Original files will not be deleted.")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d, w) -> {
+                        catalog.removeEntry(entry.category, entry.id);
+                        refresh("Inventory references removed. Original files were retained.");
+                    }).show();
+            }
+        }).setNegativeButton("Cancel", null).show();
+    }
+
     private void scanFolders(ArrayList<Uri> folders) {
-        if (busy || folders.isEmpty()) return;
-        scanCancel = new android.os.CancellationSignal(); cancelImport.set(false); busy = true;
-        showGames("Scanning folders…");
+        if (busy) return;
+        final android.os.CancellationSignal cancellation = new android.os.CancellationSignal();
+        scanCancel = cancellation; cancelImport.set(false); busy = true;
+        showGames("Reconciling inventory…");
         new Thread(() -> {
             ArrayList<String> errors = new ArrayList<>();
+            int scannedFolders = 0, added = 0, updated = 0, relocated = 0, duplicates = 0, missing = 0, inaccessible = 0;
             for (Uri tree : folders) {
-                if (scanCancel.isCanceled()) break;
-                try { catalog.scan(tree, scanCancel, (dirs, files) -> runOnUiThread(() -> {
+                if (cancellation.isCanceled()) break;
+                try {
+                    ContentCatalog.ScanStats stats = catalog.scan(tree, cancellation, (dirs, files) -> runOnUiThread(() -> {
                     if (!isDestroyed()) status.setText("Scanning: " + dirs + " folders, " + files + " files");
-                })); } catch (Exception e) { errors.add(message(e)); }
+                    }));
+                    scannedFolders++; added += stats.added; updated += stats.updated; relocated += stats.relocated;
+                    duplicates += stats.duplicates; missing += stats.missing;
+                } catch (Exception e) { errors.add(tree + ": " + message(e)); inaccessible++; }
             }
-            String result = scanCancel.isCanceled() ? "Scan cancelled." : errors.isEmpty() ? "Library scan complete." : android.text.TextUtils.join("\n", errors);
+            int accessibleIndividuals = 0;
+            if (!cancellation.isCanceled()) try {
+                ContentCatalog.Revalidation revalidation = catalog.revalidateIndividuals(cancellation);
+                accessibleIndividuals = revalidation.available; inaccessible += revalidation.inaccessible;
+            } catch (Exception e) { errors.add(message(e)); }
+            String result = cancellation.isCanceled() ? "Scan cancelled; changes from completed folders were retained." :
+                "Inventory scan — new " + added + ", updated " + updated + ", relocated " + relocated +
+                ", duplicates " + duplicates + ", missing " + missing + ", inaccessible " + inaccessible +
+                " (" + accessibleIndividuals + " individual documents available)." +
+                (errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", errors));
             runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refresh(result); } });
         }, "catalog-scan").start();
     }
     private static final class Source {
-        final Uri uri; final String name; final long size;
-        Source(Uri uri, String name, long size) { this.uri = uri; this.name = name; this.size = size; }
+        final Uri uri; final String name; final long size, modified;
+        Source(Uri uri, String name, long size) { this(uri, name, size, -1); }
+        Source(Uri uri, String name, long size, long modified) {
+            this.uri = uri; this.name = name; this.size = size; this.modified = modified;
+        }
     }
     private Source querySource(Uri uri) throws IOException {
         String[] projection = {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
         try (Cursor c = getContentResolver().query(uri, projection, null, null, null)) {
             if (c == null || !c.moveToFirst()) throw new IOException("Cannot read selected document metadata");
-            return new Source(uri, c.getString(0), c.isNull(1) ? -1 : c.getLong(1));
+            long modified = -1;
+            try (Cursor document = getContentResolver().query(uri,
+                new String[]{DocumentsContract.Document.COLUMN_LAST_MODIFIED}, null, null, null)) {
+                if (document != null && document.moveToFirst() && !document.isNull(0))
+                    modified = document.getLong(0);
+            } catch (IllegalArgumentException ignored) {
+                // Providers without document metadata are hashed without cache reuse.
+            }
+            return new Source(uri, c.getString(0), c.isNull(1) ? -1 : c.getLong(1), modified);
         }
     }
     private ArrayList<Source> folderSources(Uri tree) throws IOException {
         ArrayList<Source> result = new ArrayList<>();
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
         String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_MIME_TYPE};
+            DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED};
         try (Cursor c = getContentResolver().query(children, columns, null, null, null)) {
             if (c == null) throw new IOException("Cannot read selected folder");
             while (c.moveToNext()) {
@@ -423,7 +618,7 @@ public final class LauncherActivity extends Activity {
                 if (id != null && name != null && ManagedGames.supportedName(name) &&
                     !DocumentsContract.Document.MIME_TYPE_DIR.equals(type))
                     result.add(new Source(DocumentsContract.buildDocumentUriUsingTree(tree, id), name,
-                        c.isNull(2) ? -1 : c.getLong(2)));
+                        c.isNull(2) ? -1 : c.getLong(2), c.isNull(4) ? -1 : c.getLong(4)));
             }
         }
         return result;
@@ -499,6 +694,9 @@ public final class LauncherActivity extends Activity {
         SeekBar runOn = settingSlider(panel, "Run starts", 1, 100, prefs.getInt("touch.run_on", 80));
         SeekBar runOff = settingSlider(panel, "Run stops", 0, 100, prefs.getInt("touch.run_off", 72));
         SeekBar deadzone = settingSlider(panel, "Stick deadzone", 0, 85, prefs.getInt("touch.deadzone", 15));
+        TextView schemeTitle = new TextView(this); schemeTitle.setText("Aiming mode"); panel.addView(schemeTitle);
+        Spinner scheme = new Spinner(this); scheme.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Dual analogue", "Swipe to aim"}));
+        scheme.setSelection(prefs.getInt("touch.aim_scheme", prefs.getBoolean("touch.configured",false) || prefs.getBoolean("layout.configured",false) ? 1 : 0)); panel.addView(scheme);
         TextView modeTitle = new TextView(this); modeTitle.setText("Movement mode"); panel.addView(modeTitle);
         Spinner mode = new Spinner(this);
         mode.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
@@ -525,14 +723,14 @@ public final class LauncherActivity extends Activity {
                 .putInt("touch.turn_speed", turnSpeed.getProgress() + 5).putInt("touch.deadzone", deadzone.getProgress())
                 .putInt("touch.move_sensitivity", moveSpeed.getProgress() + 5).putInt("touch.run_on", runOn.getProgress() + 1)
                 .putInt("touch.run_off", Math.min(runOff.getProgress(), runOn.getProgress() + 1))
-                .putInt("touch.mode", mode.getSelectedItemPosition())
+                .putInt("touch.mode", mode.getSelectedItemPosition()).putInt("touch.aim_scheme",scheme.getSelectedItemPosition())
                 .putInt("touch.skin", skin.getSelectedItemPosition())
                 .putInt("touch.visibility", visibility.getSelectedItemPosition()).apply())
             .setNeutralButton("Restore defaults", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
                 .putInt("touch.opacity", 35).putInt("touch.size", 100).putInt("touch.sensitivity", 100)
                 .putInt("touch.aim_vertical", 100).putBoolean("touch.invert_vertical", false).putBoolean("touch.floating", false).putBoolean("touch.debug", false)
                 .putInt("touch.aim_start", 45)
-                .putInt("touch.turn_speed", 100).putInt("touch.deadzone", 15).putInt("touch.mode", 0)
+                .putInt("touch.turn_speed", 100).putInt("touch.deadzone", 15).putInt("touch.mode", 0).putInt("touch.aim_scheme",0)
                 .putInt("touch.move_sensitivity", 100).putInt("touch.run_on", 80).putInt("touch.run_off", 72)
                 .putInt("touch.skin", 1)
                 .putInt("touch.visibility", 0).apply())
@@ -552,8 +750,8 @@ public final class LauncherActivity extends Activity {
         }
         return layout;
     }
-    private void saveTouchLayout(android.content.SharedPreferences prefs, TouchLayout layout) {
-        android.content.SharedPreferences.Editor edit = prefs.edit().putBoolean("layout.configured", true);
+    private void saveTouchLayout(android.content.SharedPreferences.Editor edit, TouchLayout layout) {
+        edit.putBoolean("layout.configured", true);
         for (int i = 0; i < TouchLayout.NAMES.length; i++) {
             edit.putInt("layout." + TouchLayout.NAMES[i] + ".x", TouchLayout.clamp(layout.x[i]));
             edit.putInt("layout." + TouchLayout.NAMES[i] + ".y", TouchLayout.clamp(layout.y[i]));
@@ -561,18 +759,30 @@ public final class LauncherActivity extends Activity {
             edit.putInt("layout." + TouchLayout.NAMES[i] + ".opacity", Math.max(5, Math.min(100, layout.opacity[i])));
             edit.putBoolean("layout." + TouchLayout.NAMES[i] + ".enabled", layout.enabled[i]);
         }
-        edit.apply();
+    }
+    private TouchLayout loadMenuLayout(android.content.SharedPreferences prefs) {
+        return MenuLayoutStorage.read(prefs.getAll());
+    }
+    private void saveMenuLayout(android.content.SharedPreferences.Editor edit, TouchLayout layout) {
+        for (java.util.Map.Entry<String,Object> item : MenuLayoutStorage.write(layout).entrySet()) {
+            if (item.getValue() instanceof Boolean) edit.putBoolean(item.getKey(), (Boolean)item.getValue());
+            else edit.putInt(item.getKey(), (Integer)item.getValue());
+        }
     }
     private void showTouchLayout() {
         showTouchLayout(getPreferences(MODE_PRIVATE));
     }
     private void showTouchLayout(android.content.SharedPreferences prefs) {
-        TouchLayout layout = loadTouchLayout(prefs);
-        TouchLayoutView preview = new TouchLayoutView(this, layout);
+        TouchLayout[] layouts = {loadTouchLayout(prefs), loadMenuLayout(prefs)};
+        layouts[0].globalOpacity = prefs.getInt("touch.opacity",35);
+        int[] context = {0};
+        TouchLayoutView preview = new TouchLayoutView(this, layouts[0]);
         android.content.SharedPreferences skinPrefs = prefs;
         preview.setSkin(skinPrefs.getInt("touch.skin", skinPrefs.getBoolean("touch.configured", false) ? 0 : 1));
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
-        panel.addView(preview);
+        Spinner selector = new Spinner(this);
+        selector.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, new String[]{"Gameplay Controls","Menu Controls"}));
+        panel.addView(selector); panel.addView(preview);
         TextView selected = new TextView(this); selected.setText("Tap a control to adjust it"); panel.addView(selected);
         SeekBar global = settingSlider(panel, "Global opacity", 5, 100, prefs.getInt("touch.opacity", 35));
         SeekBar scale = settingSlider(panel, "Selected size", 50, 200, 100);
@@ -585,18 +795,28 @@ public final class LauncherActivity extends Activity {
         panel.addView(catalogue);
         preview.setPreviewOpacity(global.getProgress() + 5);
         preview.setPreviewSize(prefs.getInt("touch.size", 100));
-        preview.setSelectionListener(index -> { selected.setText(TouchLayout.LABELS[index]); scale.setProgress(layout.scale[index] - 50); opacity.setProgress(layout.opacity[index] - 5); enabled.setEnabled(true); enabled.setChecked(layout.enabled[index]); if (catalogue.getSelectedItemPosition() != index) catalogue.setSelection(index); });
+        selector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int index, long id) {
+                layouts[context[0]].globalOpacity=global.getProgress()+5; context[0]=index;
+                preview.setLayout(layouts[index]); preview.setPreviewSize(index==0 ? prefs.getInt("touch.size",100) : 100);
+                global.setProgress(layouts[index].globalOpacity-5); preview.setPreviewOpacity(layouts[index].globalOpacity);
+                catalogue.setAdapter(new ArrayAdapter<>(LauncherActivity.this, android.R.layout.simple_spinner_dropdown_item, layouts[index].labels()));
+                selected.setText("Tap a control to adjust it"); enabled.setEnabled(false);
+            }
+            public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        preview.setSelectionListener(index -> { selected.setText(layouts[context[0]].labels()[index]); scale.setProgress(layouts[context[0]].scale[index] - 50); opacity.setProgress(layouts[context[0]].opacity[index] - 5); enabled.setEnabled(true); enabled.setChecked(layouts[context[0]].enabled[index]); if (catalogue.getSelectedItemPosition() != index) catalogue.setSelection(index); });
         catalogue.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int index, long id) { if (preview.selected() != index) preview.select(index); }
             public void onNothingSelected(android.widget.AdapterView<?> parent) { }
         });
-        enabled.setOnClickListener(v -> { int i = preview.selected(); if (i >= 0) { layout.enabled[i] = enabled.isChecked(); preview.invalidate(); } });
+        enabled.setOnClickListener(v -> { int i = preview.selected(); if (i >= 0) { layouts[context[0]].enabled[i] = enabled.isChecked(); preview.invalidate(); } });
         scale.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar b, int p, boolean user) { ((TextView)b.getTag()).setText("Selected size: " + (p + 50) + "%"); if (user && preview.selected() >= 0) { layout.scale[preview.selected()] = p + 50; preview.invalidate(); } }
+            public void onProgressChanged(SeekBar b, int p, boolean user) { ((TextView)b.getTag()).setText("Selected size: " + (p + 50) + "%"); if (user && preview.selected() >= 0) { layouts[context[0]].scale[preview.selected()] = p + 50; preview.invalidate(); } }
             public void onStartTrackingTouch(SeekBar b) { } public void onStopTrackingTouch(SeekBar b) { }
         });
         opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar b, int p, boolean user) { ((TextView)b.getTag()).setText("Selected opacity: " + (p + 5) + "%"); if (user && preview.selected() >= 0) { layout.opacity[preview.selected()] = p + 5; preview.invalidate(); } }
+            public void onProgressChanged(SeekBar b, int p, boolean user) { ((TextView)b.getTag()).setText("Selected opacity: " + (p + 5) + "%"); if (user && preview.selected() >= 0) { layouts[context[0]].opacity[preview.selected()] = p + 5; preview.invalidate(); } }
             public void onStartTrackingTouch(SeekBar b) { } public void onStopTrackingTouch(SeekBar b) { }
         });
         global.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -604,17 +824,17 @@ public final class LauncherActivity extends Activity {
             public void onStartTrackingTouch(SeekBar b) { } public void onStopTrackingTouch(SeekBar b) { }
         });
         Button resetSelected = new Button(this); resetSelected.setText("Reset selected control");
-        resetSelected.setOnClickListener(v -> { int i = preview.selected(); if (i >= 0) { layout.reset(i); enabled.setChecked(true); scale.setProgress(50); opacity.setProgress(95); preview.invalidate(); } });
+        resetSelected.setOnClickListener(v -> { int i = preview.selected(); if (i >= 0) { layouts[context[0]].reset(i); enabled.setChecked(true); scale.setProgress(50); opacity.setProgress(95); preview.invalidate(); } });
         panel.addView(resetSelected);
         Button resetAll = new Button(this); resetAll.setText("Reset all controls");
         resetAll.setOnClickListener(v -> {
-            layout.resetAll();
+            layouts[context[0]].resetAll();
             global.setProgress(30); scale.setProgress(50); opacity.setProgress(95); enabled.setChecked(true); preview.invalidate();
         });
         panel.addView(resetAll);
         ScrollView scroll = new ScrollView(this); scroll.addView(panel);
         new AlertDialog.Builder(this).setTitle("Drag controls to reposition")
-            .setView(scroll).setPositiveButton("Save", (dialog, which) -> { saveTouchLayout(prefs, layout); prefs.edit().putBoolean("touch.configured", true).putInt("touch.skin", skinPrefs.getInt("touch.skin", skinPrefs.getBoolean("touch.configured", false) ? 0 : 1)).putInt("touch.opacity", global.getProgress() + 5).apply(); })
+            .setView(scroll).setPositiveButton("Save", (dialog, which) -> { layouts[context[0]].globalOpacity=global.getProgress()+5; android.content.SharedPreferences.Editor edit=prefs.edit().putBoolean("touch.configured", true).putInt("touch.skin", skinPrefs.getInt("touch.skin", skinPrefs.getBoolean("touch.configured", false) ? 0 : 1)).putInt("touch.opacity", layouts[0].globalOpacity); saveTouchLayout(edit,layouts[0]); saveMenuLayout(edit,layouts[1]); edit.apply(); })
             .setNegativeButton("Cancel", null).show();
     }
     private String[] touchArguments(ManagedGames.Game game) {
@@ -628,11 +848,14 @@ public final class LauncherActivity extends Activity {
                 prefs.getBoolean("touch.floating", false), prefs.getInt("touch.aim_vertical", 100), prefs.getBoolean("touch.invert_vertical", false),
                 prefs.getInt("touch.aim_start", 45)));
         java.util.Collections.addAll(args, loadTouchLayout(prefs).arguments());
+        java.util.Collections.addAll(args, loadMenuLayout(prefs).menuArguments());
+        java.util.Collections.addAll(args, PhysicalBindings.read(prefs.getAll()).arguments());
+        args.add("+touch_aim_scheme"); args.add(Integer.toString(Math.max(0,Math.min(1,prefs.getInt("touch.aim_scheme",prefs.getBoolean("touch.configured",false) || prefs.getBoolean("layout.configured",false) ? 1 : 0)))));
         args.add("+touch_skin"); args.add(Integer.toString(Math.max(0, Math.min(1, prefs.getInt("touch.skin", prefs.getBoolean("touch.configured", false) ? 0 : 1)))));
         args.add("+touch_debug"); args.add(prefs.getBoolean("touch.debug", false) ? "true" : "false");
         return args.toArray(new String[0]);
     }
-    private static String gameId(ManagedGames.Game game) { return game.hash + "/" + game.wad.getName(); }
+    private static String gameId(ManagedGames.Game game) { return game.hash; }
     private void selectGame(ManagedGames.Game game) {
         selectedId = gameId(game); getPreferences(MODE_PRIVATE).edit().putString("selected_game", selectedId).apply();
         play.setEnabled(!busy && game.available && !game.info.needsBase); updateLaunchSummary();
@@ -669,7 +892,7 @@ public final class LauncherActivity extends Activity {
         android.content.SharedPreferences.Editor edit = to.edit().clear();
         for (java.util.Map.Entry<String, ?> entry : from.getAll().entrySet()) {
             String key = entry.getKey(); Object value = entry.getValue();
-            if (!key.startsWith("touch.") && !key.startsWith("layout.")) continue;
+            if (!key.startsWith("touch.") && !key.startsWith("layout.") && !key.startsWith("menu_layout.") && !key.startsWith("physical.")) continue;
             if (value instanceof Integer) edit.putInt(key, (Integer)value);
             else if (value instanceof Boolean) edit.putBoolean(key, (Boolean)value);
             else if (value instanceof String) edit.putString(key, (String)value);
@@ -712,6 +935,133 @@ public final class LauncherActivity extends Activity {
                     showTouchSettings(packProfile);
                 } else if (which == 7 && packProfile != null) packProfile.edit().putBoolean("profile.active", false).apply();
             }).setNegativeButton("Close", null).show();
+    }
+    private static int physicalKey(int code) {
+        switch(code) {
+        case android.view.KeyEvent.KEYCODE_DPAD_UP:return 0x1b4;
+        case android.view.KeyEvent.KEYCODE_DPAD_DOWN:return 0x1b5;
+        case android.view.KeyEvent.KEYCODE_DPAD_LEFT:return 0x1b6;
+        case android.view.KeyEvent.KEYCODE_DPAD_RIGHT:return 0x1b7;
+        case android.view.KeyEvent.KEYCODE_BUTTON_START:return 0x1b8;
+        case android.view.KeyEvent.KEYCODE_BUTTON_SELECT:return 0x1b9;
+        case android.view.KeyEvent.KEYCODE_BUTTON_THUMBL:return 0x1ba;
+        case android.view.KeyEvent.KEYCODE_BUTTON_THUMBR:return 0x1bb;
+        case android.view.KeyEvent.KEYCODE_BUTTON_L1:return 0x1bc;
+        case android.view.KeyEvent.KEYCODE_BUTTON_R1:return 0x1bd;
+        case android.view.KeyEvent.KEYCODE_BUTTON_L2:return 0x1be;
+        case android.view.KeyEvent.KEYCODE_BUTTON_R2:return 0x1bf;
+        case android.view.KeyEvent.KEYCODE_BUTTON_A:return 0x1c0;
+        case android.view.KeyEvent.KEYCODE_BUTTON_B:return 0x1c1;
+        case android.view.KeyEvent.KEYCODE_BUTTON_X:return 0x1c2;
+        case android.view.KeyEvent.KEYCODE_BUTTON_Y:return 0x1c3;
+        case android.view.KeyEvent.KEYCODE_BUTTON_MODE:return 0x1c8;
+        default: return code>=android.view.KeyEvent.KEYCODE_BUTTON_1 && code<=android.view.KeyEvent.KEYCODE_BUTTON_16 ? 0x108+code-android.view.KeyEvent.KEYCODE_BUTTON_1 : 0;
+        }
+    }
+    private static String controllerName() {
+        for(int id:android.view.InputDevice.getDeviceIds()) {
+            android.view.InputDevice d=android.view.InputDevice.getDevice(id);
+            if(d!=null && (d.getSources() & android.view.InputDevice.SOURCE_GAMEPAD)==android.view.InputDevice.SOURCE_GAMEPAD) return d.getName();
+        }
+        return "No controller connected";
+    }
+    private void capturePhysical(PhysicalBindings binding,int context,int action,Runnable refresh) {
+        final boolean[] armed={false};
+        AlertDialog capture=new AlertDialog.Builder(this).setTitle("Assign "+PhysicalBindings.LABELS[context][action])
+            .setMessage("Release controls, then press the desired button or trigger. If you opened this with touch, press and release once to arm.")
+            .setNegativeButton("Cancel",null).create();
+        capture.setOnKeyListener((dialog,code,event)-> {
+            android.view.InputDevice device=event.getDevice();
+            if(device==null || (device.getSources() & android.view.InputDevice.SOURCE_GAMEPAD)!=android.view.InputDevice.SOURCE_GAMEPAD) return false;
+            int key=physicalKey(code); if(key==0) return true;
+            if(event.getAction()==android.view.KeyEvent.ACTION_UP) { armed[0]=true; return true; }
+            if(armed[0] && event.getAction()==android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount()==0) {
+                binding.assign(context,action,key); capture.dismiss();refresh.run();
+            }
+            return true;
+        });
+        capture.setOnShowListener(ignored -> {
+            android.view.View root=capture.getWindow().getDecorView(); root.setFocusableInTouchMode(true);root.requestFocus();
+            root.setOnGenericMotionListener((view,event)-> {
+                if((event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK)!=android.view.InputDevice.SOURCE_JOYSTICK) return false;
+                float left=Math.max(event.getAxisValue(android.view.MotionEvent.AXIS_LTRIGGER),event.getAxisValue(android.view.MotionEvent.AXIS_BRAKE));
+                float right=Math.max(event.getAxisValue(android.view.MotionEvent.AXIS_RTRIGGER),event.getAxisValue(android.view.MotionEvent.AXIS_GAS));
+                if(left<.15f && right<.15f) armed[0]=true;
+                else if(armed[0] && (left>.65f || right>.65f)) { binding.assign(context,action,left>right?0x1be:0x1bf);capture.dismiss();refresh.run(); }
+                return true;
+            });
+        });
+        capture.show();
+    }
+    private void showPhysicalDiagnostic() {
+        TextView output=new TextView(this);output.setTextIsSelectable(true);output.setPadding(dp(16),dp(8),dp(16),dp(8));
+        output.setText("Android input: "+controllerName()+"\nPress buttons or move sticks. No game actions are sent from this screen.");
+        ScrollView scroll=new ScrollView(this);scroll.addView(output);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Controller input test").setView(scroll).setPositiveButton("Close",null).create();
+        dialog.setOnKeyListener((d,code,event)-> {
+            android.view.InputDevice device=event.getDevice();
+            if(device==null || (device.getSources() & android.view.InputDevice.SOURCE_GAMEPAD)!=android.view.InputDevice.SOURCE_GAMEPAD) return false;
+            output.setText("Android input: "+device.getName()+"\nVendor: "+device.getVendorId()+"  Product: "+device.getProductId()+"\nDescriptor: "+device.getDescriptor()+"\nButton: "+android.view.KeyEvent.keyCodeToString(code)+" / "+PhysicalBindings.name(physicalKey(code))+"\nState: "+(event.getAction()==android.view.KeyEvent.ACTION_DOWN?"down":"up"));
+            return true;
+        });
+        dialog.setOnShowListener(ignored -> {
+            android.view.View root=dialog.getWindow().getDecorView();root.setFocusableInTouchMode(true);root.requestFocus();
+            root.setOnGenericMotionListener((v,event)-> {
+                if((event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK)!=android.view.InputDevice.SOURCE_JOYSTICK) return false;
+                android.view.InputDevice device=event.getDevice();
+                output.setText(String.format(java.util.Locale.ROOT,"Android input: %s\nVendor: %d  Product: %d\nDescriptor: %s\nLeft: %.3f, %.3f\nRight: %.3f, %.3f\nTriggers: %.3f, %.3f\nD-pad: %.0f, %.0f",device.getName(),device.getVendorId(),device.getProductId(),device.getDescriptor(),event.getAxisValue(android.view.MotionEvent.AXIS_X),event.getAxisValue(android.view.MotionEvent.AXIS_Y),event.getAxisValue(android.view.MotionEvent.AXIS_Z),event.getAxisValue(android.view.MotionEvent.AXIS_RZ),Math.max(event.getAxisValue(android.view.MotionEvent.AXIS_LTRIGGER),event.getAxisValue(android.view.MotionEvent.AXIS_BRAKE)),Math.max(event.getAxisValue(android.view.MotionEvent.AXIS_RTRIGGER),event.getAxisValue(android.view.MotionEvent.AXIS_GAS)),event.getAxisValue(android.view.MotionEvent.AXIS_HAT_X),event.getAxisValue(android.view.MotionEvent.AXIS_HAT_Y)));
+                return true;
+            });
+        });
+        dialog.show();
+    }
+    private void showPhysicalController(android.content.SharedPreferences prefs) {
+        PhysicalBindings binding=PhysicalBindings.read(prefs.getAll()); final int[] context={0},selected={0};
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        TextView device=new TextView(this);device.setText("Controller: "+controllerName());panel.addView(device);
+        Spinner mode=new Spinner(this);mode.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Gameplay","Menu"}));panel.addView(mode);
+        Spinner action=new Spinner(this);panel.addView(action);
+        TextView current=new TextView(this);panel.addView(current);
+        Runnable refresh=()->current.setText("Assigned: "+PhysicalBindings.name(binding.values[context[0]][selected[0]]));
+        mode.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> p,android.view.View v,int index,long id) { context[0]=index;selected[0]=0;action.setAdapter(new ArrayAdapter<>(LauncherActivity.this,android.R.layout.simple_spinner_dropdown_item,PhysicalBindings.LABELS[index]));refresh.run(); }
+            public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        action.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> p,android.view.View v,int index,long id) { selected[0]=index;refresh.run(); }
+            public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        Button diagnostic=new Button(this);diagnostic.setText("Test controller input");diagnostic.setOnClickListener(v->showPhysicalDiagnostic());panel.addView(diagnostic);
+        Button assign=new Button(this);assign.setText("Press to bind");assign.setOnClickListener(v->capturePhysical(binding,context[0],selected[0],refresh));panel.addView(assign);
+        Button clear=new Button(this);clear.setText("Clear binding");clear.setOnClickListener(v->{binding.assign(context[0],selected[0],0);refresh.run();});panel.addView(clear);
+        Button reset=new Button(this);reset.setText("Reset selected binding");reset.setOnClickListener(v->{binding.assign(context[0],selected[0],PhysicalBindings.DEFAULTS[context[0]][selected[0]]);refresh.run();});panel.addView(reset);
+        Button all=new Button(this);all.setText("Reset current controls");all.setOnClickListener(v->{binding.reset(context[0]);refresh.run();});panel.addView(all);
+        SeekBar left=settingSlider(panel,"Left stick dead zone",0,85,binding.leftDeadzone);
+        SeekBar right=settingSlider(panel,"Right stick dead zone",0,85,binding.rightDeadzone);
+        SeekBar move=settingSlider(panel,"Movement sensitivity",25,300,binding.moveSensitivity);
+        SeekBar turn=settingSlider(panel,"Turning sensitivity",25,300,binding.turnSensitivity);
+        SeekBar look=settingSlider(panel,"Vertical aim sensitivity",25,300,binding.lookSensitivity);
+        android.widget.CheckBox invertX=new android.widget.CheckBox(this);invertX.setText("Invert horizontal aim");invertX.setChecked(binding.invertX);panel.addView(invertX);
+        android.widget.CheckBox invertY=new android.widget.CheckBox(this);invertY.setText("Invert vertical aim");invertY.setChecked(binding.invertY);panel.addView(invertY);
+        android.widget.CheckBox swap=new android.widget.CheckBox(this);swap.setText("Swap sticks");swap.setChecked(binding.swapSticks);panel.addView(swap);
+        android.widget.CheckBox customTrigger=new android.widget.CheckBox(this);customTrigger.setText("Use custom trigger thresholds");customTrigger.setChecked(binding.customTrigger);panel.addView(customTrigger);
+        SeekBar triggerPress=settingSlider(panel,"Trigger activation threshold",5,95,binding.triggerPress);
+        SeekBar triggerRelease=settingSlider(panel,"Trigger release threshold",0,90,binding.triggerRelease);
+        Button resetProfile=new Button(this);resetProfile.setText("Reset all physical controls");resetProfile.setOnClickListener(v->{
+            binding.reset(0);binding.reset(1);left.setProgress(0);right.setProgress(0);move.setProgress(75);turn.setProgress(75);look.setProgress(75);
+            invertX.setChecked(false);invertY.setChecked(false);swap.setChecked(false);customTrigger.setChecked(false);triggerPress.setProgress(20);triggerRelease.setProgress(18);refresh.run();
+        });panel.addView(resetProfile);
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+        new AlertDialog.Builder(this).setTitle("Physical controller").setView(scroll).setPositiveButton("Save",(d,w)-> {
+            android.content.SharedPreferences.Editor edit=prefs.edit();
+            for(int c=0;c<2;c++) for(int i=0;i<PhysicalBindings.KEYS[c].length;i++) edit.putInt("physical."+PhysicalBindings.CONTEXT[c]+"."+PhysicalBindings.KEYS[c][i],binding.values[c][i]);
+            edit.putInt("physical.left_deadzone",left.getProgress()).putInt("physical.right_deadzone",right.getProgress())
+                .putInt("physical.move_sensitivity",move.getProgress()+25).putInt("physical.turn_sensitivity",turn.getProgress()+25)
+                .putInt("physical.look_sensitivity",look.getProgress()+25).putBoolean("physical.invert_x",invertX.isChecked())
+                .putBoolean("physical.invert_y",invertY.isChecked()).putBoolean("physical.swap_sticks",swap.isChecked())
+                .putBoolean("physical.custom_trigger",customTrigger.isChecked()).putInt("physical.trigger_press",triggerPress.getProgress()+5)
+                .putInt("physical.trigger_release",Math.min(triggerPress.getProgress()+5,triggerRelease.getProgress())).apply();
+        }).setNegativeButton("Cancel",null).show();
     }
     private void showControllerPresets(android.content.SharedPreferences prefs) {
         new AlertDialog.Builder(this).setTitle("Suggested controller profiles")
@@ -817,7 +1167,8 @@ public final class LauncherActivity extends Activity {
                             ManagedGames.Game mod = available.get(id);
                             if (mod == null) throw new IOException("A selected mod is missing");
                             if (mod.uri != null) throw new IOException("Export for referenced content is not available yet");
-                            hashes.add(mod.hash);
+                            if (mod.fingerprint == null) throw new IOException("A selected mod has not been fingerprinted; rescan the inventory");
+                            hashes.add(mod.fingerprint);
                         }
                         pendingExport = new PackManifest(currentPackName(game), game.hash, hashes).encode();
                         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -860,10 +1211,11 @@ public final class LauncherActivity extends Activity {
                 if (in == null) throw new IOException("Cannot open manifest");
                 manifest = PackManifest.read(in);
                 boolean baseFound = false;
-                for (ManagedGames.Game game : ManagedGames.list(library())) if (game.hash.equals(manifest.base)) { baseFound = true; break; }
+                for (ManagedGames.Game game : ManagedGames.list(library())) if (game.fingerprint.equals(manifest.base)) { baseFound = true; break; }
                 if (!baseFound) throw new IOException("The required base game is not imported (SHA-256 " + manifest.base + ")");
                 HashMap<String, String> byHash = new HashMap<>();
-                for (ManagedGames.Game mod : allMods()) if (!byHash.containsKey(mod.hash)) byHash.put(mod.hash, modId(mod));
+                for (ManagedGames.Game mod : allMods()) if (mod.fingerprint != null && !byHash.containsKey(mod.fingerprint))
+                    byHash.put(mod.fingerprint, modId(mod));
                 for (String hash : manifest.mods) {
                     String id = byHash.get(hash);
                     if (id == null) throw new IOException("A required mod is not imported (SHA-256 " + hash + ")");
@@ -882,7 +1234,7 @@ public final class LauncherActivity extends Activity {
                     .putString("pack.current." + result.base, id)
                     .putString("mods." + result.base + "." + id, ModSelection.encode(ids)).apply();
                 refresh("Imported pack: " + result.name);
-                for (ManagedGames.Game game : games) if (game.hash.equals(result.base)) { selectGame(game); break; }
+                for (ManagedGames.Game game : games) if (game.fingerprint.equals(result.base)) { selectGame(game); break; }
                 if (contentPanel != null) showSection(currentSection);
             });
         }, "pack-import").start();
@@ -961,7 +1313,9 @@ public final class LauncherActivity extends Activity {
         Log.i(TAG, "session=" + session + " phase=PREPARING content_id=" + game.hash);
         busy = true; showGames("Preparing " + game.info.name + "…"); cancel.setEnabled(false);
         new Thread(() -> {
-            String error = null; ArrayList<String> modPaths = new ArrayList<>(), modUris = new ArrayList<>(), modNames = new ArrayList<>(); File profile = new File(getFilesDir(), "profiles/" + ModSelection.packProfileId(game.hash, requestedMods, packId));
+            String error = null, baseUri = null;
+            ArrayList<String> modPaths = new ArrayList<>(), modUris = new ArrayList<>(), modNames = new ArrayList<>();
+            File profile = new File(getFilesDir(), "profiles/" + ModSelection.packProfileId(game.hash, requestedMods, packId));
             File saves = new File(profile, "saves"), config = new File(profile, "uzdoom.ini");
             try (EngineLock engineLock = EngineLock.acquire(getFilesDir(), 15000)) {
                 if (!saves.isDirectory() && !saves.mkdirs()) throw new IOException("Cannot create save directory");
@@ -982,23 +1336,30 @@ public final class LauncherActivity extends Activity {
                         if (!expected.equals(ManagedGames.hash(target))) throw new IOException("Engine resource checksum mismatch: " + name);
                     }
                 }
-                if (!game.available) throw new IOException("Game is unavailable; reconnect its folder");
-                if (game.uri == null) {
-                    if (!game.hash.equals(ManagedGames.hash(game.wad))) throw new IOException("Game checksum changed; reimport it");
+                if (game.uri != null) {
+                    baseUri = catalog.resolveAccessibleLocation(ContentCatalog.GAMES, game.hash, game.fingerprint);
+                } else {
+                    if (game.fingerprint == null || !game.fingerprint.equals(ManagedGames.hash(game.wad)))
+                        throw new IOException("Game checksum changed; rescan the inventory");
                     WadInfo.read(game.wad);
                 }
                 HashMap<String, ManagedGames.Game> available = new HashMap<>();
                 for (ManagedGames.Game mod : allMods()) available.put(modId(mod), mod);
                 for (String id : requestedMods) {
                     ManagedGames.Game mod = available.get(id);
-                    if (mod == null) throw new IOException("A selected mod is missing; reimport it or update the selection");
-                    if (!mod.available) throw new IOException("Mod is unavailable: " + mod.wad.getName());
-                    if (mod.uri == null && !mod.hash.equals(ManagedGames.hash(mod.wad))) throw new IOException("Mod checksum changed: " + mod.wad.getName());
-                    modPaths.add(mod.uri == null ? mod.wad.getAbsolutePath() : mod.wad.getName());
-                    modUris.add(mod.uri == null ? "" : mod.uri); modNames.add(mod.wad.getName());
+                    if (mod == null) throw new IOException("A selected mod is missing; locate it in Inventory Management or update the selection");
+                    String modUri = null;
+                    if (mod.uri != null) {
+                        modUri = catalog.resolveAccessibleLocation(ContentCatalog.MODS, mod.hash, mod.fingerprint);
+                    } else if (mod.fingerprint == null || !mod.fingerprint.equals(ManagedGames.hash(mod.wad))) {
+                        throw new IOException("Mod checksum changed: " + mod.wad.getName());
+                    }
+                    modPaths.add(modUri == null ? mod.wad.getAbsolutePath() : mod.wad.getName());
+                    modUris.add(modUri == null ? "" : modUri); modNames.add(mod.wad.getName());
                 }
             } catch (Exception e) { error = message(e); }
             final String problem = error;
+            final String resolvedBaseUri = baseUri;
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 busy = false; showGames(problem == null ? "Starting game…" : "Cannot prepare game: " + problem);
@@ -1006,7 +1367,7 @@ public final class LauncherActivity extends Activity {
                     Log.i(TAG, "session=" + session + " phase=STARTING content_id=" + game.hash);
                     Intent intent = new Intent(this, GameActivity.class).putExtra("iwad", game.wad.getAbsolutePath())
                         .putExtra("config", config.getAbsolutePath()).putExtra("saves", saves.getAbsolutePath())
-                        .putExtra("mods", modPaths.toArray(new String[0])).putExtra("mod_uris", modUris.toArray(new String[0])).putExtra("mod_names", modNames.toArray(new String[0])).putExtra("iwad_uri", game.uri).putExtra("iwad_name", game.wad.getName()).putExtra("touch_options", touchOptions).putExtra("profile_options", profileOptions)
+                        .putExtra("mods", modPaths.toArray(new String[0])).putExtra("mod_uris", modUris.toArray(new String[0])).putExtra("mod_names", modNames.toArray(new String[0])).putExtra("iwad_uri", resolvedBaseUri).putExtra("iwad_name", game.wad.getName()).putExtra("touch_options", touchOptions).putExtra("profile_options", profileOptions)
                         .putExtra("session", session);
                     gameStarting = true; busy = true; showGames("Game is running or starting…");
                     try { startActivityForResult(intent, RUN_GAME); }
@@ -1018,6 +1379,10 @@ public final class LauncherActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         if (pendingExport != null) out.putString("pending_export", pendingExport);
+        out.putString("locate_category", pendingLocateCategory);
+        out.putString("locate_id", pendingLocateId);
+        out.putString("reconnect_category", pendingReconnectCategory);
+        out.putString("reconnect_uri", pendingReconnectUri);
         out.putBoolean("game_starting", gameStarting);
         out.putString("selected_game", selectedId);
         out.putString("art_kind", pendingArtworkKind); out.putString("art_hash", pendingArtworkHash);
@@ -1025,6 +1390,7 @@ public final class LauncherActivity extends Activity {
     }
     @Override protected void onDestroy() {
         cancelImport.set(true);
+        if (scanCancel != null) scanCancel.cancel();
         super.onDestroy();
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -1045,6 +1411,42 @@ public final class LauncherActivity extends Activity {
             showGames(engineError == null ? "Game closed. You can select a game to play again." : "Game failed: " + engineError);
             return;
         }
+        if (request == SELECT_LOCATE) {
+            String category = pendingLocateCategory, expectedId = pendingLocateId;
+            pendingLocateCategory = null; pendingLocateId = null;
+            if (result != RESULT_OK || data == null || data.getData() == null) return;
+            if (category == null || expectedId == null) { showGames("Repair context was lost; choose the missing entry and retry."); return; }
+            cancelImport.set(false); scanCancel = new android.os.CancellationSignal();
+            Uri uri = data.getData(); busy = true; showGames("Verifying located content…");
+            new Thread(() -> {
+                String error = null;
+                try {
+                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    Source source = querySource(uri);
+                    catalog.addFile(uri, category, source.name, source.size, source.modified, expectedId, scanCancel);
+                } catch (Exception e) { error = message(e); }
+                String problem = error;
+                runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refresh(problem == null ?
+                    "Missing content reference repaired." : "Cannot repair reference: " + problem); showSection(5); } });
+            }, "inventory-locate").start();
+            return;
+        }
+        if (request == SELECT_RECONNECT) {
+            String category = pendingReconnectCategory, oldUri = pendingReconnectUri;
+            pendingReconnectCategory = null; pendingReconnectUri = null;
+            if (result != RESULT_OK || data == null || data.getData() == null) return;
+            if (category == null || oldUri == null) {
+                showGames("Reconnect context was lost; choose the unavailable folder and retry.");
+                return;
+            }
+            Uri tree = data.getData();
+            try {
+                retainFolderPermission(data, tree);
+                catalog.reconnectFolder(Uri.parse(oldUri), tree, category);
+            } catch (Exception e) { showGames("Cannot reconnect folder: " + message(e)); return; }
+            ArrayList<Uri> one = new ArrayList<>(); one.add(tree); scanFolders(one);
+            return;
+        }
         if (result != RESULT_OK || data == null) { if (request == EXPORT_PACK) pendingExport = null; return; }
         if (request == IMPORT_PACK && data.getData() != null) { importManifest(data.getData()); return; }
         if (request == EXPORT_PACK && data.getData() != null) {
@@ -1055,11 +1457,10 @@ public final class LauncherActivity extends Activity {
         }
         if ((request == SELECT_FOLDER || request == SELECT_MOD_FOLDER) && data.getData() != null) {
             Uri tree = data.getData();
-            try { getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+            try { retainFolderPermission(data, tree); }
             catch (SecurityException e) { showGames("Cannot retain folder access: " + message(e)); return; }
-            try { catalog.addFolder(tree, request == SELECT_FOLDER ? ContentCatalog.GAMES : ContentCatalog.MODS); }
-            catch (Exception e) { showGames("Cannot register folder: " + message(e)); return; }
-            ArrayList<Uri> folders = new ArrayList<>(); folders.add(tree); scanFolders(folders);
+            try { addSelectedFolder(tree, request == SELECT_FOLDER ? ContentCatalog.GAMES : ContentCatalog.MODS); }
+            catch (Exception e) { showGames("Cannot register folder: " + message(e)); }
         } else if (request == SELECT_FILES || request == SELECT_MODS) {
             ArrayList<Uri> uris = new ArrayList<>(); ClipData clip = data.getClipData();
             if (clip != null) for (int i = 0; i < clip.getItemCount(); i++) uris.add(clip.getItemAt(i).getUri());

@@ -6,6 +6,7 @@ work=${RIFTDECK_DEPS_DIR:-"$root/build/riftdeck-deps"}
 mkdir -p "$work"
 work=$(CDPATH= cd -- "$work" && pwd)
 . "$root/tools/riftdeck/build-guard.sh"
+. "$root/tools/riftdeck/cmake-configure.sh"
 riftdeck_build_lock
 ndk=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}
 [ -f "$ndk/build/cmake/android.toolchain.cmake" ] || { echo 'Android NDK is required' >&2; exit 1; }
@@ -30,7 +31,7 @@ export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig:$prefix/share/pkgconfig"
 unset PKG_CONFIG_PATH
 build_codec() {
     name=$1; shift
-    cmake -S "$work/src/codec-$name" -B "$work/build/codec-$name" \
+    riftdeck_cmake_configure -S "$work/src/codec-$name" -B "$work/build/codec-$name" \
         -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
         -DCMAKE_POLICY_DEFAULT_CMP0057=NEW -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$prefix" \

@@ -16,9 +16,15 @@ import java.util.Locale;
 final class ManagedGames {
     interface Progress { void update(long bytes) throws IOException; }
     static final class Game {
-        final File wad; final WadInfo info; final String hash; final String uri; final boolean available;
-        Game(File wad, WadInfo info, String hash) { this(wad, info, hash, null, true); }
-        Game(File wad, WadInfo info, String hash, String uri, boolean available) { this.wad = wad; this.info = info; this.hash = hash; this.uri = uri; this.available = available; }
+        final File wad; final WadInfo info; final String hash; final String fingerprint; final String uri; final boolean available;
+        Game(File wad, WadInfo info, String hash) { this(wad, info, hash, hash, null, true); }
+        Game(File wad, WadInfo info, String hash, String uri, boolean available) {
+            this(wad, info, hash, uri == null ? hash : null, uri, available);
+        }
+        Game(File wad, WadInfo info, String hash, String fingerprint, String uri, boolean available) {
+            this.wad = wad; this.info = info; this.hash = hash; this.fingerprint = fingerprint;
+            this.uri = uri; this.available = available;
+        }
         @Override public String toString() { return info.name + " — " + wad.getName(); }
     }
     private static MessageDigest digest() {

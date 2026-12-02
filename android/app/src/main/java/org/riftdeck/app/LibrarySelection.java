@@ -1,12 +1,25 @@
 package org.riftdeck.app;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** Keeps an existing selection across reordering; falls back only when it disappears. */
 final class LibrarySelection {
     private LibrarySelection() { }
+    static ArrayList<ManagedGames.Game> availableGames(List<ManagedGames.Game> games) {
+        ArrayList<ManagedGames.Game> available = new ArrayList<>();
+        for (ManagedGames.Game game : games) if (game.available) available.add(game);
+        return available;
+    }
+
     static String reconcile(String current, List<String> available) {
         if (current != null && available.contains(current)) return current;
+        // Older launchers persisted <identity>/<filename>. The identity is
+        // unchanged, so retain the selection even when its display name changes.
+        if (current != null && current.length() > 65 && current.charAt(64) == '/') {
+            String id = current.substring(0, 64);
+            if (id.matches("[0-9a-f]{64}") && available.contains(id)) return id;
+        }
         return available.isEmpty() ? null : available.get(0);
     }
 }

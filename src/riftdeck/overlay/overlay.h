@@ -39,6 +39,9 @@ void rd_overlay_touch_activity(RDOverlayControllerState *state);
 int rd_overlay_active_controllers(const RDOverlayControllerState *state);
 float rd_overlay_strafe(float x, float centre, float half_width, float deadzone);
 int rd_overlay_bar_contains(float x, float y, float centre_x, float centre_y, float radius);
+RDOverlayCircle rd_overlay_menu_circle(int control, float width, float height, float x, float y, float scale);
+int rd_overlay_menu_hit_layout(float x, float y, const RDOverlayCircle circles[3], const int enabled[3]);
+int rd_overlay_menu_direction_circle(float x, float y, RDOverlayCircle circle);
 int rd_overlay_menu_hit(float x, float y, float width, float height);
 int rd_overlay_menu_direction(float x, float y, float width, float height);
 #ifdef __cplusplus

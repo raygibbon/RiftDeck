@@ -11,25 +11,41 @@ RDOverlayContext rd_overlay_context(RDOverlayStage stage, int menu, int automap,
 #include <math.h>
 
 static float bound(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
+RDOverlayCircle rd_overlay_menu_circle(int control, float width, float height, float x, float y, float scale)
+{
+    RDOverlayCircle c = {0,0,0};
+    if (control<0 || control>2 || !isfinite(width) || !isfinite(height) || width<=0 || height<=0) return c;
+    float unit=(width<height?width:height)*.12f;
+    const float dx[]={1.35f,-1.2f,-2.8f}, dy[]={-1.35f,-1.25f,-1.25f}, factor[]={1,.7f,.6f};
+    c.radius=unit*factor[control]*bound(isfinite(scale)?scale:1,.5f,2);
+    c.x=x<0 || !isfinite(x) ? (control==0?unit*dx[control]:width+unit*dx[control]) : bound(x,0,1)*width;
+    c.y=y<0 || !isfinite(y) ? height+unit*dy[control] : bound(y,0,1)*height;
+    c.x=bound(c.x,c.radius,width-c.radius);c.y=bound(c.y,c.radius,height-c.radius);
+    return c;
+}
+int rd_overlay_menu_hit_layout(float x,float y,const RDOverlayCircle circles[3],const int enabled[3])
+{
+    if(!circles || !enabled || !isfinite(x) || !isfinite(y)) return RD_MENU_NONE;
+    for(int i=0;i<3;i++) { float dx=x-circles[i].x,dy=y-circles[i].y,r=circles[i].radius;
+        if(enabled[i] && r>0 && dx*dx+dy*dy<=r*r) return i+1; }
+    return RD_MENU_NONE;
+}
+int rd_overlay_menu_direction_circle(float x,float y,RDOverlayCircle c)
+{
+    if(!isfinite(x)||!isfinite(y)||!isfinite(c.x)||!isfinite(c.y)||!isfinite(c.radius)||c.radius<=0) return RD_MENU_NEUTRAL;
+    float dx=x-c.x,dy=y-c.y;
+    if(dx*dx+dy*dy<c.radius*c.radius*.04f) return RD_MENU_NEUTRAL;
+    return fabsf(dx)>fabsf(dy)?(dx<0?RD_MENU_LEFT:RD_MENU_RIGHT):(dy<0?RD_MENU_UP:RD_MENU_DOWN);
+}
 int rd_overlay_menu_hit(float x, float y, float width, float height)
 {
-    if (!isfinite(x) || !isfinite(y) || !isfinite(width) || !isfinite(height) || width <= 0 || height <= 0) return RD_MENU_NONE;
-    float r = (width < height ? width : height) * .12f;
-    float dx = x - r * 1.35f, dy = y - (height - r * 1.35f);
-    if (dx * dx + dy * dy <= r * r) return RD_MENU_DPAD;
-    dx = x - (width - r * 1.2f); dy = y - (height - r * 1.25f);
-    if (dx * dx + dy * dy <= r * r * .49f) return RD_MENU_CONFIRM;
-    dx = x - (width - r * 2.8f);
-    if (dx * dx + dy * dy <= r * r * .36f) return RD_MENU_BACK;
-    return RD_MENU_NONE;
+    RDOverlayCircle circles[3]; int enabled[3]={1,1,1};
+    for(int i=0;i<3;i++) circles[i]=rd_overlay_menu_circle(i,width,height,-1,-1,1);
+    return rd_overlay_menu_hit_layout(x,y,circles,enabled);
 }
 int rd_overlay_menu_direction(float x, float y, float width, float height)
 {
-    if (!isfinite(x) || !isfinite(y) || !isfinite(width) || !isfinite(height) || width <= 0 || height <= 0) return RD_MENU_NEUTRAL;
-    float r = (width < height ? width : height) * .12f;
-    float dx = x - r * 1.35f, dy = y - (height - r * 1.35f);
-    if (dx * dx + dy * dy < r * r * .04f) return RD_MENU_NEUTRAL;
-    return fabsf(dx) > fabsf(dy) ? (dx < 0 ? RD_MENU_LEFT : RD_MENU_RIGHT) : (dy < 0 ? RD_MENU_UP : RD_MENU_DOWN);
+    return rd_overlay_menu_direction_circle(x,y,rd_overlay_menu_circle(0,width,height,-1,-1,1));
 }
 int rd_overlay_gameplay_allowed(RDOverlayContext context, int enabled, int visibility, int controllers)
 {

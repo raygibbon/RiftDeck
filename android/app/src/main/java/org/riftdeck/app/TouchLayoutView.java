@@ -14,7 +14,8 @@ import android.widget.Toast;
 
 /** Drag normalized control centers on a landscape preview. */
 final class TouchLayoutView extends View {
-    private final TouchLayout layout;
+    private TouchLayout layout;
+    void setLayout(TouchLayout value) { layout=value; selected=held=-1; invalidate(); }
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int held = -1, oldX, oldY;
     private int selected = -1, previewOpacity = 35;
@@ -23,18 +24,29 @@ final class TouchLayoutView extends View {
     private final Bitmap atlas;
     interface SelectionListener { void onSelected(int index); }
     private SelectionListener selectionListener;
-    private static final float[] RADII = {.125f, .085f, .070f, .070f, .062f, .062f, .050f, .050f, .050f, .090f, .050f};
+    private static final float[] RADII = {.125f, .085f, .070f, .070f, .062f, .062f, .050f, .050f, .050f, .090f, .125f, .050f};
     TouchLayoutView(Context context, TouchLayout layout) { super(context); this.layout = layout; atlas = BitmapFactory.decodeResource(context.getResources(), R.drawable.rdtabler); }
     void setSkin(int value) { skin = value == 1 ? 1 : 0; invalidate(); }
     void setSelectionListener(SelectionListener listener) { selectionListener = listener; }
     int selected() { return selected; }
     void select(int index) {
-        if (index < 0 || index >= TouchLayout.NAMES.length) return;
+        if (index < 0 || index >= layout.count()) return;
         selected = index; if (selectionListener != null) selectionListener.onSelected(index); invalidate();
     }
     void setPreviewOpacity(int opacity) { previewOpacity = Math.max(5, Math.min(100, opacity)); invalidate(); }
     void setPreviewSize(int size) { previewSize = Math.max(50, Math.min(200, size)) / 100f; invalidate(); }
     private float[] geometry(float w, float h) {
+        if (layout.menu) {
+            float[] circles = new float[9]; float unit=Math.min(w,h)*.12f;
+            float[] dx={1.35f,-1.2f,-2.8f}, dy={-1.35f,-1.25f,-1.25f}, factor={1f,.7f,.6f};
+            for(int i=0;i<3;i++) {
+                float r=unit*factor[i]*Math.max(50,Math.min(200,layout.scale[i]))/100f;
+                float x=layout.x[i]<0 ? (i==0 ? unit*dx[i] : w+unit*dx[i]) : layout.x[i]*w/1000f;
+                float y=layout.y[i]<0 ? h+unit*dy[i] : layout.y[i]*h/1000f;
+                circles[i*3]=Math.max(r,Math.min(w-r,x)); circles[i*3+1]=Math.max(r,Math.min(h-r,y)); circles[i*3+2]=r;
+            }
+            return circles;
+        }
         int count = TouchLayout.NAMES.length - 1;
         float[] values = new float[count * 4];
         for (int i = 0; i < count; i++) {
@@ -61,28 +73,33 @@ final class TouchLayoutView extends View {
         float w = getWidth(), h = getHeight();
         float[] circles = geometry(w, h); if (circles == null) return;
         paint.setTextAlign(Paint.Align.CENTER);
-        for (int i = 0; i < TouchLayout.NAMES.length; i++) {
+        for (int i = 0; i < layout.count(); i++) {
             float x = circles[i*3], y = circles[i*3+1], r = circles[i*3+2];
             int alpha = 255 * previewOpacity * Math.max(5, Math.min(100, layout.opacity[i])) / 10000;
             if (!layout.enabled[i]) alpha = Math.max(20, alpha / 3);
             paint.setStyle(Paint.Style.FILL); paint.setColor(Color.argb(alpha, 24, 30, 36));
-            if (i == 9) canvas.drawRoundRect(x-r, y-r*.32f, x+r, y+r*.32f, r*.32f, r*.32f, paint); else canvas.drawCircle(x, y, r, paint);
+            if (!layout.menu && i == 9) canvas.drawRoundRect(x-r, y-r*.32f, x+r, y+r*.32f, r*.32f, r*.32f, paint); else canvas.drawCircle(x, y, r, paint);
             paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(i == selected ? 3 : 1.5f);
             paint.setColor(i == selected ? Color.rgb(151, 210, 247) : Color.argb(alpha, 225, 235, 240));
-            if (i == 9) canvas.drawRoundRect(x-r, y-r*.32f, x+r, y+r*.32f, r*.32f, r*.32f, paint); else canvas.drawCircle(x, y, r, paint);
+            if (!layout.menu && i == 9) canvas.drawRoundRect(x-r, y-r*.32f, x+r, y+r*.32f, r*.32f, r*.32f, paint); else canvas.drawCircle(x, y, r, paint);
             paint.setStyle(Paint.Style.FILL);
-            if (i == 0) {
+            if (layout.menu) {
+                paint.setColor(Color.argb(alpha,225,235,240)); paint.setStyle(Paint.Style.STROKE);
+                if (i==0) { for(int d=0;d<4;d++) { canvas.save();canvas.rotate(d*90,x,y);canvas.drawLine(x-r*.2f,y-r*.43f,x,y-r*.68f,paint);canvas.drawLine(x,y-r*.68f,x+r*.2f,y-r*.43f,paint);canvas.restore(); } }
+                else if(i==1) { canvas.drawLine(x-r*.45f,y,x-r*.11f,y+r*.31f,paint);canvas.drawLine(x-r*.11f,y+r*.31f,x+r*.49f,y-r*.36f,paint); }
+                else { canvas.drawLine(x-r*.42f,y,x+r*.42f,y,paint);canvas.drawLine(x-r*.42f,y,x,y-r*.37f,paint);canvas.drawLine(x-r*.42f,y,x,y+r*.37f,paint); }
+            } else if (i == 0 || i == 10) {
                 paint.setColor(Color.argb(alpha, 225, 235, 240)); paint.setStyle(Paint.Style.STROKE);
                 canvas.drawCircle(x, y, r * .24f, paint);
             } else if ((skin == 1 || i == 6) && atlas != null && i != 9) {
-                int[] icons = {-1, 0, 1, 2, 4, 5, 20, 11, 12, -1, 18};
+                int[] icons = {-1, 0, 1, 2, 4, 5, 20, 11, 12, -1, -1, 18};
                 int icon = icons[i]; float size = r * 1.1f;
                 paint.setColor(Color.WHITE); paint.setAlpha(alpha);
                 canvas.drawBitmap(atlas, new Rect((icon % 5) * 96, (icon / 5) * 96, (icon % 5 + 1) * 96, (icon / 5 + 1) * 96),
                     new RectF(x - size * .5f, y - size * .5f, x + size * .5f, y + size * .5f), paint);
             } else {
                 paint.setTextSize(Math.max(8, Math.min(16, r * .32f)));
-                paint.setColor(Color.argb(alpha, 225, 235, 240)); canvas.drawText(TouchLayout.LABELS[i], x, y + paint.getTextSize() * .35f, paint);
+                paint.setColor(Color.argb(alpha, 225, 235, 240)); canvas.drawText(layout.labels()[i], x, y + paint.getTextSize() * .35f, paint);
             }
         }
     }
@@ -91,7 +108,7 @@ final class TouchLayoutView extends View {
         float[] circles = geometry(w, h); if (circles == null) return false;
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             float best = Float.MAX_VALUE; held = -1;
-            for (int i = 0; i < TouchLayout.NAMES.length; i++) {
+            for (int i = 0; i < layout.count(); i++) {
                 float radius = circles[i*3+2], cx = circles[i*3], cy = circles[i*3+1];
                 float dx = event.getX() - cx, dy = event.getY() - cy, distance = dx * dx + dy * dy;
                 if (distance <= radius * radius * 2.25f && distance <= best) { best = distance; held = i; }

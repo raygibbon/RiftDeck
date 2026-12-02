@@ -53,6 +53,9 @@ void SetSafeArea(int x, int y, int width, int height);
 // `count` is the number of connected game controllers.
 void SetControllerCount(unsigned count);
 unsigned ControllerCount();
+// Adjust physical axes before touch axes are merged.
+void TransformPhysicalAxes(float *axes);
+int PhysicalTrigger(float value,int held,int original);
 // Aggregate physical and touch ownership before emitting shared key edges.
 void ControllerKey(int instance, int key, bool down);
 void ReleaseController(int instance);
