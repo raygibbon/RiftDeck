@@ -9,7 +9,7 @@
     "frame": "frames/metal",
     "button_primary": "textures/green",
     "button_selected": "textures/red",
-    "fallback": "covers/unknown",
+    "fallback": "icon",
     "nav_library": "icons/library",
     "nav_mods": "icons/mods",
     "nav_packs": "icons/packs",

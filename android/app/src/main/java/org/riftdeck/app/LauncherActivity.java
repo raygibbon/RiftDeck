@@ -112,11 +112,11 @@ public final class LauncherActivity extends Activity {
     private android.graphics.drawable.Drawable artwork(String path) { return theme.artwork(path); }
     private String coverName(ManagedGames.Game game) {
         String path = theme.config.game(game.wad.getName());
-        return path.isEmpty() ? theme.config.asset("fallback", "covers/unknown") : path;
+        return path.isEmpty() ? theme.config.asset("fallback", "icon") : path;
     }
     private String modCoverName(String filename) {
         String path = theme.config.mod(filename);
-        return path.isEmpty() ? theme.config.asset("fallback", "covers/unknown") : path;
+        return path.isEmpty() ? theme.config.asset("fallback", "icon") : path;
     }
     private TextView label(String text, int size) { return theme.label(text, size); }
     private void styleButton(Button button, boolean primary) { theme.styleButton(button, primary); }
@@ -143,7 +143,7 @@ public final class LauncherActivity extends Activity {
             final int section = i; Button b = new Button(this); b.setText(theme.appearance.get("nav_labels", true) ? sections[i] : "");
             b.setContentDescription(sections[i]); b.setMaxLines(2); b.setEllipsize(android.text.TextUtils.TruncateAt.END); b.setPadding(dp(6), dp(4), dp(6), dp(4)); b.setOnClickListener(v -> showSection(section)); styleButton(b, false);
             android.graphics.drawable.Drawable icon = artwork("icons/" + icons[i] + "_glyph");
-            if (icon == null) icon = theme.asset("fallback", "covers/unknown");
+            if (icon == null) icon = theme.asset("fallback", "icon");
             int availableIconWidth = Math.max(dp(16), navWidth - dp(theme.appearance.get("nav_labels", true) ? 72 : 20));
             int iconWidth = Math.min(dp(iconSize), availableIconWidth);
             if (icon != null) { int iconHeight = LauncherLayout.iconHeight(iconWidth, icon.getIntrinsicWidth(), icon.getIntrinsicHeight());
@@ -262,7 +262,7 @@ public final class LauncherActivity extends Activity {
     }
     private android.graphics.drawable.Drawable contentArtwork(String kind, ManagedGames.Game game, String fallback) {
         android.graphics.drawable.Drawable custom = overrides.get(kind, game.hash); if (custom != null) return custom;
-        android.graphics.drawable.Drawable themed = artwork(fallback); return themed != null ? themed : theme.asset("fallback", "covers/unknown");
+        android.graphics.drawable.Drawable themed = artwork(fallback); return themed != null ? themed : theme.asset("fallback", "icon");
     }
     private void contentMenu(String kind, ManagedGames.Game game) {
         if (busy) return;
