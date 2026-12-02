@@ -193,6 +193,20 @@ final class ContentCatalog extends SQLiteOpenHelper {
                 }
                 progress.update(++directories, files);
             }
+            // Some providers temporarily omit accessible children from a listing.
+            // Validate only previously known, unseen documents before marking them
+            // unavailable; opening a descriptor does not copy or hash contents.
+            try (Cursor unseen = db.rawQuery("SELECT document_uri FROM content WHERE folder_uri=? AND available=0", new String[]{folder})) {
+                while (unseen.moveToNext()) {
+                    cancel.throwIfCanceled();
+                    String document = unseen.getString(0);
+                    try (android.os.ParcelFileDescriptor fd = resolver.openFileDescriptor(Uri.parse(document), "r")) {
+                        if (fd != null) db.execSQL("UPDATE content SET available=1 WHERE folder_uri=? AND document_uri=?", new Object[]{folder, document});
+                    } catch (IOException | SecurityException ignored) {
+                        // A removed or inaccessible document remains unavailable.
+                    }
+                }
+            }
             db.execSQL("UPDATE folders SET available=1 WHERE uri=?", new Object[]{folder});
             db.setTransactionSuccessful();
         } catch (SecurityException e) {
