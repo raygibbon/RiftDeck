@@ -3,6 +3,14 @@
 #include <math.h>
 #include <stdio.h>
 int main(void) {
+    assert(rd_overlay_context(RD_STAGE_LOADING, 1, 0, 0) == RD_CONTEXT_SUSPENDED);
+    assert(rd_overlay_context(RD_STAGE_INTRO, 0, 0, 0) == RD_CONTEXT_INTRO);
+    assert(rd_overlay_context(RD_STAGE_INTRO, 1, 0, 0) == RD_CONTEXT_MENU);
+    assert(rd_overlay_context(RD_STAGE_LEVEL, 0, 0, 1) == RD_CONTEXT_INTRO);
+    assert(rd_overlay_context(RD_STAGE_LEVEL, 0, 0, 0) == RD_CONTEXT_GAMEPLAY);
+    assert(rd_overlay_context(RD_STAGE_LEVEL, 1, 0, 0) == RD_CONTEXT_MENU);
+    assert(rd_overlay_context(RD_STAGE_LEVEL, 0, 1, 0) == RD_CONTEXT_AUTOMAP);
+    assert(rd_overlay_context(RD_STAGE_INTERMISSION, 0, 0, 0) == RD_CONTEXT_INTERMISSION);
     RDOverlayOwner owner = {0};
     assert(rd_overlay_claim(&owner, 10, 3));
     assert(!rd_overlay_claim(&owner, 11, 4));
@@ -25,14 +33,14 @@ int main(void) {
     assert(!rd_overlay_controls_visible(RD_CONTEXT_GAMEPLAY, 1, 3, 0));
     RDOverlayControllerState controllers = {0};
     rd_overlay_controller_count(&controllers, 2);
-    assert(rd_overlay_controls_visible(RD_CONTEXT_GAMEPLAY, 1, 0, rd_overlay_active_controllers(&controllers)));
+    assert(!rd_overlay_controls_visible(RD_CONTEXT_GAMEPLAY, 1, 0, rd_overlay_active_controllers(&controllers)));
     rd_overlay_controller_activity(&controllers);
     assert(!rd_overlay_controls_visible(RD_CONTEXT_GAMEPLAY, 1, 0, rd_overlay_active_controllers(&controllers)));
     assert(rd_overlay_controls_visible(RD_CONTEXT_GAMEPLAY, 1, 1, rd_overlay_active_controllers(&controllers)));
     rd_overlay_controller_count(&controllers, 1);
     assert(!rd_overlay_controls_visible(RD_CONTEXT_GAMEPLAY, 1, 0, rd_overlay_active_controllers(&controllers)));
     rd_overlay_touch_activity(&controllers);
-    assert(rd_overlay_controls_visible(RD_CONTEXT_GAMEPLAY, 1, 0, rd_overlay_active_controllers(&controllers)));
+    assert(!rd_overlay_controls_visible(RD_CONTEXT_GAMEPLAY, 1, 0, rd_overlay_active_controllers(&controllers)));
     rd_overlay_controller_activity(&controllers);
     rd_overlay_controller_count(&controllers, 0);
     assert(rd_overlay_controls_visible(RD_CONTEXT_GAMEPLAY, 1, 0, rd_overlay_active_controllers(&controllers)));

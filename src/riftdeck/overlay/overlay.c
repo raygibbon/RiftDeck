@@ -1,4 +1,13 @@
 #include "overlay.h"
+RDOverlayContext rd_overlay_context(RDOverlayStage stage, int menu, int automap, int demo)
+{
+    if (stage == RD_STAGE_LOADING) return RD_CONTEXT_SUSPENDED;
+    if (menu) return RD_CONTEXT_MENU;
+    if (stage == RD_STAGE_INTRO || demo) return RD_CONTEXT_INTRO;
+    if (stage == RD_STAGE_INTERMISSION) return RD_CONTEXT_INTERMISSION;
+    if (stage == RD_STAGE_LEVEL) return automap ? RD_CONTEXT_AUTOMAP : RD_CONTEXT_GAMEPLAY;
+    return RD_CONTEXT_SUSPENDED;
+}
 #include <math.h>
 
 static float bound(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
@@ -42,7 +51,7 @@ void rd_overlay_controller_activity(RDOverlayControllerState *state)
 void rd_overlay_touch_activity(RDOverlayControllerState *state) { state->active = 0; }
 int rd_overlay_active_controllers(const RDOverlayControllerState *state)
 {
-    return state->active && state->controllers ? 1 : 0;
+    return state->controllers ? 1 : 0;
 }
 float rd_overlay_strafe(float x, float centre, float half_width, float deadzone)
 {

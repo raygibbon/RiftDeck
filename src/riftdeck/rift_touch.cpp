@@ -416,7 +416,7 @@ bool LayoutValid()
 // ----------------------------------------------------------------------
 
 static bool g_menuMode = false;
-static RDOverlayContext g_context = RD_CONTEXT_GAMEPLAY;
+static RDOverlayContext g_context = RD_CONTEXT_SUSPENDED;
 static unsigned g_controllerCount = 0;
 
 static float g_moveX = 0.0f, g_moveY = 0.0f; // raw stick, screen-Y down
@@ -718,7 +718,14 @@ void ReleaseControllers()
 void FingerDown(FingerID id, float nx, float ny)
 {
 	Trace("down", id, 0, nx, ny);
-	bool menu = g_context == RD_CONTEXT_MENU;
+	if (g_context == RD_CONTEXT_INTRO && nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1)
+	{
+		// A balanced confirmation tap skips intro/title screens without leaving
+		// a held fire or movement key when the engine changes state.
+		SetKey(KEY_ENTER, true); SetKey(KEY_ENTER, false);
+		return;
+	}
+	bool menu = g_context == RD_CONTEXT_MENU || g_context == RD_CONTEXT_INTERMISSION;
 	if (!menu && g_context == RD_CONTEXT_GAMEPLAY && touch_enabled && ControlEnabled(ROLE_VISIBILITY) &&
 		nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1)
 	{
@@ -1140,7 +1147,7 @@ static void DrawControl(F2DDrawer *d, TouchRole role, float opacity, float press
 void Draw(F2DDrawer *drawer)
 {
 	if (!drawer) return;
-	if (g_context == RD_CONTEXT_MENU)
+	if (g_context == RD_CONTEXT_MENU || g_context == RD_CONTEXT_INTERMISSION)
 	{
 		float w = ScreenW(), h = ScreenH(), r = (w < h ? w : h) * .12f;
 		float x = r * 1.35f, y = h - r * 1.35f, confirmX = w - r * 1.2f, backX = w - r * 2.8f, buttonY = h - r * 1.25f;
@@ -1167,7 +1174,7 @@ void Draw(F2DDrawer *drawer)
 		AddLineC(drawer, backX - r*.25f, buttonY, backX, buttonY + r*.22f, FG_RGB, alpha);
 		return;
 	}
-	if (!touch_enabled) return;
+	if (!touch_enabled || g_context != RD_CONTEXT_GAMEPLAY) return;
 	bool visible = Visible();
 
 	float opacity = Clampf(touch_opacity, 0.0f, 1.0f);

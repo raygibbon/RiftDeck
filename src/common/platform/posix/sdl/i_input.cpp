@@ -45,13 +45,24 @@
 #include "v_video.h"
 #include "version.h"
 #include "riftdeck/rift_touch.h"
+#include "gamestate.h"
+#include "doomstat.h"
 
 bool GUICapture;
 extern bool automapactive;
 static void I_UpdateTouchContext()
 {
-	RiftDeckTouch::SetContext(menuactive != MENU_Off || GUICapture ? RD_CONTEXT_MENU :
-		automapactive ? RD_CONTEXT_AUTOMAP : RD_CONTEXT_GAMEPLAY);
+	RDOverlayStage stage = RD_STAGE_LOADING;
+	switch (gamestate)
+	{
+	case GS_LEVEL: stage = RD_STAGE_LEVEL; break;
+	case GS_INTERMISSION: stage = RD_STAGE_INTERMISSION; break;
+	case GS_TITLELEVEL: case GS_DEMOSCREEN: case GS_INTRO: case GS_CUTSCENE: case GS_FINALE:
+		stage = RD_STAGE_INTRO; break;
+	default: break;
+	}
+	RiftDeckTouch::SetContext(rd_overlay_context(stage, menuactive != MENU_Off || GUICapture,
+		automapactive, demoplayback));
 }
 static bool NativeMouse = true;
 

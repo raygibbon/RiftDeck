@@ -11,7 +11,9 @@ enum { RD_MENU_NONE = 0, RD_MENU_DPAD = 1, RD_MENU_CONFIRM = 2, RD_MENU_BACK = 3
 enum { RD_MENU_NEUTRAL = 0, RD_MENU_UP = 1, RD_MENU_DOWN = 2, RD_MENU_LEFT = 3, RD_MENU_RIGHT = 4 };
 typedef enum { RD_CONTEXT_GAMEPLAY, RD_CONTEXT_MENU, RD_CONTEXT_AUTOMAP, RD_CONTEXT_INVENTORY,
     RD_CONTEXT_DIALOGUE, RD_CONTEXT_INTERMISSION, RD_CONTEXT_TEXT, RD_CONTEXT_CONSOLE,
-    RD_CONTEXT_EDITOR, RD_CONTEXT_SUSPENDED, RD_CONTEXT_CONTROLLER } RDOverlayContext;
+    RD_CONTEXT_EDITOR, RD_CONTEXT_SUSPENDED, RD_CONTEXT_CONTROLLER, RD_CONTEXT_INTRO } RDOverlayContext;
+typedef enum { RD_STAGE_LOADING, RD_STAGE_INTRO, RD_STAGE_LEVEL, RD_STAGE_INTERMISSION } RDOverlayStage;
+RDOverlayContext rd_overlay_context(RDOverlayStage stage, int menu, int automap, int demo);
 typedef struct { float deadzone, move_sensitivity, turn_sensitivity, run_on, run_off; int modern; uint32_t capabilities; } RDOverlayConfig;
 typedef struct { float forward, turn, strafe; int running; } RDOverlayMovement;
 typedef struct { int running; } RDOverlayState;
