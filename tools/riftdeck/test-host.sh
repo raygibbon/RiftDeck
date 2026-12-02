@@ -8,12 +8,13 @@ cd "$root"
 sh tests/riftdeck/test_cart_adapter.sh
 sh tests/riftdeck/test_native_profile.sh
 sh tests/riftdeck/test_build_settings.sh
+sh tests/riftdeck/test_sdl_include_link.sh
 cc -std=c17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay -c src/riftdeck/overlay/overlay.c -o "$tmp/overlay.o"
 cc -std=c17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay tests/riftdeck/test_overlay_core.c "$tmp/overlay.o" -lm -o "$tmp/overlay"
 "$tmp/overlay"
 c++ -std=c++17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay tests/riftdeck/test_overlay_cpp.cpp "$tmp/overlay.o" -lm -o "$tmp/overlay-cpp"
 "$tmp/overlay-cpp"
-for test in test_build_guard.py test_cmake_configure.py test_engine_stage.py test_dependency_stage.py test_cached_output.py test_patched_tree_stage.py test_stripped_library.py test_libvpx_dependencies.py test_apk_verifier.py test_metrics_harness.py test_touch_layout_contract.py test_unbound_theme.py; do
+for test in test_build_guard.py test_cmake_configure.py test_engine_stage.py test_dependency_stage.py test_cached_output.py test_patched_tree_stage.py test_stripped_library.py test_libvpx_dependencies.py test_apk_verifier.py test_metrics_harness.py test_performance_capture.py test_touch_layout_contract.py test_unbound_theme.py; do
     python3 "tests/riftdeck/$test"
 done
 cc -std=c17 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -Isrc/riftdeck \

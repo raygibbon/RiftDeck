@@ -25,6 +25,32 @@ preserved.
 | B10 | Add the full build-isolation, cache, corruption, relocation, lock, and CART compatibility matrix. | Host regression suite passes; full acceptance matrix pending |
 | B11 | Measure before/after time, cache-hit rate, and disk usage against acceptance goals. | Warm incremental timings recorded; clean-build comparison and acceptance thresholds pending |
 
+## Follow-up verification (2026-12-03)
+
+- At Unbound revision `8daf31709`, the default CART debug build completed and
+  passed APK verification in 67.7 s wall time. Dependencies, engine and APK
+  reported 7/52/8 s; the engine linked `src/libmain.so`. This was an existing
+  cache, not a clean build. A subsequent explicit `RelWithDebInfo` build
+  completed in 6.8 s, with stages at 3/2/1 s and no engine work; Gradle reported
+  34/34 tasks up to date. These runs are not a clean before/after comparison.
+- The effective engine CMake settings remained `RelWithDebInfo`,
+  `-O2 -g -DNDEBUG`, Ninja and `/usr/bin/ccache`. The engine library SHA-256
+  was `3d181fbe006f75365bb765c99bd36bc2ffe7f92503a7748e2212d3df9e8fbeae`;
+  the APK SHA-256 for both runs was
+  `6d8b338e748a9c6b7215d4dcc1f2a1a508f3ed45c9098e0e10025b990280d9b9`.
+  A read-only pull of the installed APK showed its packaged `libmain.so`
+  SHA-256 matched the candidate:
+  `c8247dee836858b76a9504a9a604079bbdeb61ed644a2d17aae337aaab7dc363`.
+  No deployment or gameplay test was performed in this follow-up.
+- The corrected mpg123 header retained its mtime across the two builds, and
+  Ninja reported no work for mpg123 in each. The conditional copy was already
+  present in `8daf31709`.
+- The SDL include link is now repaired to a relative target when stale or
+  absolute. A real file or directory at that path is preserved and reported as
+  an error. The relocation and preservation regression and the host suite pass.
+- B03, B06–B11 and gameplay acceptance remain open as described below; this
+  follow-up does not establish clean-build performance or gameplay equivalence.
+
 ## Current verification (2026-12-02)
 
 - Tested Unbound source revision: `2d658e141c4d6c896405276c8ca759b28e7bfc3d`

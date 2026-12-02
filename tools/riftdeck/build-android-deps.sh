@@ -112,7 +112,7 @@ python3 "$root/tools/riftdeck/check-fluidlite-api.py" \
     "$work/build/fluidlite-android/src/libfluidsynth.a" \
     "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
 mkdir -p "$work/build/libvpx-android" "$work/include"
-if [ ! -e "$work/include/SDL2" ]; then ln -s "$work/src/sdl2/include" "$work/include/SDL2"; fi
+sh "$root/tools/riftdeck/repair-sdl-include-link.sh" "$work"
 (
     cd "$work/build/libvpx-android"
     PATH="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"; export PATH
