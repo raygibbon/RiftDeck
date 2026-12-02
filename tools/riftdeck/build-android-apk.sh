@@ -4,6 +4,8 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 work=${RIFTDECK_DEPS_DIR:-"$root/build/riftdeck-deps"}
 work=$(CDPATH= cd -- "$work" && pwd)
+. "$root/tools/riftdeck/build-guard.sh"
+riftdeck_build_lock
 ndk=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}
 if [ -z "$ndk" ] || [ ! -f "$ndk/source.properties" ]; then echo 'Set ANDROID_NDK_HOME.' >&2; exit 1; fi
 nonfree=${RIFTDECK_BUILD_NONFREE:-ON}

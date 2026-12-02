@@ -6,6 +6,8 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 work=${RIFTDECK_DEPS_DIR:-"$root/build/riftdeck-deps"}
 mkdir -p "$work"
 work=$(CDPATH= cd -- "$work" && pwd)
+. "$root/tools/riftdeck/build-guard.sh"
+riftdeck_build_lock
 ndk=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}
 if [ -z "$ndk" ] || [ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]; then
     echo 'Set ANDROID_NDK_HOME to Android NDK 27.0.12077973.' >&2; exit 1

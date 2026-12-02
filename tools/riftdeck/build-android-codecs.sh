@@ -3,6 +3,10 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 work=${RIFTDECK_DEPS_DIR:-"$root/build/riftdeck-deps"}
+mkdir -p "$work"
+work=$(CDPATH= cd -- "$work" && pwd)
+. "$root/tools/riftdeck/build-guard.sh"
+riftdeck_build_lock
 ndk=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}
 [ -f "$ndk/build/cmake/android.toolchain.cmake" ] || { echo 'Android NDK is required' >&2; exit 1; }
 prefix="$work/codecs-android"
