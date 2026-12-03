@@ -25,6 +25,10 @@ fi
 if ! grep -q 'Pkg.Revision = 27.0.12077973' "$ndk/source.properties"; then
     echo 'This build is pinned to Android NDK 27.0.12077973.' >&2; exit 1
 fi
+. "$root/tools/riftdeck/dependency-cache.sh"
+llvm_tools="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+archive_validator="archive:$llvm_tools/llvm-ar"
+elf_validator="elf:$llvm_tools/llvm-readelf"
 for cmd in cmake make curl sha256sum tar python3; do command -v "$cmd" >/dev/null || { echo "Missing $cmd" >&2; exit 1; }; done
 sh "$root/tools/riftdeck/build-android-codecs.sh"
 mkdir -p "$work/downloads" "$work/src" "$work/build"
@@ -69,7 +73,33 @@ for name in sdl2 libvpx audiolibs openal mpg123; do
     fi
 done
 riftdeck_cmake_configure -S "$root" -B "$work/build/host" -DNO_OPENAL=ON -DHAVE_VULKAN=OFF -DDYN_OPENAL=OFF
+host_dependency_output() {
+    action=$1 label=$2 output=$3 validator=$4
+    shift 4
+    if [ "$action" = prepare ]; then
+        riftdeck_dependency_output_prepare_identity "$label" "$root/CMakeLists.txt" \
+            "$work/build/host" "$output" "$validator" \
+            "$root/tools/CMakeLists.txt" "$root/tools/re2c" "$root/tools/lemon" \
+            "$root/tools/zipdir" "$root/libraries/miniz" "$root/libraries/bzip2" \
+            "$root/libraries/lzma" "$@"
+    else
+        riftdeck_dependency_output_record_identity "$label" "$root/CMakeLists.txt" \
+            "$work/build/host" "$output" "$validator" \
+            "$root/tools/CMakeLists.txt" "$root/tools/re2c" "$root/tools/lemon" \
+            "$root/tools/zipdir" "$root/libraries/miniz" "$root/libraries/bzip2" \
+            "$root/libraries/lzma" "$@"
+    fi
+}
+host_dependency_output prepare host-re2c "$work/build/host/tools/re2c/re2c" executable
+host_dependency_output prepare host-lemon "$work/build/host/tools/lemon/lemon" executable
+host_dependency_output prepare host-zipdir "$work/build/host/tools/zipdir/zipdir" executable
+host_dependency_output prepare host-lemon-template "$work/build/host/tools/lemon/lempar.c" file
 cmake --build "$work/build/host" --target re2c lemon zipdir -j "$RIFTDECK_JOBS"
+cmake -E copy_if_different "$root/tools/lemon/lempar.c" "$work/build/host/tools/lemon/lempar.c"
+host_dependency_output record host-re2c "$work/build/host/tools/re2c/re2c" executable
+host_dependency_output record host-lemon "$work/build/host/tools/lemon/lemon" executable
+host_dependency_output record host-zipdir "$work/build/host/tools/zipdir/zipdir" executable
+host_dependency_output record host-lemon-template "$work/build/host/tools/lemon/lempar.c" file
 mkdir -p "$work/empty-pkgconfig"
 export PKG_CONFIG_LIBDIR="$work/empty-pkgconfig"
 unset PKG_CONFIG_PATH
@@ -79,7 +109,11 @@ riftdeck_cmake_configure -S "$work/src/sdl2" -B "$work/build/sdl2-android" \
     -DCMAKE_C_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" \
     -DCMAKE_C_FLAGS_RELEASE="$riftdeck_release_flags" -DCMAKE_CXX_FLAGS_RELEASE="$riftdeck_release_flags" \
     -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF
+riftdeck_dependency_output_prepare sdl2 "$work/src/sdl2" "$work/build/sdl2-android" \
+    "$work/build/sdl2-android/libSDL2.so" "$elf_validator"
 cmake --build "$work/build/sdl2-android" -j "$RIFTDECK_JOBS"
+riftdeck_dependency_output_record sdl2 "$work/src/sdl2" "$work/build/sdl2-android" \
+    "$work/build/sdl2-android/libSDL2.so" "$elf_validator"
 riftdeck_cmake_configure -S "$work/src/openal" -B "$work/build/openal-android" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DCMAKE_POLICY_DEFAULT_CMP0057=NEW -DANDROID_ABI=arm64-v8a \
@@ -87,7 +121,11 @@ riftdeck_cmake_configure -S "$work/src/openal" -B "$work/build/openal-android" \
     -DCMAKE_C_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" \
     -DCMAKE_C_FLAGS_RELEASE="$riftdeck_release_flags" -DCMAKE_CXX_FLAGS_RELEASE="$riftdeck_release_flags" \
     -DALSOFT_UTILS=OFF -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF
+riftdeck_dependency_output_prepare openal "$work/src/openal" "$work/build/openal-android" \
+    "$work/build/openal-android/libopenal.so" "$elf_validator"
 cmake --build "$work/build/openal-android" -j "$RIFTDECK_JOBS"
+riftdeck_dependency_output_record openal "$work/src/openal" "$work/build/openal-android" \
+    "$work/build/openal-android/libopenal.so" "$elf_validator"
 # The fork ships a corrected Android header; its generic copy has an unmatched #endif.
 if ! cmp -s "$work/src/mpg123/android/mpg123.h" "$work/src/mpg123/src/include/mpg123.h"; then
     cp "$work/src/mpg123/android/mpg123.h" "$work/src/mpg123/src/include/mpg123.h"
@@ -98,7 +136,13 @@ riftdeck_cmake_configure -S "$work/src/mpg123/ports/cmake" -B "$work/build/mpg12
     -DCMAKE_C_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="$riftdeck_rel_flags" \
     -DCMAKE_C_FLAGS_RELEASE="$riftdeck_release_flags" -DCMAKE_CXX_FLAGS_RELEASE="$riftdeck_release_flags" \
     -DBUILD_LIBOUT123=OFF -DBUILD_SHARED_LIBS=ON
+riftdeck_dependency_output_prepare mpg123 "$work/src/mpg123" "$work/build/mpg123-android" \
+    "$work/build/mpg123-android/src/libmpg123/libmpg123.so" "$elf_validator" \
+    "$work/src/mpg123/src/include/mpg123.h"
 cmake --build "$work/build/mpg123-android" --target libmpg123 -j "$RIFTDECK_JOBS"
+riftdeck_dependency_output_record mpg123 "$work/src/mpg123" "$work/build/mpg123-android" \
+    "$work/build/mpg123-android/src/libmpg123/libmpg123.so" "$elf_validator" \
+    "$work/src/mpg123/src/include/mpg123.h"
 riftdeck_cmake_configure -S "$work/src/audiolibs/fluidsynth-lite" -B "$work/build/fluidlite-android" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE="$riftdeck_build_type" \
@@ -106,7 +150,13 @@ riftdeck_cmake_configure -S "$work/src/audiolibs/fluidsynth-lite" -B "$work/buil
     -DCMAKE_C_FLAGS_RELEASE="$riftdeck_release_flags" -DCMAKE_CXX_FLAGS_RELEASE="$riftdeck_release_flags" \
     -DBUILD_SHARED_LIBS=OFF \
     '-DCMAKE_C_FLAGS=-Wno-error=single-bit-bitfield-constant-conversion -Wno-error=unused-but-set-variable'
+riftdeck_dependency_output_prepare fluidlite "$work/src/audiolibs" \
+    "$work/build/fluidlite-android" "$work/build/fluidlite-android/src/libfluidsynth.a" \
+    "$archive_validator"
 cmake --build "$work/build/fluidlite-android" -j "$RIFTDECK_JOBS"
+riftdeck_dependency_output_record fluidlite "$work/src/audiolibs" \
+    "$work/build/fluidlite-android" "$work/build/fluidlite-android/src/libfluidsynth.a" \
+    "$archive_validator"
 python3 "$root/tools/riftdeck/check-fluidlite-api.py" \
     "$root/libraries/ZMusic/source/mididevices/music_fluidsynth_mididevice.cpp" \
     "$work/build/fluidlite-android/src/libfluidsynth.a" \

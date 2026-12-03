@@ -15,7 +15,7 @@ preserved.
 | B00 | Preserve optimized native performance independently of APK Debug mode; verify compiler commands, packaged identity, and installed binary. | Profile identity and data-preserving device smoke test verified; gameplay benchmark pending |
 | B01 | Profile clean and unchanged full build pipelines and record per-stage timings. | Incremental timings measured; clean-from-empty baseline pending |
 | B02 | Incrementally stage only native engine inputs; retain integrity and patch tests. | Implemented; full Android engine/APK build and host tests pass |
-| B03 | Fingerprint dependency inputs and validate cached outputs, including deep verification. | Partial: staged-source integrity and libvpx output validation implemented; other dependency outputs still rely on native build-system checks |
+| B03 | Fingerprint dependency inputs and validate cached outputs, including deep verification. | Implemented for host generators, Android libraries, and codec build/install outputs; final warm-hit check after stable CMake fingerprint normalization pending |
 | B04 | Use incremental CMake/Ninja builds, safe parallelism, and profile-specific caches. | Implemented and exercised with Ninja, ccache, memory-aware jobs, and profile-separated engine directories |
 | B05 | Make generated Java, assets, JNI libraries, stripping, and Gradle packaging dependency-aware. | Incremental source/library/resource staging implemented; unchanged Gradle package verified |
 | B06 | Extend CART's generic external-CMake orchestration and preserve SDL3 projects. | Not started |
@@ -100,8 +100,39 @@ preserved.
 - The SDL include link is now repaired to a relative target when stale or
   absolute. A real file or directory at that path is preserved and reported as
   an error. The relocation and preservation regression and the host suite pass.
-- B03, B06–B11 and gameplay acceptance remain open as described below; this
-  follow-up does not establish clean-build performance or gameplay equivalence.
+- B03's output validation is implemented, with the final normalized warm-hit
+  run pending; B06–B11 and gameplay acceptance remain open. This follow-up does
+  not establish clean-build performance or gameplay equivalence.
+
+## B03 dependency-output verification (2026-12-03)
+
+- Added source/configuration/toolchain fingerprints and SHA-256 output stamps
+  for the host `re2c`, `lemon`, and `zipdir` tools (including `lempar.c`),
+  SDL2, OpenAL, mpg123, FluidLite, and Ogg/Vorbis/FLAC/Opus/libsndfile build
+  and install outputs. Codec fingerprints include their relevant installed
+  upstream archives and headers. Output validators use `llvm-ar`, Android
+  `llvm-readelf`, or executable checks as appropriate. A changed input,
+  missing stamp, or modified output removes the affected artifact before its
+  native build; successful outputs are re-recorded afterward.
+- Focused host tests cover stable fingerprints, transitive-input/configuration
+  invalidation, archive/ELF/executable validation, and corruption-triggered
+  rebuilds. The full host regression suite passed after host-output caching was
+  added; focused B03 tests also passed after the subsequent fingerprint fix.
+- The default and explicit `RelWithDebInfo` full pipelines both completed
+  during this work. The native engine SHA-256 remained
+  `b5b006fe68f82e744cb6e4ec6908b0ef868a73f9ac0bffa434cfbef8f487cb78`; both
+  APKs were `bfe26ebe60705197ec3619c875e9021adaa54bf884804a06f4aca07e9125e81a`.
+  The effective engine settings were `RelWithDebInfo`, `-O2 -g -DNDEBUG`,
+  Ninja, and ccache. The default pipeline reported dependencies/engine/APK at
+  **6/2/1 s**. The first explicit-profile run after adding host stamps reported
+  **6/60/1 s** because host outputs were conservatively rebuilt.
+- Diagnosis found the root CMake cache's `SDL2_LIBRARY_TEMP` scratch list grows
+  on each configure and is unrelated to host-generator build inputs. The
+  fingerprint helper now excludes only that transient CMake-cache entry, with
+  a regression assertion that scratch-list changes do not invalidate outputs.
+  The final warm-hit run after this normalization was blocked because another
+  Android build held the shared build lock; the lock was left intact. B03's
+  final warm-cache acceptance remains pending that safe rerun.
 
 ## Current verification (2026-12-02)
 
@@ -127,13 +158,11 @@ preserved.
   **3/2/1 s**. Total wall time for the two consecutive runs was **15 s**.
   Ninja reported no engine work; direct unchanged engine builds measured
   **4 s** including configure/staging, with `ninja: no work to do`.
-- Dependency staging recorded SHA-256 integrity manifests for extracted source
-  trees and checks them on subsequent runs. The libvpx archive has a separate
-  build-input fingerprint and output checksum/`llvm-ar` validation. A warm
-  dependency-only run took **3 s**, reported a libvpx output-cache hit, and
-  preserved `libvpx.a`'s mtime. Other CMake dependencies still use their
-  normal incremental build checks; complete output corruption coverage is
-  outstanding.
+- At this historical verification point, dependency staging recorded
+  SHA-256 integrity manifests for extracted source trees, and libvpx had
+  output checksum/`llvm-ar` validation. The later B03 update above adds
+  fingerprinted output validation for the remaining host and Android
+  dependencies.
 - APK packaging now preserves mtimes/content for unchanged resources and
   native libraries, validates stripped `libmain.so` staging, and stages the
   patched SDL Java tree incrementally. A second unchanged APK packaging run

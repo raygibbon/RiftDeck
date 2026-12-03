@@ -28,15 +28,46 @@ def valid_archive(archive_tool: str, output: Path) -> bool:
     return result.returncode == 0 and bool(result.stdout.strip())
 
 
+def valid_output(validator: str, output: Path) -> bool:
+    if validator == "file":
+        return True
+    if validator == "executable":
+        return os.access(output, os.X_OK)
+    if validator.startswith("elf:"):
+        result = subprocess.run(
+            [validator[4:], "-h", str(output)],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        return (
+            result.returncode == 0
+            and "ELF64" in result.stdout
+            and "AArch64" in result.stdout
+        )
+    archive_tool = validator[8:] if validator.startswith("archive:") else validator
+    return valid_archive(archive_tool, output)
+
+
 def main() -> int:
+    if len(sys.argv) == 4 and sys.argv[1] == "validate":
+        output = Path(sys.argv[2])
+        validator = sys.argv[3]
+        if output.is_symlink() or not output.is_file() or not valid_output(validator, output):
+            print(f"Dependency output is invalid: {output}", file=sys.stderr)
+            return 1
+        print(f"Dependency output is structurally valid: {output.name}")
+        return 0
+
     if len(sys.argv) != 6 or sys.argv[1] not in {"check", "record"}:
         print(
-            "Usage: cache-output.py {check|record} STAMP FINGERPRINT OUTPUT ARCHIVE_TOOL",
+            "Usage: cache-output.py {check|record} STAMP FINGERPRINT OUTPUT VALIDATOR\n"
+            "       cache-output.py validate OUTPUT VALIDATOR",
             file=sys.stderr,
         )
         return 2
 
-    mode, stamp_text, fingerprint, output_text, archive_tool = sys.argv[1:]
+    mode, stamp_text, fingerprint, output_text, validator = sys.argv[1:]
     stamp = Path(stamp_text)
     output = Path(output_text)
 
@@ -49,23 +80,30 @@ def main() -> int:
         if not isinstance(cached, dict):
             print(f"Dependency output cache miss: invalid stamp for {output.name}")
             return 1
+        if cached.get("validator", validator) != validator:
+            print(f"Dependency output cache miss: validator changed for {output.name}")
+            return 1
         if cached.get("fingerprint") != fingerprint:
             print(f"Dependency output cache miss: build inputs changed for {output.name}")
             return 1
         if output.is_symlink() or not output.is_file() or cached.get("sha256") != digest(output):
             print(f"Dependency output cache miss: output missing or changed for {output.name}")
             return 1
-        if not valid_archive(archive_tool, output):
-            print(f"Dependency output cache miss: invalid archive {output}")
+        if not valid_output(validator, output):
+            print(f"Dependency output cache miss: invalid output {output}")
             return 1
         print(f"Dependency output cache hit: {output.name}")
         return 0
 
-    if output.is_symlink() or not output.is_file() or not valid_archive(archive_tool, output):
-        print(f"Cannot cache invalid dependency archive: {output}", file=sys.stderr)
+    if output.is_symlink() or not output.is_file() or not valid_output(validator, output):
+        print(f"Cannot cache invalid dependency output: {output}", file=sys.stderr)
         return 1
     stamp.parent.mkdir(parents=True, exist_ok=True)
-    value = {"fingerprint": fingerprint, "sha256": digest(output)}
+    value = {
+        "fingerprint": fingerprint,
+        "sha256": digest(output),
+        "validator": validator,
+    }
     descriptor, temporary = tempfile.mkstemp(prefix=stamp.name + ".", dir=stamp.parent)
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:

@@ -19,6 +19,10 @@ if [ "${RIFTDECK_COMPILER_CACHE##*/}" = ccache ]; then
 fi
 ndk=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}
 [ -f "$ndk/build/cmake/android.toolchain.cmake" ] || { echo 'Android NDK is required' >&2; exit 1; }
+. "$root/tools/riftdeck/dependency-cache.sh"
+llvm_tools="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+archive_validator="archive:$llvm_tools/llvm-ar"
+elf_validator="elf:$llvm_tools/llvm-readelf"
 prefix="$work/codecs-android"
 mkdir -p "$work/downloads" "$work/src" "$work/build" "$prefix"
 fetch_stage() {
@@ -40,13 +44,83 @@ export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig:$prefix/share/pkgconfig"
 unset PKG_CONFIG_PATH
 build_codec() {
     name=$1; shift
+    case "$name" in
+        ogg) outputs='libogg.a'; validator=$archive_validator ;;
+        vorbis) outputs='lib/libvorbis.a lib/libvorbisenc.a lib/libvorbisfile.a'; validator=$archive_validator ;;
+        flac) outputs='src/libFLAC/libFLAC.a'; validator=$archive_validator ;;
+        opus) outputs='libopus.a'; validator=$archive_validator ;;
+        sndfile) outputs='libsndfile.so'; validator=$elf_validator ;;
+        *) echo "Unknown codec dependency: $name" >&2; return 1 ;;
+    esac
+    source_dir="$work/src/codec-$name"
+    build_dir="$work/build/codec-$name"
     riftdeck_cmake_configure -S "$work/src/codec-$name" -B "$work/build/codec-$name" \
         -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
         -DCMAKE_POLICY_DEFAULT_CMP0057=NEW -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$prefix" \
         -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_FIND_ROOT_PATH="$prefix" -DBUILD_TESTING=OFF -DBUILD_PROGRAMS=OFF "$@"
-    cmake --build "$work/build/codec-$name" -j "$RIFTDECK_JOBS"
-    cmake --install "$work/build/codec-$name"
+    for relative_output in $outputs; do
+        codec_cache_output prepare "$name" build "$build_dir/$relative_output" "$validator"
+    done
+    cmake --build "$build_dir" -j "$RIFTDECK_JOBS"
+    for relative_output in $outputs; do
+        codec_cache_output record "$name" build "$build_dir/$relative_output" "$validator"
+    done
+    for relative_output in $outputs; do
+        build_output="$build_dir/$relative_output"
+        installed_output="$prefix/lib/${relative_output##*/}"
+        codec_cache_output prepare "$name" install "$installed_output" "$validator" "$build_output"
+    done
+    cmake --install "$build_dir"
+    for relative_output in $outputs; do
+        build_output="$build_dir/$relative_output"
+        installed_output="$prefix/lib/${relative_output##*/}"
+        codec_cache_output record "$name" install "$installed_output" "$validator" "$build_output"
+    done
+}
+codec_cache_output() {
+    action=$1 name=$2 stage=$3 output=$4 validator=$5
+    shift 5
+    label="codec-$name-$stage-${output##*/}"
+    source_dir="$work/src/codec-$name"
+    build_dir="$work/build/codec-$name"
+    case "$name" in
+        ogg|opus)
+            if [ "$action" = prepare ]; then
+                riftdeck_dependency_output_prepare "$label" "$source_dir" "$build_dir" \
+                    "$output" "$validator" "$@"
+            else
+                riftdeck_dependency_output_record "$label" "$source_dir" "$build_dir" \
+                    "$output" "$validator" "$@"
+            fi
+            ;;
+        vorbis|flac)
+            if [ "$action" = prepare ]; then
+                riftdeck_dependency_output_prepare "$label" "$source_dir" "$build_dir" \
+                    "$output" "$validator" "$@" "$prefix/lib/libogg.a" "$prefix/include/ogg"
+            else
+                riftdeck_dependency_output_record "$label" "$source_dir" "$build_dir" \
+                    "$output" "$validator" "$@" "$prefix/lib/libogg.a" "$prefix/include/ogg"
+            fi
+            ;;
+        sndfile)
+            if [ "$action" = prepare ]; then
+                riftdeck_dependency_output_prepare "$label" "$source_dir" "$build_dir" \
+                    "$output" "$validator" "$@" \
+                    "$prefix/lib/libFLAC.a" "$prefix/lib/libogg.a" "$prefix/lib/libopus.a" \
+                    "$prefix/lib/libvorbis.a" "$prefix/lib/libvorbisenc.a" \
+                    "$prefix/lib/libvorbisfile.a" "$prefix/include/FLAC" \
+                    "$prefix/include/ogg" "$prefix/include/opus" "$prefix/include/vorbis"
+            else
+                riftdeck_dependency_output_record "$label" "$source_dir" "$build_dir" \
+                    "$output" "$validator" "$@" \
+                    "$prefix/lib/libFLAC.a" "$prefix/lib/libogg.a" "$prefix/lib/libopus.a" \
+                    "$prefix/lib/libvorbis.a" "$prefix/lib/libvorbisenc.a" \
+                    "$prefix/lib/libvorbisfile.a" "$prefix/include/FLAC" \
+                    "$prefix/include/ogg" "$prefix/include/opus" "$prefix/include/vorbis"
+            fi
+            ;;
+    esac
 }
 build_codec ogg -DBUILD_SHARED_LIBS=OFF
 build_codec vorbis -DBUILD_SHARED_LIBS=OFF
