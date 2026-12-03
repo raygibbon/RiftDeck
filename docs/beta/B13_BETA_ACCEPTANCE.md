@@ -1,0 +1,30 @@
+# B13: Beta 1 acceptance and freeze
+
+Status: Proposed design, not implemented or accepted.
+
+## Purpose and dependencies
+Beta 1 acceptance and freeze. Depends on B00–B12.
+
+## Current problems
+Alpha functionality is promising but inventory and launch regressions prevent assuming readiness.
+
+## Proposed design and module boundaries
+Feature freeze with evidence-based gates. No major refactor bundled with unrelated renderer changes. Each milestone leaves a buildable app; release blockers tracked explicitly.
+
+## Public interfaces (proposed)
+Acceptance matrix: requirement, commit, test, result, evidence, owner; release checklist.
+
+## Migration strategy
+Back up data; test upgrade without reset; keep verified Alpha rollback artifacts and migration notes.
+
+## Implementation phases
+Verify module contracts, migration, gameplay, UI, performance, licensing and build; tag Beta only after gates.
+
+## Regression risks
+False completion, unverified physical tests, scope creep, loss of saves/settings.
+
+## Testing requirements
+Redmi only: existing populated inventory, scan/classify/reclassify/exclude/restore/rescan, Doom/Doom II/SIGIL/Doom64 CE/Brutal Doom as available, controls, restart, offline Freedoom, performance baseline.
+
+## Acceptance criteria
+All mandatory gates pass or release remains blocked; limitations documented; no ads; source/notice package ready.
