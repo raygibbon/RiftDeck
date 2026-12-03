@@ -56,6 +56,17 @@ public final class ContentCatalogReconnectTest {
             catalog.setExcluded(ContentCatalog.MODS, "mod-id", false);
             assertFalse(catalog.isExcluded(ContentCatalog.GAMES, "game-id"));
             assertEquals(2, count(db, "canonical"));
+            catalog.classify(Arrays.asList("game-id"), ContentCatalog.UNCLASSIFIED);
+            assertEquals(ContentCatalog.UNCLASSIFIED, catalog.classification("mod-id", ContentCatalog.MODS));
+            Uri first = Uri.parse("content://provider/tree/first");
+            Uri second = Uri.parse("content://provider/tree/second");
+            catalog.addFolder(first, ContentCatalog.GAMES);
+            catalog.addFolder(second, ContentCatalog.MODS);
+            insertReference(db, first.toString(), "content://provider/document/a", "game-id", "a");
+            insertReference(db, second.toString(), "content://provider/document/b", "mod-id", "b");
+            assertEquals(2, catalog.locations(ContentCatalog.GAMES, "game-id").size());
+            db.execSQL("UPDATE content SET available=0 WHERE canonical_id='game-id'");
+            assertTrue(catalog.entries(ContentCatalog.GAMES).get(0).available);
         } finally {
             catalog.close();
             delete(databaseFile);

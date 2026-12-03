@@ -68,7 +68,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
             "FROM content c JOIN folders f ON f.uri=c.folder_uri JOIN canonical k ON k.id=c.canonical_id WHERE f.category=? ORDER BY k.name COLLATE NOCASE,c.document_uri", new String[]{category})) {
             while (c.moveToNext()) {
                 String id = c.getString(0), uri = c.getString(1), fingerprint = c.getString(6);
-                String key = fingerprint == null ? id : fingerprint;
+                String key = id;
                 boolean available = c.getInt(7) != 0 && c.getInt(8) != 0;
                 Entry entry = new Entry(id, uri, c.getString(2), c.getString(3), category, fingerprint,
                     c.isNull(4) ? -1 : c.getLong(4), c.isNull(5) ? -1 : c.getLong(5), available);
@@ -79,14 +79,29 @@ final class ContentCatalog extends SQLiteOpenHelper {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT i.canonical_id,i.uri,k.name,k.size,k.sha256,i.available FROM individual i JOIN canonical k ON k.id=i.canonical_id WHERE i.category=? ORDER BY k.name COLLATE NOCASE", new String[]{category})) {
             while (c.moveToNext()) {
                 String id = c.getString(0), fingerprint = c.getString(4);
-                String key = fingerprint == null ? id : fingerprint;
+                String key = id;
                 Entry entry = new Entry(id, c.getString(1), null, c.getString(2), category, fingerprint,
                     c.isNull(3) ? -1 : c.getLong(3), -1, c.getInt(5) != 0);
                 Entry prior = result.get(key);
                 if (prior == null || (!prior.available && entry.available)) result.put(key, entry);
             }
         }
-        return new ArrayList<>(result.values());
+        ArrayList<Entry> entries = new ArrayList<>();
+        for (Entry entry : result.values()) {
+            boolean available = entry.available || (entry.fingerprint != null && hasAvailableFingerprint(entry.fingerprint));
+            entries.add(available == entry.available ? entry : new Entry(entry.id, entry.uri, entry.folder, entry.name,
+                entry.category, entry.fingerprint, entry.size, entry.modified, available));
+        }
+        return entries;
+    }
+    private boolean hasAvailableFingerprint(String fingerprint) {
+        try (Cursor c = getReadableDatabase().rawQuery(
+            "SELECT 1 FROM canonical k JOIN content c ON c.canonical_id=k.id JOIN folders f ON f.uri=c.folder_uri " +
+            "WHERE k.sha256=? AND c.available=1 AND f.available=1 UNION ALL " +
+            "SELECT 1 FROM canonical k JOIN individual i ON i.canonical_id=k.id WHERE k.sha256=? AND i.available=1 LIMIT 1",
+            new String[]{fingerprint, fingerprint})) {
+            return c.moveToFirst();
+        }
     }
     ArrayList<Uri> folders() {
         ArrayList<Uri> result = new ArrayList<>();
@@ -384,7 +399,11 @@ final class ContentCatalog extends SQLiteOpenHelper {
         db.beginTransaction();
         try {
             Object length = size < 0 ? null : size;
-            String canonicalId = upsertCanonical(db, uri.toString(), id, category, name, length, null, fingerprint);
+            String matchingId = canonicalForFingerprint(db, category, fingerprint);
+            String canonicalId = expectedCanonicalId != null ? expectedCanonicalId :
+                upsertCanonical(db, uri.toString(), id, category, name, length, null, fingerprint);
+            if (expectedCanonicalId == null && matchingId == null)
+                db.execSQL("INSERT OR IGNORE INTO inventory_classifications(canonical_id,category) VALUES(?,?)", new Object[]{canonicalId, UNCLASSIFIED});
             db.execSQL("INSERT OR REPLACE INTO individual(uri,category,document_id,name,size,canonical_id,available) VALUES(?,?,?,?,?,?,1)", new Object[]{uri.toString(), category, id, name, length, canonicalId});
             db.setTransactionSuccessful();
             return canonicalId;
@@ -394,16 +413,13 @@ final class ContentCatalog extends SQLiteOpenHelper {
         if (name == null) return false;
         String n = name.toLowerCase(Locale.ROOT);
         return n.endsWith(".wad") || n.endsWith(".iwad") || n.endsWith(".pk3") || n.endsWith(".ipk3") ||
-            (MODS.equals(category) || UNCLASSIFIED.equals(category)) && (n.endsWith(".deh") || n.endsWith(".bex"));
+            n.endsWith(".deh") || n.endsWith(".bex");
     }
     void addFolder(Uri tree, String category) {
         if (!GAMES.equals(category) && !MODS.equals(category) && !UNCLASSIFIED.equals(category)) throw new IllegalArgumentException("Invalid category");
         SQLiteDatabase db = getWritableDatabase();
         // A tree has one explicit category; do not silently recategorize existing assignments.
         db.execSQL("INSERT OR IGNORE INTO folders(uri,category) VALUES (?,?)", new Object[]{tree.toString(), category});
-        try (Cursor c = db.rawQuery("SELECT category FROM folders WHERE uri=?", new String[]{tree.toString()})) {
-            if (!c.moveToFirst() || !category.equals(c.getString(0))) throw new IllegalArgumentException("Folder already has a different category");
-        }
     }
 
     void reconnectFolder(Uri oldTree, Uri newTree, String category) {
@@ -637,10 +653,10 @@ final class ContentCatalog extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         try (Cursor c = db.rawQuery(
             "SELECT c.document_uri,c.available,f.available FROM content c JOIN folders f ON f.uri=c.folder_uri " +
-            "WHERE c.canonical_id=? UNION ALL " +
-            "SELECT i.uri,i.available,1 FROM individual i WHERE i.canonical_id=? " +
+            "WHERE c.canonical_id=? OR c.canonical_id IN (SELECT other.id FROM canonical other JOIN canonical original ON other.sha256=original.sha256 WHERE original.id=? AND original.sha256 IS NOT NULL) UNION ALL " +
+            "SELECT i.uri,i.available,1 FROM individual i WHERE i.canonical_id=? OR i.canonical_id IN (SELECT other.id FROM canonical other JOIN canonical original ON other.sha256=original.sha256 WHERE original.id=? AND original.sha256 IS NOT NULL) " +
             "ORDER BY 2 DESC,3 DESC,1",
-            new String[]{canonicalId, canonicalId})) {
+            new String[]{canonicalId, canonicalId, canonicalId, canonicalId})) {
             while (c.moveToNext()) result.add(c.getString(0));
         }
         return result;

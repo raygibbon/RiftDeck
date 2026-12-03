@@ -269,7 +269,8 @@ public final class LauncherActivity extends Activity {
                     }
                 }
                 if (!visiblePacks.isEmpty()) new Thread(() -> {
-                    ArrayList<ManagedGames.Game> mods = ManagedGames.listMods(modLibrary()); mods.addAll(references(ContentCatalog.MODS));
+                    ArrayList<ManagedGames.Game> mods = ManagedGames.listMods(modLibrary());
+                    mods.addAll(ManagedGames.list(library())); mods.addAll(allDocumentReferences());
                     java.util.HashSet<String> availableMods = new java.util.HashSet<>();
                     for (ManagedGames.Game mod : mods) if (mod.available) availableMods.add(modId(mod));
                     runOnUiThread(() -> {
@@ -438,12 +439,16 @@ public final class LauncherActivity extends Activity {
     }
     private void refresh(String text) {
         ArrayList<ManagedGames.Game> inventory = ManagedGames.list(library());
-        for (ManagedGames.Game mod : ManagedGames.listMods(modLibrary()))
-            if (ContentCatalog.GAMES.equals(catalog.classification(mod.hash, ContentCatalog.MODS))) inventory.add(mod);
-        inventory.addAll(references(ContentCatalog.GAMES));
+        inventory.addAll(ManagedGames.listMods(modLibrary()));
+        inventory.addAll(allDocumentReferences());
         java.util.HashSet<String> preserve = new java.util.HashSet<>();
+        preserve.addAll(GamePackLibrary.baseIds(getPreferences(MODE_PRIVATE).getAll()));
         if (selectedId != null) preserve.add(selectedId);
         games.clear(); games.addAll(deduplicateByFingerprint(LibrarySelection.availableGames(inventory), preserve));
+        java.util.HashSet<String> present = new java.util.HashSet<>();
+        for (ManagedGames.Game game : games) present.add(game.hash);
+        for (ManagedGames.Game game : inventory)
+            if (game.available && preserve.contains(game.hash) && present.add(game.hash)) games.add(game);
         ArrayList<String> available = new ArrayList<>();
         for (ManagedGames.Game game : (selectedPackId == null ? visibleGames() : games)) available.add(gameId(game));
         selectedId = LibrarySelection.reconcile(selectedId, available);
@@ -526,6 +531,13 @@ public final class LauncherActivity extends Activity {
                     result.add(localAwareReference(entry, new File(getFilesDir(), "launch-content")));
         return result;
     }
+    private ArrayList<ManagedGames.Game> allDocumentReferences() {
+        ArrayList<ManagedGames.Game> result = new ArrayList<>();
+        for (String source : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED})
+            for (ContentCatalog.Entry entry : catalog.entries(source))
+                result.add(localAwareReference(entry, new File(getFilesDir(), "launch-content")));
+        return result;
+    }
     private ArrayList<ManagedGames.Game> visibleGames() {
         return LibrarySelection.visibleGames(games, id -> catalog.isExcluded(ContentCatalog.GAMES, id) ||
             !ContentCatalog.GAMES.equals(catalog.classification(id, ContentCatalog.GAMES)));
@@ -537,9 +549,8 @@ public final class LauncherActivity extends Activity {
     }
     private ArrayList<ManagedGames.Game> allMods() {
         ArrayList<ManagedGames.Game> result = ManagedGames.listMods(modLibrary());
-        for (ManagedGames.Game game : ManagedGames.list(library()))
-            if (ContentCatalog.MODS.equals(catalog.classification(game.hash, ContentCatalog.GAMES))) result.add(game);
-        result.addAll(references(ContentCatalog.MODS));
+        result.addAll(ManagedGames.list(library()));
+        result.addAll(allDocumentReferences());
         java.util.HashSet<String> preserve = new java.util.HashSet<>();
         ManagedGames.Game game = selectedGame();
         if (game != null) for (String id : selectedMods(game)) {
@@ -828,7 +839,7 @@ public final class LauncherActivity extends Activity {
         ArrayList<CharSequence> labels = new ArrayList<>();
         for (ContentCatalog.Entry entry : excluded) {
             categories.add(entry.category); ids.add(entry.id);
-            labels.add((ContentCatalog.GAMES.equals(entry.category) ? "Game · " : "Mod · ") + entry.name);
+            labels.add(classificationLabel(catalog.classification(entry.id, entry.category)) + " · " + entry.name);
         }
         for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS}) {
             ArrayList<ManagedGames.Game> local = ContentCatalog.GAMES.equals(category) ? ManagedGames.list(library()) : ManagedGames.listMods(modLibrary());
