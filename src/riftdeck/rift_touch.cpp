@@ -57,6 +57,8 @@
 #include <stdio.h>
 #ifdef __ANDROID__
 #include <android/log.h>
+#include <SDL2/SDL_system.h>
+#include <jni.h>
 #endif
 
 #include "c_buttons.h"
@@ -1371,6 +1373,23 @@ void Draw(F2DDrawer *drawer)
 
 // Optional controller or keyboard binding: bind <key> rift_toggle_overlay.
 // No controller button is reserved by default.
+CCMD(unbound_quick_save_touch)
+{
+#ifdef __ANDROID__
+	JNIEnv *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+	jobject activity = env ? static_cast<jobject>(SDL_AndroidGetActivity()) : nullptr;
+	if (!activity) return;
+	jclass cls = env->GetObjectClass(activity);
+	jmethodID method = cls ? env->GetMethodID(cls, "saveQuickTouchSettings", "(FFF)V") : nullptr;
+	if (method) env->CallVoidMethod(activity, method, float(touch_opacity), float(touch_size), float(touch_sensitivity));
+	if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
+	if (cls) env->DeleteLocalRef(cls);
+	env->DeleteLocalRef(activity);
+#else
+	Printf("Touch settings are saved from the Android launcher.\n");
+#endif
+}
+
 CCMD(rift_toggle_overlay)
 {
 	touch_visibility = RiftDeckTouch::Visible() ? 2 : 1;

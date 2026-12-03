@@ -950,12 +950,16 @@ public final class LauncherActivity extends Activity {
         return getSharedPreferences("controller." + game.hash + (pack.isEmpty() ? "" : "." + pack), MODE_PRIVATE);
     }
     private android.content.SharedPreferences activeControllerProfile(ManagedGames.Game game) {
+        return getSharedPreferences(activeControllerProfileName(game), MODE_PRIVATE);
+    }
+    private String activeControllerProfileName(ManagedGames.Game game) {
         String pack = currentPack(game);
         android.content.SharedPreferences packProfile = pack.isEmpty() ? null : controllerProfile(game, pack);
         android.content.SharedPreferences gameProfile = controllerProfile(game, "");
         int scope = ControllerProfiles.resolve(packProfile != null,
             packProfile != null && packProfile.getBoolean("profile.active", false), gameProfile.getBoolean("profile.active", false));
-        return scope == ControllerProfiles.PACK ? packProfile : scope == ControllerProfiles.GAME ? gameProfile : getPreferences(MODE_PRIVATE);
+        return scope == ControllerProfiles.PACK ? "controller." + game.hash + "." + pack :
+            scope == ControllerProfiles.GAME ? "controller." + game.hash : getLocalClassName();
     }
     private void copyControllerProfile(android.content.SharedPreferences from, android.content.SharedPreferences to) {
         android.content.SharedPreferences.Editor edit = to.edit().clear();
@@ -1377,6 +1381,7 @@ public final class LauncherActivity extends Activity {
         ArrayList<String> requestedMods = selectedMods(game);
         String packId = currentPack(game);
         String[] touchOptions = touchArguments(game);
+        String touchProfileName = activeControllerProfileName(game);
         String[] profileOptions = profileArguments(game);
         String session = UUID.randomUUID().toString();
         Log.i(TAG, "session=" + session + " phase=PREPARING content_id=" + game.hash);
@@ -1457,7 +1462,7 @@ public final class LauncherActivity extends Activity {
                     Intent intent = new Intent(this, GameActivity.class).putExtra("iwad", resolvedBasePath)
                         .putExtra("config", config.getAbsolutePath()).putExtra("saves", saves.getAbsolutePath())
                         .putExtra("mods", modPaths.toArray(new String[0])).putExtra("touch_options", touchOptions).putExtra("profile_options", profileOptions)
-                        .putExtra("session", session);
+                        .putExtra("session", session).putExtra("touch_profile_name", touchProfileName);
                     gameStarting = true; busy = true; showGames("Game is running or starting…");
                     try { startActivityForResult(intent, RUN_GAME); }
                     catch (RuntimeException e) { gameStarting = false; busy = false; showGames("Cannot start game: " + message(e)); }
@@ -1496,6 +1501,12 @@ public final class LauncherActivity extends Activity {
         }
         if (request == RUN_GAME) {
             gameStarting = false; busy = false;
+            // The engine runs in another process. Refresh this process's cached
+            // SharedPreferences after the player explicitly saves touch settings.
+            String touchProfile = data == null ? null : data.getStringExtra("touch_profile_name");
+            if (result == RESULT_OK && touchProfile != null &&
+                (touchProfile.equals(getLocalClassName()) || touchProfile.matches("controller\\.[0-9a-f]+(?:\\.[0-9a-f-]+)?")))
+                getSharedPreferences(touchProfile, MODE_MULTI_PROCESS).getAll();
             String engineError = data == null ? null : data.getStringExtra("engine_error");
             showGames(engineError == null ? "Game closed. You can select a game to play again." : "Game failed: " + engineError);
             return;

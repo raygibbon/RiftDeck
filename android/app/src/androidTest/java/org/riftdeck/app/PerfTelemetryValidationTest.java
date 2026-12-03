@@ -35,6 +35,14 @@ public final class PerfTelemetryValidationTest {
             intent.putExtra("mods", new String[]{mod});
         }
         java.util.ArrayList<String> options = new java.util.ArrayList<>();
+        boolean verifyTouch = "true".equals(InstrumentationRegistry.getArguments().getString("verify_quick_touch"));
+        String testTouchProfile = "controller." + java.util.UUID.randomUUID().toString().replace("-", "");
+        if (verifyTouch) {
+            assertTrue(context.getSharedPreferences(testTouchProfile, Context.MODE_PRIVATE).getAll().isEmpty());
+            intent.putExtra("touch_profile_name", testTouchProfile);
+            options.add("+touch_opacity"); options.add("0.55");
+            options.add("+unbound_quick_save_touch");
+        }
         String backend = InstrumentationRegistry.getArguments().getString("backend");
         if (backend != null && !backend.isEmpty()) { options.add("+vid_preferbackend"); options.add(backend); }
         String map = InstrumentationRegistry.getArguments().getString("map");
@@ -48,6 +56,12 @@ public final class PerfTelemetryValidationTest {
             if ((context.getPackageName() + ":engine").equals(process.processName)) engineRunning = true;
         }
         assertTrue("Isolated engine exited before telemetry validation", engineRunning);
+        if (verifyTouch) {
+            android.content.SharedPreferences testPrefs = context.getSharedPreferences(testTouchProfile, Context.MODE_MULTI_PROCESS);
+            assertTrue("Explicit quick touch save did not reach the launch profile", testPrefs.getInt("touch.opacity", -1) == 55);
+            assertTrue("Unchanged touch size was written", !testPrefs.contains("touch.size"));
+            assertTrue("Unchanged touch sensitivity was written", !testPrefs.contains("touch.sensitivity"));
+        }
         String duration = InstrumentationRegistry.getArguments().getString("duration_ms", "30000");
         Thread.sleep(Math.max(0, Long.parseLong(duration) - 8000));
     }

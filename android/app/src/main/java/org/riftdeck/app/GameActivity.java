@@ -26,6 +26,28 @@ public final class GameActivity extends SDLActivity {
         android.util.Log.e("RiftDeck", "session=" + session + " phase=FAILED: " + detail);
         setResult(RESULT_CANCELED, new android.content.Intent().putExtra("engine_error", detail));
     }
+    /** Save only after an explicit in-game action, to the profile used at launch. */
+    public void saveQuickTouchSettings(float opacity, float size, float sensitivity) {
+        String name = getIntent().getStringExtra("touch_profile_name");
+        if (name == null || !(name.equals("LauncherActivity") || name.matches("controller\\.[0-9a-f]+(?:\\.[0-9a-f-]+)?"))) {
+            runOnUiThread(() -> android.widget.Toast.makeText(this, "Touch profile unavailable", android.widget.Toast.LENGTH_SHORT).show());
+            return;
+        }
+        android.content.SharedPreferences prefs = getSharedPreferences(name, MODE_PRIVATE);
+        java.util.Map<String, Integer> changes;
+        try { changes = QuickTouchSettings.changes(opacity, size, sensitivity,
+            prefs.getInt("touch.opacity", 35), prefs.getInt("touch.size", 100), prefs.getInt("touch.sensitivity", 100)); }
+        catch (IllegalArgumentException e) { return; }
+        if (changes.isEmpty()) {
+            runOnUiThread(() -> android.widget.Toast.makeText(this, "Touch settings unchanged", android.widget.Toast.LENGTH_SHORT).show());
+            return;
+        }
+        android.content.SharedPreferences.Editor edit = prefs.edit();
+        for (java.util.Map.Entry<String, Integer> entry : changes.entrySet()) edit.putInt(entry.getKey(), entry.getValue());
+        boolean saved = edit.commit();
+        if (saved) setResult(RESULT_OK, new android.content.Intent().putExtra("touch_profile_name", name));
+        runOnUiThread(() -> android.widget.Toast.makeText(this, saved ? "Touch settings saved" : "Could not save touch settings", android.widget.Toast.LENGTH_SHORT).show());
+    }
     @Override protected void onCreate(Bundle state) {
         try { engineLock = EngineLock.acquire(getFilesDir(), 1000); }
         catch (java.io.IOException e) { throw new IllegalStateException("Cannot start engine: " + e.getMessage(), e); }

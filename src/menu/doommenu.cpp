@@ -151,6 +151,18 @@ DEFINE_ACTION_FUNCTION_NATIVE(DMenu, StartGameDirect, StartGameDirect)
 
 bool M_SetSpecialMenu(FName& menu, int param)
 {
+	// Actions belonging to the protected Unbound list menu. Keep these
+	// narrowly scoped rather than exposing arbitrary commands to list items.
+	if (menu == FName("UnboundQuickResume"))
+	{
+		M_ClearMenus();
+		return false;
+	}
+	if (menu == FName("UnboundQuickConsole"))
+	{
+		AddCommandString("menuconsole");
+		return false;
+	}
 	// some menus need some special treatment
 	switch (menu.GetIndex())
 	{
