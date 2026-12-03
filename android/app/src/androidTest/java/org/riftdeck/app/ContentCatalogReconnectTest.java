@@ -15,6 +15,30 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertFalse;
 
 public final class ContentCatalogReconnectTest {
+    @Test public void exclusionAndRestoreCoverHistoricalDuplicateIdentities() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "catalog-duplicates-" + UUID.randomUUID() + ".db";
+        File databaseFile = context.getDatabasePath(name);
+        ContentCatalog catalog = new ContentCatalog(context, name);
+        try {
+            SQLiteDatabase db = catalog.getWritableDatabase();
+            String fingerprint = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+            db.execSQL("INSERT INTO canonical(id,category,authority,document_id,name,sha256) VALUES(?,?,?,?,?,?)", new Object[]{"game-id", "games", "provider", "a", "a.wad", fingerprint});
+            db.execSQL("INSERT INTO canonical(id,category,authority,document_id,name,sha256) VALUES(?,?,?,?,?,?)", new Object[]{"mod-id", "mods", "provider", "b", "b.wad", fingerprint});
+            catalog.setExcluded(ContentCatalog.GAMES, "game-id", true);
+            assertTrue(catalog.isExcluded(ContentCatalog.MODS, "mod-id"));
+            assertTrue(catalog.isExcluded(ContentCatalog.GAMES, fingerprint));
+            catalog.setExcluded(ContentCatalog.MODS, "mod-id", false);
+            assertFalse(catalog.isExcluded(ContentCatalog.GAMES, "game-id"));
+            assertEquals(2, count(db, "canonical"));
+        } finally {
+            catalog.close();
+            delete(databaseFile);
+            delete(new File(databaseFile.getPath() + "-journal"));
+            delete(new File(databaseFile.getPath() + "-wal"));
+            delete(new File(databaseFile.getPath() + "-shm"));
+        }
+    }
     @Test public void bulkExclusionsAreAtomicAndRestorable() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         String name = "catalog-bulk-" + UUID.randomUUID() + ".db";

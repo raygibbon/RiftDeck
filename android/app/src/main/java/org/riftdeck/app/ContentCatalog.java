@@ -249,15 +249,21 @@ final class ContentCatalog extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE inventory_exclusions (category TEXT NOT NULL, canonical_id TEXT NOT NULL, PRIMARY KEY(category,canonical_id))");
     }
     boolean isExcluded(String category, String id) {
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT 1 FROM inventory_exclusions WHERE category=? AND canonical_id=?", new String[]{category, id})) {
+        try (Cursor c = getReadableDatabase().rawQuery(
+            "SELECT 1 FROM inventory_exclusions e LEFT JOIN canonical k ON k.id=e.canonical_id " +
+            "WHERE COALESCE(k.sha256,e.canonical_id)=COALESCE((SELECT sha256 FROM canonical WHERE id=?),?) LIMIT 1", new String[]{id, id})) {
             return c.moveToFirst();
         }
+    }
+    private static void restoreExcluded(SQLiteDatabase db, String id) {
+        db.execSQL("DELETE FROM inventory_exclusions WHERE COALESCE((SELECT sha256 FROM canonical WHERE id=inventory_exclusions.canonical_id),canonical_id)=" +
+            "COALESCE((SELECT sha256 FROM canonical WHERE id=?),?)", new Object[]{id, id});
     }
     void setExcluded(String category, String id, boolean excluded) {
         if (!GAMES.equals(category) && !MODS.equals(category)) throw new IllegalArgumentException("Invalid category");
         SQLiteDatabase db = getWritableDatabase();
         if (excluded) db.execSQL("INSERT OR IGNORE INTO inventory_exclusions(category,canonical_id) VALUES(?,?)", new Object[]{category, id});
-        else db.delete("inventory_exclusions", "category=? AND canonical_id=?", new String[]{category, id});
+        else restoreExcluded(db, id);
     }
     void setExcludedBulk(java.util.List<String> categories, java.util.List<String> ids, boolean excluded) {
         if (categories.size() != ids.size()) throw new IllegalArgumentException("Mismatched inventory selection");
@@ -268,7 +274,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
                 String category = categories.get(i), id = ids.get(i);
                 if (!GAMES.equals(category) && !MODS.equals(category)) throw new IllegalArgumentException("Invalid category");
                 if (excluded) db.execSQL("INSERT OR IGNORE INTO inventory_exclusions(category,canonical_id) VALUES(?,?)", new Object[]{category, id});
-                else db.delete("inventory_exclusions", "category=? AND canonical_id=?", new String[]{category, id});
+                else restoreExcluded(db, id);
             }
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
