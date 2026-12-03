@@ -22,6 +22,9 @@ done
 cc -std=c17 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -Isrc/riftdeck \
     tests/riftdeck/test_touch_logic.c -lm -o "$tmp/touch"
 "$tmp/touch"
+cc -std=c17 -Wall -Wextra -Werror -pedantic -Wno-unused-function -fsanitize=address,undefined -Isrc/riftdeck \
+    tests/riftdeck/test_touch_swap_strafe_aim.c -lm -o "$tmp/touch-swap"
+"$tmp/touch-swap"
 cc -std=c17 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -Isrc/riftdeck \
     tests/riftdeck/test_input_ownership.c -o "$tmp/input"
 "$tmp/input"
@@ -38,6 +41,8 @@ javac -d "$tmp" android/app/src/main/java/org/riftdeck/app/WadInfo.java \
     android/app/src/main/java/org/riftdeck/app/LauncherLayout.java \
     android/app/src/main/java/org/riftdeck/app/ModSelection.java \
     android/app/src/main/java/org/riftdeck/app/GamePackLibrary.java \
+    android/app/src/main/java/org/riftdeck/app/ArtworkSizing.java \
+    android/app/src/main/java/org/riftdeck/app/PackConfigSeed.java \
     android/app/src/main/java/org/riftdeck/app/NativeLaunch.java \
     android/app/src/main/java/org/riftdeck/app/TouchOptions.java \
     android/app/src/main/java/org/riftdeck/app/QuickTouchSettings.java \
@@ -50,7 +55,7 @@ javac -d "$tmp" android/app/src/main/java/org/riftdeck/app/WadInfo.java \
     android/app/src/main/java/org/riftdeck/app/EngineLock.java \
     android/app/src/main/java/org/riftdeck/app/PackManifest.java \
     tests/riftdeck/java/org/riftdeck/app/*.java
-for test in LauncherLayoutTest LibrarySelectionTest WadInfoTest ContentFingerprintTest ModSelectionTest GamePackLibraryTest NativeLaunchTest TouchOptionsTest QuickTouchSettingsTest ControllerProfilesTest ProfileOptionsTest TouchLayoutTest PhysicalBindingsTest AtomicFilesTest EngineLockTest PackManifestTest; do
+for test in LauncherLayoutTest LibrarySelectionTest WadInfoTest ContentFingerprintTest ModSelectionTest GamePackLibraryTest ArtworkSizingTest PackConfigSeedTest NativeLaunchTest TouchOptionsTest QuickTouchSettingsTest ControllerProfilesTest ProfileOptionsTest TouchLayoutTest PhysicalBindingsTest AtomicFilesTest EngineLockTest PackManifestTest TouchSwapStrafeAimTest; do
     java -Djava.library.path="$tmp" -cp "$tmp" "org.riftdeck.app.$test"
 done
 printf '%s\n' 'PASS: host regression suite'

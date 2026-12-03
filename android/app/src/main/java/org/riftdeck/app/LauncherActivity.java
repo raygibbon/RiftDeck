@@ -766,6 +766,8 @@ public final class LauncherActivity extends Activity {
         TextView schemeTitle = new TextView(this); schemeTitle.setText("Aiming mode"); panel.addView(schemeTitle);
         Spinner scheme = new Spinner(this); scheme.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Dual analogue", "Swipe to aim"}));
         scheme.setSelection(prefs.getInt("touch.aim_scheme", prefs.getBoolean("touch.configured",false) || prefs.getBoolean("layout.configured",false) ? 1 : 0)); panel.addView(scheme);
+        android.widget.CheckBox swapStrafeAim = new android.widget.CheckBox(this); swapStrafeAim.setText("Swap Strafe and Aim");
+        swapStrafeAim.setChecked(prefs.getBoolean("touch.swap_strafe_aim", false)); panel.addView(swapStrafeAim);
         TextView modeTitle = new TextView(this); modeTitle.setText("Movement mode"); panel.addView(modeTitle);
         Spinner mode = new Spinner(this);
         mode.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
@@ -793,6 +795,7 @@ public final class LauncherActivity extends Activity {
                 .putInt("touch.move_sensitivity", moveSpeed.getProgress() + 5).putInt("touch.run_on", runOn.getProgress() + 1)
                 .putInt("touch.run_off", Math.min(runOff.getProgress(), runOn.getProgress() + 1))
                 .putInt("touch.mode", mode.getSelectedItemPosition()).putInt("touch.aim_scheme",scheme.getSelectedItemPosition())
+                .putBoolean("touch.swap_strafe_aim", swapStrafeAim.isChecked())
                 .putInt("touch.skin", skin.getSelectedItemPosition())
                 .putInt("touch.visibility", visibility.getSelectedItemPosition()).apply())
             .setNeutralButton("Restore defaults", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
@@ -800,6 +803,7 @@ public final class LauncherActivity extends Activity {
                 .putInt("touch.aim_vertical", 100).putBoolean("touch.invert_vertical", false).putBoolean("touch.floating", false).putBoolean("touch.debug", false)
                 .putInt("touch.aim_start", 45)
                 .putInt("touch.turn_speed", 100).putInt("touch.deadzone", 15).putInt("touch.mode", 0).putInt("touch.aim_scheme",0)
+                .putBoolean("touch.swap_strafe_aim", false)
                 .putInt("touch.move_sensitivity", 100).putInt("touch.run_on", 80).putInt("touch.run_off", 72)
                 .putInt("touch.skin", 1)
                 .putInt("touch.visibility", 0).apply())
@@ -915,7 +919,7 @@ public final class LauncherActivity extends Activity {
                 prefs.getInt("touch.mode", 0), prefs.getInt("touch.turn_speed", 100), prefs.getInt("touch.deadzone", 15),
                 prefs.getInt("touch.move_sensitivity", 100), prefs.getInt("touch.run_on", 80), prefs.getInt("touch.run_off", 72),
                 prefs.getBoolean("touch.floating", false), prefs.getInt("touch.aim_vertical", 100), prefs.getBoolean("touch.invert_vertical", false),
-                prefs.getInt("touch.aim_start", 45)));
+                prefs.getInt("touch.aim_start", 45), prefs.getBoolean("touch.swap_strafe_aim", false)));
         java.util.Collections.addAll(args, loadTouchLayout(prefs).arguments());
         java.util.Collections.addAll(args, loadMenuLayout(prefs).menuArguments());
         java.util.Collections.addAll(args, PhysicalBindings.read(prefs.getAll()).arguments());

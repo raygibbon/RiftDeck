@@ -107,6 +107,7 @@ CVAR(Bool, touch_aim_invert_vertical, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Float, touch_aim_start, 0.45f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 // 0 dual analogue, 1 legacy swipe. Launcher migrates existing profiles.
 CVAR(Int, touch_aim_scheme, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Bool, touch_swap_strafe_aim, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 // Normalized control centers, persisted by UZDoom and editable in the launcher.
 #define TOUCH_POSITION(name, x, y) \
     CVAR(Float, touch_##name##_x, x, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) \
@@ -1051,8 +1052,11 @@ void Pump()
 {
 	static bool previousControls = false, previousGameplay = false;
     static int previousScheme = -1;
+    static int previousSwap = -1;
     if (previousScheme != -1 && previousScheme != (int)touch_aim_scheme) ClearAll();
+    if (previousSwap != -1 && previousSwap != (int)touch_swap_strafe_aim) ClearAll();
     previousScheme = touch_aim_scheme;
+    previousSwap = touch_swap_strafe_aim;
 	bool controls = Visible();
 	bool gameplay = rd_overlay_gameplay_allowed(g_context, touch_enabled, touch_visibility, ActiveControllers()) != 0;
 	if (g_context == RD_CONTEXT_GAMEPLAY && ((previousControls && !controls) || (previousGameplay && !gameplay))) ClearAll();
@@ -1082,24 +1086,43 @@ void AddAxes(float *axes)
 	bool running = (buttonMap.ButtonDown(Button_Speed) ^ (int)cl_run) || movement.running;
 	movement.forward *= rd_overlay_walk_scale(cl_analog_run, running, (float)forwardmove[0], (float)forwardmove[1]);
 	bool strafe = touch_aim_scheme == 0 || touch_move_mode == 1;
+	bool swap = touch_swap_strafe_aim && touch_aim_scheme == 0;
 	float horizontal = strafe ? movement.strafe : movement.turn;
-	int right = strafe ? AXIS_CODE_PAD_LTHUMB_RIGHT : AXIS_CODE_PAD_RTHUMB_RIGHT;
-	int left = strafe ? AXIS_CODE_PAD_LTHUMB_LEFT : AXIS_CODE_PAD_RTHUMB_LEFT;
-	axes[right] += horizontal > 0.0f ? horizontal : 0.0f;
-	axes[left] += horizontal < 0.0f ? -horizontal : 0.0f;
+	if (swap) {
+		/* Swap only horizontal functions between the two touch joysticks.
+		   Forward/back stays on left stick; vertical aim stays on right stick.
+		   Left stick horizontal becomes aim/yaw; right stick horizontal becomes
+		   strafe. Sensitivities follow the function, not the physical stick. */
+		RiftTouchStick moveStick = RiftTouchStickClean(g_moveX, g_moveY, Clampf(touch_deadzone, 0.0f, 0.85f), STICK_DIGITAL);
+		float yaw = Clampf(moveStick.side * Clampf(touch_turn_speed, 0.05f, 4.f), -1.f, 1.f);
+		RiftTouchStick camera = RiftTouchStickClean(g_cameraX, g_cameraY, Clampf(touch_deadzone, 0.0f, 0.85f), STICK_DIGITAL);
+		float strafeAxis = Clampf(camera.side * Clampf(touch_move_sensitivity, 0.05f, 4.0f), -1.0f, 1.0f);
+		axes[AXIS_CODE_PAD_LTHUMB_RIGHT] += strafeAxis > 0.0f ? strafeAxis : 0.0f;
+		axes[AXIS_CODE_PAD_LTHUMB_LEFT] += strafeAxis < 0.0f ? -strafeAxis : 0.0f;
+		axes[AXIS_CODE_PAD_RTHUMB_RIGHT] += yaw > 0.f ? yaw : 0.f;
+		axes[AXIS_CODE_PAD_RTHUMB_LEFT] += yaw < 0.f ? -yaw : 0.f;
+		float pitch = Clampf(-camera.fwd * Clampf(touch_aim_vertical, 0.05f, 4.f) * (touch_aim_invert_vertical ? -1.f : 1.f), -1.f, 1.f);
+		axes[AXIS_CODE_PAD_RTHUMB_DOWN] += pitch > 0.f ? pitch : 0.f;
+		axes[AXIS_CODE_PAD_RTHUMB_UP] += pitch < 0.f ? -pitch : 0.f;
+	} else {
+		int right = strafe ? AXIS_CODE_PAD_LTHUMB_RIGHT : AXIS_CODE_PAD_RTHUMB_RIGHT;
+		int left = strafe ? AXIS_CODE_PAD_LTHUMB_LEFT : AXIS_CODE_PAD_RTHUMB_LEFT;
+		axes[right] += horizontal > 0.0f ? horizontal : 0.0f;
+		axes[left] += horizontal < 0.0f ? -horizontal : 0.0f;
+		if (touch_aim_scheme == 0) {
+			RiftTouchStick camera = RiftTouchStickClean(g_cameraX, g_cameraY, Clampf(touch_deadzone, 0.0f, 0.85f), STICK_DIGITAL);
+			float yaw = Clampf(camera.side * Clampf(touch_turn_speed, 0.05f, 4.f), -1.f, 1.f);
+			float pitch = Clampf(-camera.fwd * Clampf(touch_aim_vertical, 0.05f, 4.f) * (touch_aim_invert_vertical ? -1.f : 1.f), -1.f, 1.f);
+			axes[AXIS_CODE_PAD_RTHUMB_RIGHT] += yaw > 0.f ? yaw : 0.f;
+			axes[AXIS_CODE_PAD_RTHUMB_LEFT] += yaw < 0.f ? -yaw : 0.f;
+			axes[AXIS_CODE_PAD_RTHUMB_DOWN] += pitch > 0.f ? pitch : 0.f;
+			axes[AXIS_CODE_PAD_RTHUMB_UP] += pitch < 0.f ? -pitch : 0.f;
+		}
+	}
 	axes[AXIS_CODE_PAD_LTHUMB_RIGHT] += g_strafe > 0.0f ? g_strafe : 0.0f;
 	axes[AXIS_CODE_PAD_LTHUMB_LEFT] += g_strafe < 0.0f ? -g_strafe : 0.0f;
 	axes[AXIS_CODE_PAD_LTHUMB_DOWN]  += movement.forward < 0.0f ? -movement.forward : 0.0f;
 	axes[AXIS_CODE_PAD_LTHUMB_UP]    += movement.forward > 0.0f ? movement.forward : 0.0f;
-    if (touch_aim_scheme == 0) {
-        RiftTouchStick camera = RiftTouchStickClean(g_cameraX,g_cameraY,Clampf(touch_deadzone,0.0f,0.85f),STICK_DIGITAL);
-        float yaw=Clampf(camera.side * Clampf(touch_turn_speed,0.05f,4.f),-1.f,1.f);
-        float pitch=Clampf(-camera.fwd * Clampf(touch_aim_vertical,0.05f,4.f) * (touch_aim_invert_vertical?-1.f:1.f),-1.f,1.f);
-        axes[AXIS_CODE_PAD_RTHUMB_RIGHT] += yaw>0.f?yaw:0.f;
-        axes[AXIS_CODE_PAD_RTHUMB_LEFT] += yaw<0.f?-yaw:0.f;
-        axes[AXIS_CODE_PAD_RTHUMB_DOWN] += pitch>0.f?pitch:0.f;
-        axes[AXIS_CODE_PAD_RTHUMB_UP] += pitch<0.f?-pitch:0.f;
-    }
 }
 
 bool Running() { return touch_enabled && Visible() && !g_menuMode && g_overlayState.running; }

@@ -19,4 +19,15 @@ layout = re.search(r'g_layout\[NUM_ROLES\] = \{(.*?)\n\};', native, re.S).group(
 radii = [float(x) for x in re.findall(r'\{0\.\d+f,\s*0\.\d+f,\s*(0\.\d+)f', layout)]
 preview = re.search(r'RADII = \{([^}]+)\}', view).group(1)
 assert radii == [float(x.strip().removesuffix('f')) for x in preview.split(',')]
+options = (root / 'android/app/src/main/java/org/riftdeck/app/TouchOptions.java').read_text()
+launcher = (root / 'android/app/src/main/java/org/riftdeck/app/LauncherActivity.java').read_text()
+physical = (root / 'android/app/src/main/java/org/riftdeck/app/PhysicalBindings.java').read_text()
+assert 'CVAR(Bool, touch_swap_strafe_aim, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)' in native
+assert '+touch_swap_strafe_aim' in options
+assert 'touch.swap_strafe_aim' in launcher
+assert 'swap_strafe_aim' not in physical
+# Physical controller isolation: swap flag must only affect touch axis routing.
+for line in native.splitlines():
+    if 'swap_strafe_aim' in line.lower():
+        assert 'physical' not in line.lower(), line
 print('PASS: launcher and native touch layout contract')
