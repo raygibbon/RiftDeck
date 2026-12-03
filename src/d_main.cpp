@@ -34,12 +34,55 @@ void RiftPerfThinkerSnapshot(double &ms, int &count);
 int RiftPerfActiveBackend();
 static std::atomic<bool> riftPerfEnabled{false};
 static std::atomic<uint64_t> riftShaderNs{0}, riftShaderCount{0}, riftUploadNs{0}, riftUploadCount{0}, riftUploadBytes{0}, riftSwapNs{0}, riftPipelineNs{0}, riftPipelineCount{0}, riftTextureMissNs{0}, riftTextureMissCount{0};
+struct RiftPerfStorageStats {
+    std::atomic<uint64_t> opens{0}, open_failures{0}, open_ns{0};
+    std::atomic<uint64_t> reads{0}, read_bytes{0}, read_ns{0}, read_max_ns{0};
+    std::atomic<uint64_t> read_buckets[6]{};
+    std::atomic<uint64_t> seeks{0}, seek_ns{0}, seek_max_ns{0};
+};
+static RiftPerfStorageStats riftPerfStorage[RP_STORAGE_ASSET_COUNT][RP_STORAGE_SOURCE_COUNT];
+static std::atomic<uint64_t> riftPerfDecompressions{0}, riftPerfDecompressedBytes{0}, riftPerfDecompressionNs{0}, riftPerfDecompressionMaxNs{0};
 bool RiftPerfIsEnabled() { return riftPerfEnabled.load(std::memory_order_relaxed); }
 void RiftPerfRecordSwap(uint64_t ns) { riftSwapNs.fetch_add(ns, std::memory_order_relaxed); }
 void RiftPerfRecordPipeline(uint64_t ns) { riftPipelineNs.fetch_add(ns, std::memory_order_relaxed); riftPipelineCount.fetch_add(1, std::memory_order_relaxed); }
 void RiftPerfRecordShader(uint64_t ns) { riftShaderNs.fetch_add(ns, std::memory_order_relaxed); riftShaderCount.fetch_add(1, std::memory_order_relaxed); }
 void RiftPerfRecordTextureMiss(uint64_t ns) { riftTextureMissNs.fetch_add(ns, std::memory_order_relaxed); riftTextureMissCount.fetch_add(1, std::memory_order_relaxed); }
 void RiftPerfRecordTextureUpload(uint64_t ns, uint64_t bytes) { riftUploadNs.fetch_add(ns, std::memory_order_relaxed); riftUploadCount.fetch_add(1, std::memory_order_relaxed); riftUploadBytes.fetch_add(bytes, std::memory_order_relaxed); }
+static void RiftPerfRecordMax(std::atomic<uint64_t> &target, uint64_t value) {
+    uint64_t current = target.load(std::memory_order_relaxed);
+    while (current < value && !target.compare_exchange_weak(current, value, std::memory_order_relaxed)) {}
+}
+void RiftPerfRecordStorageOpen(int asset, int source, uint64_t ns, bool success) {
+    if (!riftPerfEnabled || asset < 0 || asset >= RP_STORAGE_ASSET_COUNT || source < 0 || source >= RP_STORAGE_SOURCE_COUNT) return;
+    auto &stats = riftPerfStorage[asset][source];
+    stats.opens.fetch_add(1, std::memory_order_relaxed);
+    if (!success) stats.open_failures.fetch_add(1, std::memory_order_relaxed);
+    stats.open_ns.fetch_add(ns, std::memory_order_relaxed);
+}
+void RiftPerfRecordStorageRead(int asset, int source, uint64_t bytes, uint64_t ns) {
+    if (!riftPerfEnabled || asset < 0 || asset >= RP_STORAGE_ASSET_COUNT || source < 0 || source >= RP_STORAGE_SOURCE_COUNT) return;
+    auto &stats = riftPerfStorage[asset][source];
+    stats.reads.fetch_add(1, std::memory_order_relaxed);
+    stats.read_bytes.fetch_add(bytes, std::memory_order_relaxed);
+    stats.read_ns.fetch_add(ns, std::memory_order_relaxed);
+    RiftPerfRecordMax(stats.read_max_ns, ns);
+    unsigned bucket = ns <= 1000 ? 0 : ns <= 10000 ? 1 : ns <= 100000 ? 2 : ns <= 1000000 ? 3 : ns <= 10000000 ? 4 : 5;
+    stats.read_buckets[bucket].fetch_add(1, std::memory_order_relaxed);
+}
+void RiftPerfRecordStorageSeek(int asset, int source, uint64_t ns) {
+    if (!riftPerfEnabled || asset < 0 || asset >= RP_STORAGE_ASSET_COUNT || source < 0 || source >= RP_STORAGE_SOURCE_COUNT) return;
+    auto &stats = riftPerfStorage[asset][source];
+    stats.seeks.fetch_add(1, std::memory_order_relaxed);
+    stats.seek_ns.fetch_add(ns, std::memory_order_relaxed);
+    RiftPerfRecordMax(stats.seek_max_ns, ns);
+}
+void RiftPerfRecordStorageDecompression(uint64_t bytes, uint64_t ns) {
+    if (!riftPerfEnabled) return;
+    riftPerfDecompressions.fetch_add(1, std::memory_order_relaxed);
+    riftPerfDecompressedBytes.fetch_add(bytes, std::memory_order_relaxed);
+    riftPerfDecompressionNs.fetch_add(ns, std::memory_order_relaxed);
+    RiftPerfRecordMax(riftPerfDecompressionMaxNs, ns);
+}
 static double riftPerfGcMs = 0, riftRenderCpuMs = 0, riftRenderWallMs = 0;
 static uint64_t riftGcBytes = 0, riftGcAllocatedBytes = 0;
 static int riftGcState = 0;
@@ -75,6 +118,42 @@ static void RiftPerfGLReport() {
     }
     char message[100]; snprintf(message, sizeof(message), "gl_slow_count %u", riftGlSlowCount.load()); RiftPerfLog(message);
 }
+static void RiftPerfStorageReset() {
+    for (auto &asset : riftPerfStorage) for (auto &stats : asset) {
+        stats.opens=0; stats.open_failures=0; stats.open_ns=0;
+        stats.reads=0; stats.read_bytes=0; stats.read_ns=0; stats.read_max_ns=0;
+        for (auto &bucket : stats.read_buckets) bucket=0;
+        stats.seeks=0; stats.seek_ns=0; stats.seek_max_ns=0;
+    }
+    riftPerfDecompressions=0; riftPerfDecompressedBytes=0;
+    riftPerfDecompressionNs=0; riftPerfDecompressionMaxNs=0;
+}
+static void RiftPerfStorageReport() {
+    static const char *assets[] = {"iwad", "mod"};
+    static const char *sources[] = {"document", "private"};
+    for (int asset=0; asset<RP_STORAGE_ASSET_COUNT; ++asset) {
+        for (int source=0; source<RP_STORAGE_SOURCE_COUNT; ++source) {
+            const auto &s = riftPerfStorage[asset][source];
+            char message[640];
+            snprintf(message, sizeof(message),
+                "storage_io asset=%s source=%s opens=%llu open_failures=%llu open_ns=%llu reads=%llu read_bytes=%llu read_ns=%llu read_max_ns=%llu read_bins=%llu,%llu,%llu,%llu,%llu,%llu seeks=%llu seek_ns=%llu seek_max_ns=%llu",
+                assets[asset], sources[source],
+                (unsigned long long)s.opens.load(), (unsigned long long)s.open_failures.load(), (unsigned long long)s.open_ns.load(),
+                (unsigned long long)s.reads.load(), (unsigned long long)s.read_bytes.load(),
+                (unsigned long long)s.read_ns.load(), (unsigned long long)s.read_max_ns.load(),
+                (unsigned long long)s.read_buckets[0].load(), (unsigned long long)s.read_buckets[1].load(),
+                (unsigned long long)s.read_buckets[2].load(), (unsigned long long)s.read_buckets[3].load(),
+                (unsigned long long)s.read_buckets[4].load(), (unsigned long long)s.read_buckets[5].load(),
+                (unsigned long long)s.seeks.load(), (unsigned long long)s.seek_ns.load(), (unsigned long long)s.seek_max_ns.load());
+            RiftPerfLog(message);
+        }
+    }
+    char message[192];
+    snprintf(message, sizeof(message), "storage_decompress method=deflate calls=%llu output_bytes=%llu elapsed_ns=%llu max_ns=%llu",
+        (unsigned long long)riftPerfDecompressions.load(), (unsigned long long)riftPerfDecompressedBytes.load(),
+        (unsigned long long)riftPerfDecompressionNs.load(), (unsigned long long)riftPerfDecompressionMaxNs.load());
+    RiftPerfLog(message);
+}
 static void RiftPerfEvent(const char *name, int levelTime) {
     char message[128];
     snprintf(message, sizeof(message), "event %s %llu %d", name,
@@ -94,6 +173,7 @@ static bool RiftPerfUpdateSession() {
     if (riftPerfEnabled) {
         riftPerfBuffer.flush();
         RiftPerfGLReport();
+        RiftPerfStorageReport();
         RiftPerfEvent("capture_stopped", (int)riftPerfSequence);
         riftPerfEnabled = false;
     }
@@ -101,6 +181,7 @@ static bool RiftPerfUpdateSession() {
     riftPerfSequence = 0;
     if (value[0] && strcmp(value, "0")) {
         RiftPerfGLReset();
+        RiftPerfStorageReset();
         // Discard work left over from the prior session before collecting again.
         riftShaderNs.exchange(0); riftShaderCount.exchange(0);
         riftPipelineNs.exchange(0); riftPipelineCount.exchange(0);

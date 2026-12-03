@@ -18,6 +18,7 @@ public final class GameActivity extends SDLActivity {
     private EngineLock engineLock;
     private String session;
     private DocumentSession documents;
+    private boolean traceStorage;
     private String documentIwad;
     private String[] documentMods;
     /** Called from the native SDL thread before it exits after a fatal error. */
@@ -29,6 +30,9 @@ public final class GameActivity extends SDLActivity {
         try { engineLock = EngineLock.acquire(getFilesDir(), 1000); }
         catch (java.io.IOException e) { throw new IllegalStateException("Cannot start engine: " + e.getMessage(), e); }
         session = getIntent().getStringExtra("session");
+        traceStorage = getIntent().getBooleanExtra("storage_trace", false);
+        if (getIntent().getBooleanExtra("benchmark_keep_screen_on", false))
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         android.util.Log.i("RiftDeck", "session=" + session + " phase=INITIALIZING pid=" + android.os.Process.myPid());
         try {
             System.loadLibrary("sndfile");
@@ -45,7 +49,7 @@ public final class GameActivity extends SDLActivity {
                 String[] names = getIntent().getStringArrayExtra("mod_names");
                 if (modUris != null && (paths == null || names == null || paths.length != modUris.length || names.length != modUris.length))
                     throw new java.io.IOException("Invalid document launch specification");
-                documents = new DocumentSession(getContentResolver(), getCacheDir());
+                documents = new DocumentSession(getContentResolver(), getCacheDir(), traceStorage, session);
                 if (iwadUri != null)
                     documentIwad = documents.open(android.net.Uri.parse(iwadUri), getIntent().getStringExtra("iwad_name"));
                 if (modUris != null) {

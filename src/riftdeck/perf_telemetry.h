@@ -90,6 +90,12 @@ void RiftPerfRecordPipeline(uint64_t elapsed_ns);
 void RiftPerfRecordSwap(uint64_t elapsed_ns);
 void RiftPerfRecordTextureUpload(uint64_t elapsed_ns, uint64_t bytes);
 void RiftPerfRecordTextureMiss(uint64_t elapsed_ns);
+enum RiftPerfStorageAsset { RP_STORAGE_IWAD, RP_STORAGE_MOD, RP_STORAGE_ASSET_COUNT };
+enum RiftPerfStorageSource { RP_STORAGE_DOCUMENT, RP_STORAGE_PRIVATE, RP_STORAGE_SOURCE_COUNT };
+void RiftPerfRecordStorageOpen(int asset, int source, uint64_t elapsed_ns, bool success);
+void RiftPerfRecordStorageRead(int asset, int source, uint64_t bytes, uint64_t elapsed_ns);
+void RiftPerfRecordStorageSeek(int asset, int source, uint64_t elapsed_ns);
+void RiftPerfRecordStorageDecompression(uint64_t bytes, uint64_t elapsed_ns);
 #endif
 
 // Opt-in GLES call timing; labels identify the statically selected call site.
