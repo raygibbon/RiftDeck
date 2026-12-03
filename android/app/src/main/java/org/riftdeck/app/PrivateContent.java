@@ -1,0 +1,99 @@
+package org.riftdeck.app;
+
+import android.content.Context;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.StatFs;
+import android.provider.OpenableColumns;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+
+/** Verified, content-addressed local copies of selected documents; never indexes them as library items. */
+final class PrivateContent {
+    static final long MIN_FREE_BYTES = 64L * 1024 * 1024;
+    interface Progress { void update(String name, long done, long total, boolean verifying); }
+
+    static File materialize(Context context, File root, Uri uri, String name, String expectedHash,
+                            Progress progress) throws IOException {
+        if (uri == null || !"content".equals(uri.getScheme())) throw new IOException("Expected a content document URI");
+        if (name == null || name.isEmpty() || name.equals(".") || name.equals("..") ||
+                name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name.indexOf('\0') >= 0)
+            throw new IOException("Invalid content name");
+        if (expectedHash == null || !expectedHash.matches("[0-9a-f]{64}"))
+            throw new IOException("Content has no verified SHA-256 fingerprint");
+        File dir = new File(new File(root, "content"), expectedHash);
+        File target = new File(dir, name);
+        if (target.isFile()) {
+            if (progress != null) progress.update(name, 0, target.length(), true);
+            if (expectedHash.equals(hash(target, name, progress))) return target;
+        }
+        long size = documentSize(context, uri);
+        if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) throw new IOException("Cannot create private content directory");
+        checkSpace(root, size);
+        File temporary = File.createTempFile("copy-", ".part", dir);
+        try {
+            MessageDigest digest = digest();
+            long bytes = 0;
+            try (InputStream input = context.getContentResolver().openInputStream(uri);
+                 FileOutputStream output = new FileOutputStream(temporary)) {
+                if (input == null) throw new IOException("Provider returned no document stream for " + name);
+                byte[] buffer = new byte[1024 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (count == 0) continue;
+                    checkSpace(root, count);
+                    output.write(buffer, 0, count);
+                    digest.update(buffer, 0, count);
+                    bytes += count;
+                    if (progress != null) progress.update(name, bytes, size, false);
+                }
+                output.getFD().sync();
+            }
+            if (bytes != size) throw new IOException("Source size changed for " + name);
+            if (!expectedHash.equals(hex(digest.digest()))) throw new IOException("Source content fingerprint changed for " + name);
+            if (!temporary.renameTo(target)) throw new IOException("Cannot finalize private copy of " + name);
+            return target;
+        } finally { if (temporary.exists()) temporary.delete(); }
+    }
+
+    static long documentSize(Context context, Uri uri) throws IOException {
+        try (Cursor cursor = context.getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int column = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (column >= 0 && !cursor.isNull(column) && cursor.getLong(column) >= 0) return cursor.getLong(column);
+            }
+        }
+        throw new IOException("Storage provider did not report a document size");
+    }
+
+    private static void checkSpace(File root, long required) throws IOException {
+        long available = new StatFs(root.getAbsolutePath()).getAvailableBytes();
+        if (required < 0 || available < required || available - required < MIN_FREE_BYTES)
+            throw new IOException("Insufficient private storage for content and 64 MiB reserve");
+    }
+    private static String hash(File file, String name, Progress progress) throws IOException {
+        MessageDigest digest = digest(); long bytes = 0;
+        try (InputStream input = new FileInputStream(file)) {
+            byte[] buffer = new byte[1024 * 1024]; int count;
+            while ((count = input.read(buffer)) != -1) {
+                digest.update(buffer, 0, count); bytes += count;
+                if (progress != null) progress.update(name, bytes, file.length(), true);
+            }
+        }
+        return hex(digest.digest());
+    }
+    private static MessageDigest digest() throws IOException {
+        try { return MessageDigest.getInstance("SHA-256"); }
+        catch (NoSuchAlgorithmException e) { throw new IOException("SHA-256 is unavailable", e); }
+    }
+    private static String hex(byte[] bytes) {
+        StringBuilder result = new StringBuilder(bytes.length * 2);
+        for (byte value : bytes) result.append(String.format(java.util.Locale.ROOT, "%02x", value & 255));
+        return result.toString();
+    }
+}

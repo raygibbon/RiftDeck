@@ -65,7 +65,23 @@ The user subsequently reported that DF01 using the runner's default provider
 mode ran poorly again, while the explicit private mode ran perfectly. This is
 strong comparative evidence for investigating the storage path, but the runs
 were not controlled enough to quantify its contribution. In normal launches,
-`DocumentSession` represents selected content by private marker paths and
-reopens the source through `ContentResolver`; private benchmark mode instead
-uses verified local copies. A safe normal-launch remedy remains to be designed
-and validated without disrupting the content catalog or inventory repair.
+`DocumentSession` represented selected content by private marker paths and
+reopened the source through `ContentResolver`; private benchmark mode instead
+used verified local copies.
+
+The normal launcher now uses the benchmark's extracted `PrivateContent` copy
+implementation for document-backed content. Copies are stored separately from
+the library under `files/launch-content/content/<sha256>/<name>`, verified
+before reuse, and copied through a temporary file with size and fingerprint
+checks and a free-space reserve. Copy failures stop launch. The original
+library identities, selection order, profiles and control arguments remain
+in use. The launcher displays copy and verification progress.
+
+On the Redmi Pad, the signed RelWithDebInfo candidate was installed using
+`adb install -r` after a private-data backup. The normal launcher started the
+animated Brutal Doom title with direct private paths for the selected WAD and
+PK3, and the on-device copies matched their expected hashes. A second normal
+launch reused those files. Host regressions and the Android private-copy
+regression passed. The user reported the normal launch felt good after a
+couple of seconds. DF03 gameplay and a controlled comparison remain to be
+validated; no claim of full Horde acceptance is made.

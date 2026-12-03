@@ -1312,9 +1312,11 @@ public final class LauncherActivity extends Activity {
         String session = UUID.randomUUID().toString();
         Log.i(TAG, "session=" + session + " phase=PREPARING content_id=" + game.hash);
         busy = true; showGames("Preparing " + game.info.name + "…"); cancel.setEnabled(false);
+        AlertDialog preparation = new AlertDialog.Builder(this).setTitle("Preparing game")
+            .setMessage("Checking selected content…").setCancelable(false).show();
         new Thread(() -> {
-            String error = null, baseUri = null;
-            ArrayList<String> modPaths = new ArrayList<>(), modUris = new ArrayList<>(), modNames = new ArrayList<>();
+            String error = null, basePath = game.wad.getAbsolutePath();
+            ArrayList<String> modPaths = new ArrayList<>();
             File profile = new File(getFilesDir(), "profiles/" + ModSelection.packProfileId(game.hash, requestedMods, packId));
             File saves = new File(profile, "saves"), config = new File(profile, "uzdoom.ini");
             try (EngineLock engineLock = EngineLock.acquire(getFilesDir(), 15000)) {
@@ -1336,8 +1338,23 @@ public final class LauncherActivity extends Activity {
                         if (!expected.equals(ManagedGames.hash(target))) throw new IOException("Engine resource checksum mismatch: " + name);
                     }
                 }
+                File privateRoot = new File(getFilesDir(), "launch-content");
+                if (!privateRoot.isDirectory() && !privateRoot.mkdirs() && !privateRoot.isDirectory())
+                    throw new IOException("Cannot create private content directory");
+                final long[] lastProgress = {0};
+                PrivateContent.Progress progress = (name, done, total, verifying) -> {
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (done != 0 && done != total && now - lastProgress[0] < 250) return;
+                    lastProgress[0] = now;
+                    String detail = (verifying ? "Verifying " : "Copying ") + name + " (" +
+                        (total > 0 ? Math.min(100, (long)(100.0 * done / total)) + "%" : done + " bytes") + ")…";
+                    runOnUiThread(() -> {
+                        if (!isDestroyed() && busy) { status.setText(detail); preparation.setMessage(detail); }
+                    });
+                };
                 if (game.uri != null) {
-                    baseUri = catalog.resolveAccessibleLocation(ContentCatalog.GAMES, game.hash, game.fingerprint);
+                    String uri = catalog.resolveAccessibleLocation(ContentCatalog.GAMES, game.hash, game.fingerprint);
+                    basePath = PrivateContent.materialize(this, privateRoot, Uri.parse(uri), game.wad.getName(), game.fingerprint, progress).getAbsolutePath();
                 } else {
                     if (game.fingerprint == null || !game.fingerprint.equals(ManagedGames.hash(game.wad)))
                         throw new IOException("Game checksum changed; rescan the inventory");
@@ -1348,26 +1365,27 @@ public final class LauncherActivity extends Activity {
                 for (String id : requestedMods) {
                     ManagedGames.Game mod = available.get(id);
                     if (mod == null) throw new IOException("A selected mod is missing; locate it in Inventory Management or update the selection");
-                    String modUri = null;
                     if (mod.uri != null) {
-                        modUri = catalog.resolveAccessibleLocation(ContentCatalog.MODS, mod.hash, mod.fingerprint);
+                        String uri = catalog.resolveAccessibleLocation(ContentCatalog.MODS, mod.hash, mod.fingerprint);
+                        modPaths.add(PrivateContent.materialize(this, privateRoot, Uri.parse(uri), mod.wad.getName(), mod.fingerprint, progress).getAbsolutePath());
                     } else if (mod.fingerprint == null || !mod.fingerprint.equals(ManagedGames.hash(mod.wad))) {
                         throw new IOException("Mod checksum changed: " + mod.wad.getName());
-                    }
-                    modPaths.add(modUri == null ? mod.wad.getAbsolutePath() : mod.wad.getName());
-                    modUris.add(modUri == null ? "" : modUri); modNames.add(mod.wad.getName());
+                    } else modPaths.add(mod.wad.getAbsolutePath());
                 }
             } catch (Exception e) { error = message(e); }
             final String problem = error;
-            final String resolvedBaseUri = baseUri;
+            final String resolvedBasePath = basePath;
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
+                preparation.dismiss();
                 busy = false; showGames(problem == null ? "Starting game…" : "Cannot prepare game: " + problem);
+                if (problem != null) new AlertDialog.Builder(this).setTitle("Cannot prepare game")
+                    .setMessage(problem).setPositiveButton("OK", null).show();
                 if (problem == null) {
                     Log.i(TAG, "session=" + session + " phase=STARTING content_id=" + game.hash);
-                    Intent intent = new Intent(this, GameActivity.class).putExtra("iwad", game.wad.getAbsolutePath())
+                    Intent intent = new Intent(this, GameActivity.class).putExtra("iwad", resolvedBasePath)
                         .putExtra("config", config.getAbsolutePath()).putExtra("saves", saves.getAbsolutePath())
-                        .putExtra("mods", modPaths.toArray(new String[0])).putExtra("mod_uris", modUris.toArray(new String[0])).putExtra("mod_names", modNames.toArray(new String[0])).putExtra("iwad_uri", resolvedBaseUri).putExtra("iwad_name", game.wad.getName()).putExtra("touch_options", touchOptions).putExtra("profile_options", profileOptions)
+                        .putExtra("mods", modPaths.toArray(new String[0])).putExtra("touch_options", touchOptions).putExtra("profile_options", profileOptions)
                         .putExtra("session", session);
                     gameStarting = true; busy = true; showGames("Game is running or starting…");
                     try { startActivityForResult(intent, RUN_GAME); }
