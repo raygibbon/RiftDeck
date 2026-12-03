@@ -17,6 +17,14 @@ import java.security.NoSuchAlgorithmException;
 final class PrivateContent {
     static final long MIN_FREE_BYTES = 64L * 1024 * 1024;
     interface Progress { void update(String name, long done, long total, boolean verifying); }
+    interface Source { Uri resolve() throws IOException; }
+
+    static File forLaunch(Context context, File root, String name, String expectedHash,
+                          Source source, Progress progress) throws IOException {
+        File local = verifiedCopy(root, name, expectedHash, progress);
+        if (local != null) return local;
+        return materialize(context, root, source.resolve(), name, expectedHash, progress);
+    }
 
     static File materialize(Context context, File root, Uri uri, String name, String expectedHash,
                             Progress progress) throws IOException {

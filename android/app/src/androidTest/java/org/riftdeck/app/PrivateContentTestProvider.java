@@ -16,11 +16,12 @@ public final class PrivateContentTestProvider extends ContentProvider {
     @Override public boolean onCreate() { return true; }
     @Override public Cursor query(Uri uri, String[] projection, String selection, String[] args, String sort) {
         MatrixCursor result = new MatrixCursor(new String[]{OpenableColumns.SIZE});
-        result.addRow(new Object[]{DATA.length});
+        long size = "/huge".equals(uri.getPath()) ? Long.MAX_VALUE : DATA.length + ("/short".equals(uri.getPath()) ? 1 : 0);
+        result.addRow(new Object[]{size});
         return result;
     }
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        if (!"/source".equals(uri.getPath())) throw new FileNotFoundException("synthetic source unavailable");
+        if (!"/source".equals(uri.getPath()) && !"/short".equals(uri.getPath())) throw new FileNotFoundException("synthetic source unavailable");
         try {
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
             new Thread(() -> {

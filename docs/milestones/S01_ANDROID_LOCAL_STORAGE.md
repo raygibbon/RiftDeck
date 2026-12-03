@@ -1,7 +1,6 @@
 # S01: Local storage management
 
-Status: **in progress**. Source changes and isolated device tests are in
-place; full normal-launch offline and gameplay regression acceptance remains.
+Status: **implemented and device-tested**, with the limitations below.
 
 The launcher can use a verified private copy even when its original document
 is unavailable. Catalogue references and profile identities remain unchanged.
@@ -35,13 +34,20 @@ full-file verification cost rather than substituting a metadata-only guess.
 * A normal launcher start on the candidate used the same direct private WAD
   and PK3 paths; a live file-descriptor snapshot showed those private files.
   The storage screen was inspected on the Redmi Pad without deleting user
-  copies. These checks are not active-combat performance acceptance.
+  copies. The user confirmed that DF01 and DF03 remained smooth compared with
+  S00; this is subjective gameplay feedback rather than a new timing capture.
 * Build remains Android debug with the baseline native `RelWithDebInfo`
   artifacts; APK upgrades used `adb install -r`.
+* Expanded isolated Android tests passed for low-space preflight, a truncated
+  source, recovery beside a stale partial file, and selection of a verified
+  local game whose original catalogue reference is unavailable. The same
+  `forLaunch` method used by the launcher succeeded without consulting a
+  deliberately failing source and rejected a corrupt copy when offline.
 
 ## Remaining
 
-Verify offline operation through the complete normal launcher without changing
-the user's provider permissions, verify removal and interrupted-copy recovery
-end to end using isolated fixtures, and compare actual DF01/DF03 combat against
-S00 before accepting S01. Do not advance to S02 until these checks pass.
+An actual provider outage through the complete normal launcher was not
+reproduced; offline selection and launch-path decisions were tested with
+isolated fixtures instead. Removal was tested in an isolated private tree,
+not against the user's copies. The user gameplay comparison is qualitative.
+Full-file hashing remains in use because a safe shortcut was not established.

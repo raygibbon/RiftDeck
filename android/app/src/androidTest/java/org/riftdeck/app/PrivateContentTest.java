@@ -29,9 +29,23 @@ public final class PrivateContentTest {
             assertEquals(hash, ManagedGames.hash(copy));
             assertTrue(PrivateContent.hasLocalCopy(root, "test.pk3", hash));
             assertEquals(copy, PrivateContent.verifiedCopy(root, "test.pk3", hash, null));
+            ContentCatalog.Entry offline = new ContentCatalog.Entry("stable-library-id", MISSING.toString(),
+                null, "test.pk3", ContentCatalog.GAMES, hash, copy.length(), 0, false);
+            ManagedGames.Game reference = LauncherActivity.localAwareReference(offline, root);
+            assertTrue(reference.available);
+            assertEquals("stable-library-id", reference.hash);
+            assertEquals(MISSING.toString(), reference.uri);
+            assertEquals(1, LibrarySelection.availableGames(java.util.Collections.singletonList(reference)).size());
+            assertEquals(copy, PrivateContent.forLaunch(context, root, "test.pk3", hash,
+                () -> { throw new IOException("Original source offline"); }, null));
             assertEquals(copy, PrivateContent.materialize(context, root, MISSING, "test.pk3", hash, null));
             try (FileOutputStream out = new FileOutputStream(copy)) { out.write(1); }
             assertNull(PrivateContent.verifiedCopy(root, "test.pk3", hash, null));
+            try {
+                PrivateContent.forLaunch(context, root, "test.pk3", hash,
+                    () -> { throw new IOException("Original source offline"); }, null);
+                fail("Corrupt local content must not launch when the source is offline");
+            } catch (IOException expected) { assertTrue(expected.getMessage().contains("offline")); }
             try {
                 PrivateContent.materialize(context, root, MISSING, "test.pk3", hash, null);
                 fail("A corrupt local copy and unavailable source must not launch");
@@ -56,6 +70,28 @@ public final class PrivateContentTest {
                 PrivateContent.materialize(context, root, SOURCE, "../bad.pk3", hash, null);
                 fail("Invalid names must fail");
             } catch (IOException expected) { /* rejected */ }
+            try {
+                PrivateContent.materialize(context, root, Uri.parse("content://org.riftdeck.app.test.privatecontent/huge"),
+                    "huge.pk3", "2222222222222222222222222222222222222222222222222222222222222222", null);
+                fail("Insufficient space must prevent materialisation");
+            } catch (IOException expected) { assertTrue(expected.getMessage().contains("storage")); }
+            String shortHash = "3333333333333333333333333333333333333333333333333333333333333333";
+            try {
+                PrivateContent.materialize(context, root, Uri.parse("content://org.riftdeck.app.test.privatecontent/short"),
+                    "short.pk3", shortHash, null);
+                fail("A truncated copy must fail");
+            } catch (IOException expected) { assertTrue(expected.getMessage().contains("size")); }
+            File shortDir = new File(new File(root, "content"), shortHash);
+            assertEquals(0, shortDir.list().length);
+            File restartRoot = new File(root, "restart");
+            File restartDir = new File(new File(restartRoot, "content"), hash);
+            assertTrue(restartDir.mkdirs());
+            File partial = new File(restartDir, "copy-interrupted.part");
+            try (FileOutputStream out = new FileOutputStream(partial)) { out.write(1); }
+            assertFalse(PrivateContent.hasLocalCopy(restartRoot, "test.pk3", hash));
+            File recovered = PrivateContent.materialize(context, restartRoot, SOURCE, "test.pk3", hash, null);
+            assertEquals(hash, ManagedGames.hash(recovered));
+            assertTrue(partial.exists());
             File sentinel = new File(root, "profile-sentinel");
             assertTrue(sentinel.createNewFile());
             boolean listed = false;

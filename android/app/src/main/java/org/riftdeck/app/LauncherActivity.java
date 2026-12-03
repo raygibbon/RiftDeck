@@ -420,10 +420,13 @@ public final class LauncherActivity extends Activity {
     private ArrayList<ManagedGames.Game> references(String category) {
         ArrayList<ManagedGames.Game> result = new ArrayList<>();
         for (ContentCatalog.Entry entry : catalog.entries(category))
-            result.add(new ManagedGames.Game(new File(entry.name), WadInfo.reference(entry.size),
-                entry.id, entry.fingerprint, entry.uri, entry.available ||
-                    PrivateContent.hasLocalCopy(new File(getFilesDir(), "launch-content"), entry.name, entry.fingerprint)));
+            result.add(localAwareReference(entry, new File(getFilesDir(), "launch-content")));
         return result;
+    }
+    static ManagedGames.Game localAwareReference(ContentCatalog.Entry entry, File root) {
+        return new ManagedGames.Game(new File(entry.name), WadInfo.reference(entry.size),
+            entry.id, entry.fingerprint, entry.uri, entry.available ||
+                PrivateContent.hasLocalCopy(root, entry.name, entry.fingerprint));
     }
     private ArrayList<ManagedGames.Game> allMods() {
         ArrayList<ManagedGames.Game> result = ManagedGames.listMods(modLibrary());
@@ -1419,11 +1422,8 @@ public final class LauncherActivity extends Activity {
                     });
                 };
                 if (game.uri != null) {
-                    File local = PrivateContent.verifiedCopy(privateRoot, game.wad.getName(), game.fingerprint, progress);
-                    if (local == null) {
-                        String uri = catalog.resolveAccessibleLocation(ContentCatalog.GAMES, game.hash, game.fingerprint);
-                        local = PrivateContent.materialize(this, privateRoot, Uri.parse(uri), game.wad.getName(), game.fingerprint, progress);
-                    }
+                    File local = PrivateContent.forLaunch(this, privateRoot, game.wad.getName(), game.fingerprint,
+                        () -> Uri.parse(catalog.resolveAccessibleLocation(ContentCatalog.GAMES, game.hash, game.fingerprint)), progress);
                     basePath = local.getAbsolutePath();
                 } else {
                     if (game.fingerprint == null || !game.fingerprint.equals(ManagedGames.hash(game.wad)))
@@ -1436,11 +1436,8 @@ public final class LauncherActivity extends Activity {
                     ManagedGames.Game mod = available.get(id);
                     if (mod == null) throw new IOException("A selected mod is missing; locate it in Inventory Management or update the selection");
                     if (mod.uri != null) {
-                        File local = PrivateContent.verifiedCopy(privateRoot, mod.wad.getName(), mod.fingerprint, progress);
-                        if (local == null) {
-                            String uri = catalog.resolveAccessibleLocation(ContentCatalog.MODS, mod.hash, mod.fingerprint);
-                            local = PrivateContent.materialize(this, privateRoot, Uri.parse(uri), mod.wad.getName(), mod.fingerprint, progress);
-                        }
+                        File local = PrivateContent.forLaunch(this, privateRoot, mod.wad.getName(), mod.fingerprint,
+                            () -> Uri.parse(catalog.resolveAccessibleLocation(ContentCatalog.MODS, mod.hash, mod.fingerprint)), progress);
                         modPaths.add(local.getAbsolutePath());
                     } else if (mod.fingerprint == null || !mod.fingerprint.equals(ManagedGames.hash(mod.wad))) {
                         throw new IOException("Mod checksum changed: " + mod.wad.getName());
