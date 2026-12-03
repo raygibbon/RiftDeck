@@ -20,7 +20,8 @@ final class ArtworkOverrides {
     };
     ArtworkOverrides(Context context) { this.context = context; }
     private File file(String kind, String hash) {
-        if (!kind.matches("game|mod") || !hash.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Invalid content identity");
+        if (!(kind.matches("game|mod") && hash.matches("[0-9a-f]{64}")) &&
+            !(kind.equals("pack") && GamePackLibrary.validId(hash))) throw new IllegalArgumentException("Invalid content identity");
         return new File(new File(context.getFilesDir(), "appearance/artwork"), kind + "-" + hash + ".png");
     }
     String name(String kind, String hash, String fallback) {
@@ -38,13 +39,19 @@ final class ArtworkOverrides {
             BitmapFactory.Options bounds = new BitmapFactory.Options(); bounds.inJustDecodeBounds = true; BitmapFactory.decodeFile(image.getPath(), bounds);
             if (bounds.outWidth < 1 || bounds.outHeight < 1 || bounds.outWidth > 4096 || bounds.outHeight > 4096) return null;
             BitmapFactory.Options options = new BitmapFactory.Options();
-            while (Math.max(bounds.outWidth, bounds.outHeight) / options.inSampleSize > 512) options.inSampleSize *= 2;
+            options.inSampleSize = ArtworkSizing.sample(bounds.outWidth, bounds.outHeight, 512);
             bitmap = BitmapFactory.decodeFile(image.getPath(), options); if (bitmap == null) return null;
             cache.put(key, bitmap);
         }
         return new BitmapDrawable(context.getResources(), bitmap);
     }
     void remove(String kind, String hash) throws IOException { File f = file(kind, hash); if (f.exists() && !f.delete()) throw new IOException("Cannot remove artwork"); cache.evictAll(); }
+    boolean copyPackArtwork(String sourceId, String destinationId) throws IOException {
+        File source = file("pack", sourceId), destination = file("pack", destinationId);
+        if (!source.isFile()) return false;
+        try (InputStream in = new java.io.FileInputStream(source)) { AtomicFiles.copy(in, destination); }
+        return true;
+    }
     void importImage(String kind, String hash, Uri uri) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (InputStream in = context.getContentResolver().openInputStream(uri)) {

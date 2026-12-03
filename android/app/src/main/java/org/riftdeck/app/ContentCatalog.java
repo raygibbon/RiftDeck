@@ -118,7 +118,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
     }
 
     ContentCatalog(Context context, String databaseName) {
-        super(context, databaseName, null, 5);
+        super(context, databaseName, null, 6);
         resolverContext = context.getApplicationContext();
         resolver = resolverContext.getContentResolver();
         this.databaseName = databaseName;
@@ -148,7 +148,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
         try {
             source = SQLiteDatabase.openDatabase(databaseFile.getPath(), null, SQLiteDatabase.OPEN_READWRITE);
             int version = source.getVersion();
-            if (version >= 5) return;
+            if (version >= 6) return;
             String prefix = databaseName.endsWith(".db") ? databaseName.substring(0, databaseName.length() - 3) : databaseName;
             backupName = prefix + ".pre-v" + version + ".db";
             File backupDirectory = new File(resolverContext.getFilesDir(), "catalogue-backups");
@@ -211,6 +211,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
         createFingerprintIndex(db);
         createFingerprintCache(db);
         createAliases(db);
+        createExclusions(db);
     }
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if (oldVersion < 2) createIndividuals(db);
@@ -241,7 +242,22 @@ final class ContentCatalog extends SQLiteOpenHelper {
         if (oldVersion < 5) {
             db.execSQL("INSERT OR IGNORE INTO aliases(alias_id,category,canonical_id) SELECT id,category,id FROM canonical");
         }
-        if (newVersion != 5) throw new IllegalStateException("Unsupported catalogue upgrade");
+        if (oldVersion < 6) createExclusions(db);
+        if (newVersion != 6) throw new IllegalStateException("Unsupported catalogue upgrade");
+    }
+    private static void createExclusions(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE inventory_exclusions (category TEXT NOT NULL, canonical_id TEXT NOT NULL, PRIMARY KEY(category,canonical_id))");
+    }
+    boolean isExcluded(String category, String id) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT 1 FROM inventory_exclusions WHERE category=? AND canonical_id=?", new String[]{category, id})) {
+            return c.moveToFirst();
+        }
+    }
+    void setExcluded(String category, String id, boolean excluded) {
+        if (!GAMES.equals(category) && !MODS.equals(category)) throw new IllegalArgumentException("Invalid category");
+        SQLiteDatabase db = getWritableDatabase();
+        if (excluded) db.execSQL("INSERT OR IGNORE INTO inventory_exclusions(category,canonical_id) VALUES(?,?)", new Object[]{category, id});
+        else db.delete("inventory_exclusions", "category=? AND canonical_id=?", new String[]{category, id});
     }
     private static void createCanonical(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE canonical (id TEXT PRIMARY KEY, category TEXT NOT NULL, authority TEXT NOT NULL, document_id TEXT NOT NULL, name TEXT NOT NULL, size INTEGER, modified INTEGER, sha256 TEXT, UNIQUE(category,authority,document_id))");

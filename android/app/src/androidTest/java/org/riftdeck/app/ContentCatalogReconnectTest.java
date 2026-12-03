@@ -7,10 +7,77 @@ import android.net.Uri;
 import androidx.test.platform.app.InstrumentationRegistry;
 import org.junit.Test;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.util.UUID;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertFalse;
 
 public final class ContentCatalogReconnectTest {
+    @Test public void exclusionSurvivesReopenAndReferenceUpdatesAndCanBeRestored() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "catalog-exclusion-" + UUID.randomUUID() + ".db";
+        File databaseFile = context.getDatabasePath(name);
+        Uri folder = Uri.parse("content://provider/tree/root");
+        ContentCatalog catalog = new ContentCatalog(context, name);
+        try {
+            catalog.addFolder(folder, ContentCatalog.GAMES);
+            SQLiteDatabase db = catalog.getWritableDatabase();
+            insertReference(db, folder.toString(), "content://provider/document/game", "game-id", "game");
+            catalog.setExcluded(ContentCatalog.GAMES, "game-id", true);
+            catalog.setExcluded(ContentCatalog.MODS, "mod-id", true);
+            catalog.close();
+            catalog = new ContentCatalog(context, name);
+            assertTrue(catalog.isExcluded(ContentCatalog.GAMES, "game-id"));
+            assertTrue(catalog.isExcluded(ContentCatalog.MODS, "mod-id"));
+            db = catalog.getWritableDatabase();
+            db.execSQL("UPDATE content SET available=0 WHERE folder_uri=?", new Object[]{folder.toString()});
+            db.execSQL("UPDATE content SET available=1 WHERE folder_uri=?", new Object[]{folder.toString()});
+            assertTrue(catalog.isExcluded(ContentCatalog.GAMES, "game-id"));
+            assertEquals("game-id", scalar(db, "SELECT canonical_id FROM content"));
+            catalog.setExcluded(ContentCatalog.GAMES, "game-id", false);
+            assertFalse(catalog.isExcluded(ContentCatalog.GAMES, "game-id"));
+            assertTrue(catalog.isExcluded(ContentCatalog.MODS, "mod-id"));
+            assertEquals(1, count(db, "content"));
+        } finally {
+            catalog.close();
+            delete(databaseFile);
+            delete(new File(databaseFile.getPath() + "-journal"));
+            delete(new File(databaseFile.getPath() + "-wal"));
+            delete(new File(databaseFile.getPath() + "-shm"));
+        }
+    }
+    @Test public void removingFolderOnlyRemovesItsReferences() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "catalog-remove-" + UUID.randomUUID() + ".db";
+        File databaseFile = context.getDatabasePath(name);
+        File original = File.createTempFile("catalog-original-", ".wad", context.getCacheDir());
+        Uri first = Uri.parse("content://provider/tree/first");
+        Uri second = Uri.parse("content://provider/tree/second");
+        ContentCatalog catalog = new ContentCatalog(context, name);
+        try {
+            try (FileOutputStream out = new FileOutputStream(original)) { out.write(42); }
+            catalog.addFolder(first, ContentCatalog.GAMES);
+            catalog.addFolder(second, ContentCatalog.MODS);
+            SQLiteDatabase db = catalog.getWritableDatabase();
+            insertReference(db, first.toString(), Uri.fromFile(original).toString(), "first-id", "first");
+            insertReference(db, second.toString(), "content://provider/document/second", "second-id", "second");
+            catalog.removeFolder(first);
+            assertEquals(1, count(db, "folders"));
+            assertEquals(second.toString(), scalar(db, "SELECT uri FROM folders"));
+            assertEquals(1, count(db, "content"));
+            assertEquals("second-id", scalar(db, "SELECT canonical_id FROM content"));
+            assertTrue(original.isFile());
+            assertEquals(1, original.length());
+        } finally {
+            catalog.close();
+            delete(databaseFile);
+            delete(new File(databaseFile.getPath() + "-journal"));
+            delete(new File(databaseFile.getPath() + "-wal"));
+            delete(new File(databaseFile.getPath() + "-shm"));
+            delete(original);
+        }
+    }
     @Test public void reconnectMergesOldReferencesAndKeepsThemUnavailableUntilRescanned() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         String databaseName = "content-catalog-reconnect-" + UUID.randomUUID() + ".db";

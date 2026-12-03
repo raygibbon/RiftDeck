@@ -35,8 +35,11 @@ public final class LauncherActivity extends Activity {
     private final ArrayList<ManagedGames.Game> games = new ArrayList<>();
     private TextView status, launchSummary;
     private String selectedId;
+    private String selectedPackId;
+    private int libraryFilter;
     private final ArrayList<android.view.View> gameCards = new ArrayList<>();
     private Button folder, rescan, files, modImport, modSelect, packButton, profileSettings, touchSettings, editLayout, physicalSettings, play, cancel;
+    private Button packActionsButton;
     private final AtomicBoolean cancelImport = new AtomicBoolean();
     private LinearLayout contentPanel, detailsPanel, gameGrid;
     private android.widget.ImageView detailsArtwork;
@@ -60,6 +63,8 @@ public final class LauncherActivity extends Activity {
         theme = new UnboundTheme(this); overrides = new ArtworkOverrides(this); catalog = new ContentCatalog(this);
         if (state != null) { pendingArtworkKind = state.getString("art_kind"); pendingArtworkHash = state.getString("art_hash"); }
         selectedId = state != null ? state.getString("selected_game") : getPreferences(MODE_PRIVATE).getString("selected_game", null);
+        selectedPackId = state != null ? state.getString("selected_pack_tile") : getPreferences(MODE_PRIVATE).getString("selected_pack_tile", null);
+        if (state != null) libraryFilter = state.getInt("library_filter", 0);
         if (state != null) {
             pendingExport = state.getString("pending_export"); currentSection = state.getInt("section", 0);
             pendingLocateCategory = state.getString("locate_category");
@@ -171,6 +176,9 @@ public final class LauncherActivity extends Activity {
         detailsArtwork = new android.widget.ImageView(this); detailsArtwork.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); detailsPanel.addView(detailsArtwork, new LinearLayout.LayoutParams(-1, 0, 1));
         launchSummary.setTextColor(android.graphics.Color.WHITE); launchSummary.setTextSize(12); detailsPanel.addView(launchSummary);
         addButton(detailsPanel, play); addButton(detailsPanel, modSelect); addButton(detailsPanel, profileSettings);
+        packActionsButton = new Button(this); packActionsButton.setText("Pack actions");
+        packActionsButton.setOnClickListener(v -> { ManagedGames.Game game = selectedGame(); if (game != null && selectedPackId != null) packActions(game, selectedPackId); });
+        addButton(detailsPanel, packActionsButton); packActionsButton.setVisibility(android.view.View.GONE);
         TextView hints = label("A SELECT    B BACK    X MODS    Y OPTIONS    LB/RB SECTIONS    D-PAD NAVIGATE", 10); hints.setBackgroundColor(0xff332b25); if (theme.appearance.get("hints_visible", true)) root.addView(hints);
         contentPanel.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (right - left > 0 && right - left != oldRight - oldLeft && currentSection == 0) showSection(currentSection);
@@ -187,6 +195,15 @@ public final class LauncherActivity extends Activity {
             for (Button b : new Button[]{folder, rescan, files}) { if (b.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup)b.getParent()).removeView(b); styleButton(b, false); actions.addView(b, new LinearLayout.LayoutParams(0, dp(44), 1)); }
             Button manageFolders = new Button(this); manageFolders.setText("Manage Folders"); manageFolders.setEnabled(!busy); manageFolders.setOnClickListener(v -> manageFolders()); addButton(panel, manageFolders);
             Button manageInventory = new Button(this); manageInventory.setText("Inventory Management"); manageInventory.setEnabled(!busy); manageInventory.setOnClickListener(v -> showSection(5)); addButton(panel, manageInventory);
+            Button savePack = new Button(this); savePack.setText("Save current selection as Game Pack");
+            savePack.setEnabled(!busy && selectedGame() != null); savePack.setOnClickListener(v -> editPackName(selectedGame(), true, true)); addButton(panel, savePack);
+            LinearLayout filters = new LinearLayout(this); panel.addView(filters);
+            String[] filterLabels = {"All games", "Base games", "Game Packs"};
+            for (int i = 0; i < filterLabels.length; i++) {
+                final int filter = i; Button button = new Button(this); button.setText(filterLabels[i]); styleButton(button, false);
+                button.setSelected(libraryFilter == i); button.setOnClickListener(v -> { libraryFilter = filter; showSection(0); });
+                filters.addView(button, new LinearLayout.LayoutParams(0, dp(44), 1));
+            }
             if (games.isEmpty()) panel.addView(label("Your library is empty. Add a games folder or file to begin.", 14));
             gameCards.clear();
             android.widget.GridLayout grid = new android.widget.GridLayout(this);
@@ -196,8 +213,10 @@ public final class LauncherActivity extends Activity {
             int available = Math.max(1, gridWidth - contentPanel.getPaddingLeft() - contentPanel.getPaddingRight());
             int columns = LauncherLayout.columns(available, cellWidth, theme.appearance.get("grid_columns", 0, 0, 5)); grid.setColumnCount(columns); panel.addView(grid);
             for (ManagedGames.Game game : games) {
+                if (!GamePackLibrary.shown(libraryFilter, false)) continue;
+                if (catalog.isExcluded(ContentCatalog.GAMES, game.hash)) continue;
                 LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(4), dp(4), dp(4), dp(4));
-                card.setFocusable(true); card.setClickable(true); card.setBackground(cardBackground()); card.setSelected(gameId(game).equals(selectedId));
+                card.setFocusable(true); card.setClickable(true); card.setBackground(cardBackground()); card.setSelected(selectedPackId == null && gameId(game).equals(selectedId));
                 android.widget.ImageView image = new android.widget.ImageView(this); image.setImageDrawable(contentArtwork("game", game, coverName(game))); image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                 int coverSize = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 150);
                 card.addView(image, new LinearLayout.LayoutParams(-1, dp(coverSize)));
@@ -207,13 +226,67 @@ public final class LauncherActivity extends Activity {
                 card.setOnClickListener(v -> { if (!busy) { selectGame(game); for (android.view.View c : gameCards) c.setSelected(c == card); } });
                 android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(coverSize + 26); cell.height = dp(coverSize + 46); cell.setMargins(dp(3), dp(3), dp(3), dp(3)); grid.addView(card, cell); gameCards.add(card);
             }
+            if (GamePackLibrary.shown(libraryFilter, true)) {
+                java.util.Map<String, ?> prefs = getPreferences(MODE_PRIVATE).getAll();
+                ArrayList<GamePackLibrary.Pack> visiblePacks = new ArrayList<>();
+                HashMap<String, TextView> packStatuses = new HashMap<>();
+                java.util.HashSet<String> knownBases = new java.util.HashSet<>();
+                for (ManagedGames.Game game : games) knownBases.add(game.hash);
+                for (ManagedGames.Game game : games) for (GamePackLibrary.Pack pack : GamePackLibrary.forBase(game.hash, prefs)) {
+                    LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(4), dp(4), dp(4), dp(4));
+                    card.setFocusable(true); card.setClickable(true); card.setBackground(cardBackground());
+                    card.setSelected(gameId(game).equals(selectedId) && pack.id.equals(selectedPackId));
+                    android.widget.ImageView image = new android.widget.ImageView(this);
+                    image.setImageDrawable(packArtwork(game, pack.id));
+                    image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                    int coverSize = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 150);
+                    card.addView(image, new LinearLayout.LayoutParams(-1, dp(coverSize)));
+                    TextView name = label(pack.name, 13); name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(name);
+                    TextView kind = label(pack.supported ? "Game Pack · " + pack.mods.size() + " mods" : "Unsupported pack version", 10); kind.setSingleLine(true); kind.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(kind);
+                    visiblePacks.add(pack); packStatuses.put(pack.base + "." + pack.id, kind);
+                    card.setContentDescription("Select Game Pack " + pack.name);
+                    card.setOnClickListener(v -> { if (!busy) { selectPack(game, pack.id); for (android.view.View c : gameCards) c.setSelected(c == card); } });
+                    card.setOnLongClickListener(v -> { if (!busy) { selectPack(game, pack.id); packActions(game, pack.id); } return true; });
+                    android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(coverSize + 26); cell.height = dp(coverSize + 62); cell.setMargins(dp(3), dp(3), dp(3), dp(3)); grid.addView(card, cell); gameCards.add(card);
+                }
+                for (String base : GamePackLibrary.baseIds(prefs)) {
+                    if (knownBases.contains(base)) continue;
+                    for (GamePackLibrary.Pack pack : GamePackLibrary.forBase(base, prefs)) {
+                        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(4), dp(4), dp(4), dp(4));
+                        card.setFocusable(true); card.setClickable(true); card.setBackground(cardBackground());
+                        android.widget.ImageView image = new android.widget.ImageView(this); android.graphics.drawable.Drawable custom = overrides.get("pack", pack.id);
+                        image.setImageDrawable(custom != null ? custom : theme.asset("fallback", "icon")); image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                        int coverSize = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 150);
+                        card.addView(image, new LinearLayout.LayoutParams(-1, dp(coverSize)));
+                        TextView name = label(pack.name, 13); name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(name);
+                        TextView warning = label("Base game unavailable", 10); warning.setSingleLine(true); warning.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(warning);
+                        card.setContentDescription("Game Pack " + pack.name + ": base game unavailable");
+                        card.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(pack.name)
+                            .setMessage("The base game is unavailable. Reconnect or locate it in Inventory Management; this pack and its saves are retained.")
+                            .setNegativeButton("Close", null).setPositiveButton("Open inventory", (dialog, which) -> showSection(5)).show());
+                        android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(coverSize + 26); cell.height = dp(coverSize + 62); cell.setMargins(dp(3), dp(3), dp(3), dp(3)); grid.addView(card, cell); gameCards.add(card);
+                    }
+                }
+                if (!visiblePacks.isEmpty()) new Thread(() -> {
+                    ArrayList<ManagedGames.Game> mods = ManagedGames.listMods(modLibrary()); mods.addAll(references(ContentCatalog.MODS));
+                    java.util.HashSet<String> availableMods = new java.util.HashSet<>();
+                    for (ManagedGames.Game mod : mods) if (mod.available) availableMods.add(modId(mod));
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || currentSection != 0 || !grid.isAttachedToWindow()) return;
+                        for (GamePackLibrary.Pack pack : visiblePacks) if (pack.supported && !GamePackLibrary.missingMods(pack, availableMods).isEmpty()) {
+                            TextView status = packStatuses.get(pack.base + "." + pack.id);
+                            if (status != null) { status.setText("Missing mod · needs attention"); status.setContentDescription("Game Pack has missing mods"); }
+                        }
+                    });
+                }, "pack-content-check").start();
+            }
         } else if (section == 1) {
             addButton(panel, modImport); Button addModFile = new Button(this); addModFile.setText("Add File"); addModFile.setEnabled(!busy); addModFile.setOnClickListener(v -> selectDocuments(SELECT_MODS)); addButton(panel, addModFile); Button chooseMods = new Button(this); chooseMods.setText("Select mods and load order"); chooseMods.setOnClickListener(v -> selectMods()); addButton(panel, chooseMods); Button reorder = new Button(this); reorder.setText("Change mod order"); reorder.setOnClickListener(v -> reorderMods()); addButton(panel, reorder);
             EditText search = new EditText(this); search.setSingleLine(true); search.setHint("Search imported mods"); search.setTextColor(android.graphics.Color.WHITE); search.setHintTextColor(0xffbdb2aa); panel.addView(search);
             LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); panel.addView(list);
             ArrayList<ManagedGames.Game> mods = new ArrayList<>();
             Runnable render = () -> { list.removeAllViews(); String query = search.getText().toString().toLowerCase(java.util.Locale.ROOT);
-                for (ManagedGames.Game mod : mods) if (mod.wad.getName().toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                for (ManagedGames.Game mod : mods) if (!catalog.isExcluded(ContentCatalog.MODS, mod.hash) && mod.wad.getName().toLowerCase(java.util.Locale.ROOT).contains(query)) {
                     LinearLayout row = new LinearLayout(this); row.setGravity(android.view.Gravity.CENTER_VERTICAL);
                     android.widget.ImageView cover = new android.widget.ImageView(this); cover.setImageDrawable(contentArtwork("mod", mod, modCoverName(mod.wad.getName()))); cover.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); row.addView(cover, new LinearLayout.LayoutParams(dp(72), dp(72)));
                     row.setFocusable(true); row.setOnLongClickListener(v -> { contentMenu("mod", mod); return true; });
@@ -226,6 +299,12 @@ public final class LauncherActivity extends Activity {
             search.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence x, int start, int count, int after) {} public void onTextChanged(CharSequence x, int start, int before, int count) { render.run(); } public void afterTextChanged(android.text.Editable x) {} });
         }
         else if (section == 2) {
+            Button baseGame = new Button(this); baseGame.setText("Choose base game"); baseGame.setEnabled(!busy && !games.isEmpty());
+            baseGame.setOnClickListener(v -> {
+                CharSequence[] names = new CharSequence[games.size()];
+                for (int i = 0; i < games.size(); i++) names[i] = overrides.name("game", games.get(i).hash, games.get(i).wad.getName());
+                new AlertDialog.Builder(this).setTitle("Choose base game").setItems(names, (dialog, which) -> { selectGame(games.get(which)); showSection(2); }).setNegativeButton("Cancel", null).show();
+            }); addButton(panel, baseGame);
             addButton(panel, packButton); Button options = new Button(this); options.setText("Configure"); options.setOnClickListener(v -> showProfileSettings()); addButton(panel, options);
             ManagedGames.Game game = selectedGame();
             if (game == null) panel.addView(label("Choose a base game to manage its packs.", 14));
@@ -236,8 +315,12 @@ public final class LauncherActivity extends Activity {
                 for (String id : packs) {
                     String packName = id.isEmpty() ? "Default" : prefs.getString("pack.name." + game.hash + "." + id, "Unnamed pack");
                     Button select = new Button(this); select.setText(packName); addButton(panel, select); select.setSelected(id.equals(currentPack(game)));
-                    select.setOnClickListener(v -> { prefs.edit().putString("pack.current." + game.hash, id).apply(); showGames("Selected pack: " + packName); showSection(2); });
+                    select.setOnClickListener(v -> { prefs.edit().putString("pack.current." + game.hash, id).putString("selected_pack_tile", id.isEmpty() ? null : id).apply(); selectedPackId = id.isEmpty() ? null : id; showGames("Selected pack: " + packName); showSection(2); });
                     select.setOnLongClickListener(v -> { managePacks(); return true; });
+                }
+                if (!currentPack(game).isEmpty()) {
+                    Button edit = new Button(this); edit.setText("Actions for selected pack");
+                    edit.setOnClickListener(v -> { selectPack(game, currentPack(game)); packActions(game, currentPack(game)); }); addButton(panel, edit);
                 }
             }
         }
@@ -277,6 +360,16 @@ public final class LauncherActivity extends Activity {
     private android.graphics.drawable.Drawable contentArtwork(String kind, ManagedGames.Game game, String fallback) {
         android.graphics.drawable.Drawable custom = overrides.get(kind, game.hash); if (custom != null) return custom;
         android.graphics.drawable.Drawable themed = artwork(fallback); return themed != null ? themed : theme.asset("fallback", "icon");
+    }
+    private android.graphics.drawable.Drawable packArtwork(ManagedGames.Game game, String id) {
+        String mode = getPreferences(MODE_PRIVATE).getString("pack.artwork." + id, "custom");
+        if (mode.startsWith("bundled:")) {
+            android.graphics.drawable.Drawable bundled = artwork(mode.substring("bundled:".length()));
+            if (bundled != null) return bundled;
+        } else if (mode.equals("custom")) {
+            android.graphics.drawable.Drawable custom = overrides.get("pack", id); if (custom != null) return custom;
+        }
+        return contentArtwork("game", game, coverName(game));
     }
     private void contentMenu(String kind, ManagedGames.Game game) {
         if (busy) return;
@@ -334,9 +427,11 @@ public final class LauncherActivity extends Activity {
     private void updateLaunchSummary() {
         if (launchSummary == null) return;
         ManagedGames.Game game = selectedGame();
-        if (game == null) { launchSummary.setText("No base game selected"); if (detailsArtwork != null) detailsArtwork.setImageDrawable(null); return; }
+        if (game == null) { launchSummary.setText("No base game selected"); if (detailsArtwork != null) detailsArtwork.setImageDrawable(null); if (packActionsButton != null) packActionsButton.setVisibility(android.view.View.GONE); return; }
+        if (selectedPackId != null && !selectedPackId.equals(currentPack(game))) selectedPackId = null;
         launchSummary.setText(overrides.name("game", game.hash, game.wad.getName()) + "\nEngine: UZDoom\nProfile: " + currentPackName(game) + "\nActive mods: " + selectedMods(game).size());
-        if (detailsArtwork != null) detailsArtwork.setImageDrawable(contentArtwork("game", game, coverName(game)));
+        if (detailsArtwork != null) detailsArtwork.setImageDrawable(selectedPackId != null ? packArtwork(game, selectedPackId) : contentArtwork("game", game, coverName(game)));
+        if (packActionsButton != null) packActionsButton.setVisibility(selectedPackId == null ? android.view.View.GONE : android.view.View.VISIBLE);
     }
     private void refresh(String text) {
         ArrayList<ManagedGames.Game> inventory = ManagedGames.list(library());
@@ -530,7 +625,7 @@ public final class LauncherActivity extends Activity {
                             showGames("Cannot reconnect folder: " + message(e));
                         }
                     } else new AlertDialog.Builder(this).setTitle("Remove folder reference?")
-                        .setMessage("Remove this folder from the library? Original files will not be deleted. Existing assignments are retained.")
+                        .setMessage("Remove this folder from the library? Original files will not be deleted. Existing assignments are retained; packs may need their content reconnected.")
                         .setNegativeButton("Cancel", null).setPositiveButton("Remove Reference", (confirm, ignored) -> {
                             catalog.removeFolder(folder.uri); refresh("Folder reference removed. Original files were retained.");
                         }).show();
@@ -569,12 +664,14 @@ public final class LauncherActivity extends Activity {
         rescanAll.setEnabled(!busy); rescanAll.setOnClickListener(v -> scanFolders(catalog.folders())); addButton(panel, rescanAll);
         Button folders = new Button(this); folders.setText("Manage Folders");
         folders.setEnabled(!busy); folders.setOnClickListener(v -> manageFolders()); addButton(panel, folders);
+        Button excluded = new Button(this); excluded.setText("Restore Excluded Content");
+        excluded.setEnabled(!busy); excluded.setOnClickListener(v -> showExcludedContent()); addButton(panel, excluded);
         Button repair = new Button(this); repair.setText("Repair Inventory");
         repair.setEnabled(!busy); repair.setOnClickListener(v -> scanFolders(catalog.folders())); addButton(panel, repair);
         Button removeMissing = new Button(this); removeMissing.setText("Remove Missing References");
         removeMissing.setEnabled(!busy); removeMissing.setOnClickListener(v ->
             new AlertDialog.Builder(this).setTitle("Remove missing references?")
-                .setMessage("Only unavailable catalogue references will be removed. Original files will never be deleted.")
+                .setMessage("Only unavailable catalogue references will be removed. Original files will never be deleted. Packs that reference them may need content reconnected.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d, w) -> {
                     int removed = catalog.removeMissingReferences();
                     refresh("Removed " + removed + " missing reference(s). Original files were retained.");
@@ -586,6 +683,7 @@ public final class LauncherActivity extends Activity {
         entries.addAll(catalog.entries(ContentCatalog.MODS));
         if (entries.isEmpty()) panel.addView(label("No document references are registered.", 14));
         for (ContentCatalog.Entry entry : entries) {
+            if (catalog.isExcluded(entry.category, entry.id)) continue;
             String state = entry.available ? "Available" : "Unavailable — missing or permission revoked";
             TextView row = label((ContentCatalog.GAMES.equals(entry.category) ? "Game · " : "Mod · ") +
                 entry.name + "\n" + state + " · " + catalog.locations(entry.category, entry.id).size() + " location(s)", 13);
@@ -596,7 +694,7 @@ public final class LauncherActivity extends Activity {
     }
 
     private void manageEntry(ContentCatalog.Entry entry) {
-        String[] actions = {"View content locations", "Locate Missing File", "Remove Inventory Entry"};
+        String[] actions = {"View content locations", "Locate Missing File", "Delete from Inventory"};
         new AlertDialog.Builder(this).setTitle(entry.name).setItems(actions, (dialog, action) -> {
             if (action == 0) {
                 ArrayList<String> locations = catalog.locations(entry.category, entry.id);
@@ -611,14 +709,35 @@ public final class LauncherActivity extends Activity {
                 try { startActivityForResult(intent, SELECT_LOCATE); }
                 catch (Exception e) { pendingLocateCategory = null; pendingLocateId = null; showGames("Cannot locate file: " + message(e)); }
             } else {
-                new AlertDialog.Builder(this).setTitle("Remove inventory entry?")
-                    .setMessage("Remove its document references only? Original files will not be deleted.")
-                    .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d, w) -> {
-                        catalog.removeEntry(entry.category, entry.id);
-                        refresh("Inventory references removed. Original files were retained.");
+                int packReferences = GamePackLibrary.referenceCount(getPreferences(MODE_PRIVATE).getAll(), entry.id, ContentCatalog.GAMES.equals(entry.category));
+                new AlertDialog.Builder(this).setTitle("Delete from Inventory?")
+                    .setMessage("Hide this entry from the inventory? The original file and its references will be retained. You can restore it later." +
+                        (packReferences > 0 ? " " + packReferences + " Game Pack(s) reference this content and remain available." : ""))
+                    .setNegativeButton("Cancel", null).setPositiveButton("Delete", (d, w) -> {
+                        catalog.setExcluded(entry.category, entry.id, true);
+                        refresh("Entry excluded. Original files and references were retained.");
                     }).show();
             }
         }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void showExcludedContent() {
+        ArrayList<ContentCatalog.Entry> excluded = new ArrayList<>();
+        for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS})
+            for (ContentCatalog.Entry entry : catalog.entries(category))
+                if (catalog.isExcluded(category, entry.id)) excluded.add(entry);
+        if (excluded.isEmpty()) { showGames("No excluded content."); return; }
+        CharSequence[] labels = new CharSequence[excluded.size()];
+        for (int i = 0; i < excluded.size(); i++) {
+            ContentCatalog.Entry entry = excluded.get(i);
+            labels[i] = (ContentCatalog.GAMES.equals(entry.category) ? "Game · " : "Mod · ") + entry.name;
+        }
+        new AlertDialog.Builder(this).setTitle("Restore Excluded Content")
+            .setItems(labels, (dialog, which) -> {
+                ContentCatalog.Entry entry = excluded.get(which);
+                catalog.setExcluded(entry.category, entry.id, false);
+                refresh("Entry restored.");
+            }).setNegativeButton("Close", null).show();
     }
 
     private void scanFolders(ArrayList<Uri> folders) {
@@ -911,7 +1030,9 @@ public final class LauncherActivity extends Activity {
             .setNegativeButton("Cancel", null).show();
     }
     private String[] touchArguments(ManagedGames.Game game) {
-        android.content.SharedPreferences prefs = activeControllerProfile(game);
+        android.content.SharedPreferences prefs = getSharedPreferences(assignedControllerProfileName(game, "gameplay"), MODE_PRIVATE);
+        android.content.SharedPreferences menuPrefs = getSharedPreferences(assignedControllerProfileName(game, "menu"), MODE_PRIVATE);
+        android.content.SharedPreferences physicalPrefs = getSharedPreferences(assignedControllerProfileName(game, "physical"), MODE_PRIVATE);
         ArrayList<String> args = new ArrayList<>();
         java.util.Collections.addAll(args,
             TouchOptions.arguments(prefs.getInt("touch.opacity", 35), prefs.getInt("touch.size", 100),
@@ -921,8 +1042,8 @@ public final class LauncherActivity extends Activity {
                 prefs.getBoolean("touch.floating", false), prefs.getInt("touch.aim_vertical", 100), prefs.getBoolean("touch.invert_vertical", false),
                 prefs.getInt("touch.aim_start", 45), prefs.getBoolean("touch.swap_strafe_aim", false)));
         java.util.Collections.addAll(args, loadTouchLayout(prefs).arguments());
-        java.util.Collections.addAll(args, loadMenuLayout(prefs).menuArguments());
-        java.util.Collections.addAll(args, PhysicalBindings.read(prefs.getAll()).arguments());
+        java.util.Collections.addAll(args, loadMenuLayout(menuPrefs).menuArguments());
+        java.util.Collections.addAll(args, PhysicalBindings.read(physicalPrefs.getAll()).arguments());
         args.add("+touch_aim_scheme"); args.add(Integer.toString(Math.max(0,Math.min(1,prefs.getInt("touch.aim_scheme",prefs.getBoolean("touch.configured",false) || prefs.getBoolean("layout.configured",false) ? 1 : 0)))));
         args.add("+touch_skin"); args.add(Integer.toString(Math.max(0, Math.min(1, prefs.getInt("touch.skin", prefs.getBoolean("touch.configured", false) ? 0 : 1)))));
         args.add("+touch_debug"); args.add(prefs.getBoolean("touch.debug", false) ? "true" : "false");
@@ -930,8 +1051,105 @@ public final class LauncherActivity extends Activity {
     }
     private static String gameId(ManagedGames.Game game) { return game.hash; }
     private void selectGame(ManagedGames.Game game) {
-        selectedId = gameId(game); getPreferences(MODE_PRIVATE).edit().putString("selected_game", selectedId).apply();
+        selectedPackId = null; selectedId = gameId(game); getPreferences(MODE_PRIVATE).edit().putString("selected_game", selectedId).remove("selected_pack_tile").apply();
         play.setEnabled(!busy && game.available && !game.info.needsBase); updateLaunchSummary();
+    }
+    private void selectPack(ManagedGames.Game game, String id) {
+        if (!GamePackLibrary.validId(id) || !ModSelection.decode(getPreferences(MODE_PRIVATE).getString("pack.ids." + game.hash, "")).contains(id)) return;
+        selectedId = gameId(game); selectedPackId = id;
+        getPreferences(MODE_PRIVATE).edit().putString("selected_game", selectedId).putString("selected_pack_tile", id).putString("pack.current." + game.hash, id).apply();
+        showGames("Selected Game Pack: " + currentPackName(game));
+    }
+    private void packActions(ManagedGames.Game game, String id) {
+        if (busy || !id.equals(currentPack(game))) return;
+        new AlertDialog.Builder(this).setTitle(currentPackName(game))
+            .setItems(new String[]{"Play", "Edit mods", "Change mod order", "Configure", "Rename", "Duplicate", "Change artwork", "Remove custom artwork", "Delete pack", "Edit description", "Controller assignments"}, (dialog, action) -> {
+                if (action == 0) startSelectedGame();
+                else if (action == 1) selectMods();
+                else if (action == 2) reorderMods();
+                else if (action == 3) showProfileSettings();
+                else if (action == 4) editPackName(game, false);
+                else if (action == 5) editPackName(game, true);
+                else if (action == 6) choosePackArtwork(id);
+                else if (action == 7) {
+                    try { overrides.remove("pack", id); updateLaunchSummary(); showSection(0); }
+                    catch (IOException e) { showGames(message(e)); }
+                } else if (action == 8) deletePack(game, id);
+                else if (action == 9) editPackDescription(game, id);
+                else choosePackControllerAssignments(game, id);
+            }).setNegativeButton("Cancel", null).show();
+    }
+    private void choosePackControllerAssignments(ManagedGames.Game game, String id) {
+        String[] names = {"Gameplay touch", "Menu touch", "Physical controller"};
+        String[] keys = {"gameplay", "menu", "physical"};
+        new AlertDialog.Builder(this).setTitle("Controller assignments").setItems(names, (dialog, component) -> {
+            String key = "pack.controller." + keys[component] + "." + game.hash + "." + id;
+            String[] scopes = {"Inherit existing defaults", "Global profile", "Game profile", "This pack's profile"};
+            new AlertDialog.Builder(this).setTitle(names[component]).setItems(scopes, (pick, choice) -> {
+                if ((choice == 2 && !controllerProfile(game, "").getBoolean("profile.active", false)) ||
+                    (choice == 3 && !controllerProfile(game, id).getBoolean("profile.active", false))) {
+                    showGames("Create that controller profile in Configure first."); return;
+                }
+                android.content.SharedPreferences.Editor edit = getPreferences(MODE_PRIVATE).edit();
+                if (choice == 0) edit.remove(key); else edit.putString(key, new String[]{"", "global", "game", "pack"}[choice]);
+                edit.putLong("pack.modified." + game.hash + "." + id, System.currentTimeMillis()).apply();
+                showGames(names[component] + ": " + scopes[choice]);
+            }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton("Cancel", null).show();
+    }
+    private void editPackDescription(ManagedGames.Game game, String id) {
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        String key = "pack.description." + game.hash + "." + id;
+        EditText input = new EditText(this); input.setMinLines(2); input.setMaxLines(5); input.setText(prefs.getString(key, ""));
+        new AlertDialog.Builder(this).setTitle("Game Pack description").setView(input).setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", (dialog, which) -> {
+                String value = input.getText().toString().trim();
+                if (value.length() > 500) { showGames("Description must be at most 500 characters."); return; }
+                prefs.edit().putString(key, value).putLong("pack.modified." + game.hash + "." + id, System.currentTimeMillis()).apply();
+                updateLaunchSummary();
+            }).show();
+    }
+    private void choosePackArtwork(String id) {
+        new AlertDialog.Builder(this).setTitle("Game Pack artwork")
+            .setItems(new String[]{"Import image", "Choose bundled game artwork", "Use default artwork"}, (dialog, which) -> {
+                if (which == 0) {
+                    pendingArtworkKind = "pack"; pendingArtworkHash = id;
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+                    try { startActivityForResult(intent, SELECT_ARTWORK); }
+                    catch (Exception e) { pendingArtworkKind = null; pendingArtworkHash = null; showGames("Cannot open image picker: " + message(e)); }
+                } else if (which == 1) {
+                    CharSequence[] names = new CharSequence[games.size()];
+                    for (int i = 0; i < games.size(); i++) names[i] = games.get(i).wad.getName();
+                    new AlertDialog.Builder(this).setTitle("Bundled game artwork").setItems(names, (pick, index) -> {
+                        getPreferences(MODE_PRIVATE).edit().putString("pack.artwork." + id, "bundled:" + coverName(games.get(index))).apply();
+                        updateLaunchSummary(); showSection(currentSection);
+                    }).setNegativeButton("Cancel", null).show();
+                } else {
+                    getPreferences(MODE_PRIVATE).edit().putString("pack.artwork." + id, "default").apply();
+                    updateLaunchSummary(); showSection(currentSection);
+                }
+            }).setNegativeButton("Cancel", null).show();
+    }
+    private void deletePack(ManagedGames.Game game, String id) {
+        if (!GamePackLibrary.validId(id) || !id.equals(currentPack(game))) return;
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        new AlertDialog.Builder(this).setTitle("Delete pack?").setMessage("Delete " + currentPackName(game) + "? Shared files and saves will be retained.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Delete", (confirm, ignored) -> {
+                ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.remove(id);
+                String key = "options." + game.hash + "." + id;
+                prefs.edit().putString("pack.ids." + game.hash, ModSelection.encode(ids))
+                    .remove("pack.name." + game.hash + "." + id).remove("mods." + game.hash + "." + id)
+                    .remove("pack.version." + game.hash + "." + id).remove("pack.created." + game.hash + "." + id)
+                    .remove("pack.description." + game.hash + "." + id)
+                    .remove("pack.controller.gameplay." + game.hash + "." + id)
+                    .remove("pack.controller.menu." + game.hash + "." + id)
+                    .remove("pack.controller.physical." + game.hash + "." + id)
+                    .remove("pack.modified." + game.hash + "." + id).remove("pack.last_played." + game.hash + "." + id)
+                    .remove("pack.artwork." + id)
+                    .remove(key + ".configured").remove(key + ".master").remove(key + ".effects")
+                    .remove(key + ".music").remove(key + ".fps").remove("pack.current." + game.hash).remove("selected_pack_tile").apply();
+                selectedPackId = null; showGames("Pack removed. Shared files and existing saves were retained."); showSection(currentSection);
+            }).show();
     }
     private ManagedGames.Game selectedGame() {
         for (ManagedGames.Game game : games) if (gameId(game).equals(selectedId)) return game;
@@ -940,10 +1158,11 @@ public final class LauncherActivity extends Activity {
     private android.graphics.drawable.Drawable cardBackground() { return theme.cardBackground(); }
     private String currentPack(ManagedGames.Game game) {
         android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
-        String id = prefs.getString("pack.current." + game.hash, "");
-        if (id == null || !id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}") ||
-            !ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")).contains(id)) return "";
-        return id;
+        try {
+            String id = prefs.getString("pack.current." + game.hash, "");
+            if (!GamePackLibrary.validId(id) || !ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")).contains(id)) return "";
+            return id;
+        } catch (ClassCastException e) { return ""; }
     }
     private String currentPackName(ManagedGames.Game game) {
         String id = currentPack(game);
@@ -962,6 +1181,20 @@ public final class LauncherActivity extends Activity {
         android.content.SharedPreferences gameProfile = controllerProfile(game, "");
         int scope = ControllerProfiles.resolve(packProfile != null,
             packProfile != null && packProfile.getBoolean("profile.active", false), gameProfile.getBoolean("profile.active", false));
+        return scope == ControllerProfiles.PACK ? "controller." + game.hash + "." + pack :
+            scope == ControllerProfiles.GAME ? "controller." + game.hash : getLocalClassName();
+    }
+    private String assignedControllerProfileName(ManagedGames.Game game, String component) {
+        String pack = currentPack(game);
+        if (pack.isEmpty()) return activeControllerProfileName(game);
+        android.content.SharedPreferences gameProfile = controllerProfile(game, ""), packProfile = controllerProfile(game, pack);
+        boolean gameActive = gameProfile.getBoolean("profile.active", false), packActive = packProfile.getBoolean("profile.active", false);
+        int inherited = ControllerProfiles.resolve(true, packActive, gameActive);
+        String assignment;
+        try { assignment = getPreferences(MODE_PRIVATE).getString("pack.controller." + component + "." + game.hash + "." + pack, ""); }
+        catch (ClassCastException e) { throw new IllegalStateException("The assigned " + component + " controller profile is invalid."); }
+        int scope = ControllerProfiles.resolveAssignment(assignment, inherited, gameActive, packActive);
+        if (scope < 0) throw new IllegalStateException("The assigned " + component + " controller profile is unavailable. Choose an existing profile in pack actions.");
         return scope == ControllerProfiles.PACK ? "controller." + game.hash + "." + pack :
             scope == ControllerProfiles.GAME ? "controller." + game.hash : getLocalClassName();
     }
@@ -1196,7 +1429,9 @@ public final class LauncherActivity extends Activity {
                     CharSequence[] names = new CharSequence[ids.size() + 1]; names[0] = "Default";
                     for (int i = 0; i < ids.size(); i++) names[i + 1] = prefs.getString("pack.name." + game.hash + "." + ids.get(i), "Unnamed pack");
                     new AlertDialog.Builder(this).setTitle("Choose pack").setItems(names, (pick, which) -> {
-                        prefs.edit().putString("pack.current." + game.hash, which == 0 ? "" : ids.get(which - 1)).apply();
+                        String selectedPack = which == 0 ? "" : ids.get(which - 1);
+                        prefs.edit().putString("pack.current." + game.hash, selectedPack).putString("selected_pack_tile", selectedPack.isEmpty() ? null : selectedPack).apply();
+                        selectedPackId = selectedPack.isEmpty() ? null : selectedPack;
                         showGames("Selected pack: " + names[which]);
                     }).setNegativeButton("Cancel", null).show();
                 } else if (action == 1) {
@@ -1211,23 +1446,18 @@ public final class LauncherActivity extends Activity {
                             ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.add(id);
                             prefs.edit().putString("pack.ids." + game.hash, ModSelection.encode(ids))
                                 .putString("pack.name." + game.hash + "." + id, name)
-                                .putString("pack.current." + game.hash, id).apply();
+                                .putInt("pack.version." + game.hash + "." + id, 1)
+                                .putString("pack.current." + game.hash, id)
+                                .putString("selected_pack_tile", id)
+                                .putLong("pack.created." + game.hash + "." + id, System.currentTimeMillis())
+                                .putLong("pack.modified." + game.hash + "." + id, System.currentTimeMillis()).apply();
+                            selectedPackId = id;
                             showGames("Created pack: " + name + ". Select its mods to continue.");
                         }).setNegativeButton("Cancel", null).show();
                 } else if (action == 2) {
                     String id = currentPack(game);
                     if (id.isEmpty()) { showGames("The default pack cannot be deleted."); return; }
-                    String name = currentPackName(game);
-                    new AlertDialog.Builder(this).setTitle("Delete pack?").setMessage("Delete " + name + "? Shared files and saves will be retained.")
-                        .setNegativeButton("Cancel", null).setPositiveButton("Delete", (confirm, ignored) -> {
-                            ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.remove(id);
-                            String key = "options." + game.hash + "." + id;
-                            prefs.edit().putString("pack.ids." + game.hash, ModSelection.encode(ids))
-                                .remove("pack.name." + game.hash + "." + id).remove("mods." + game.hash + "." + id)
-                                .remove(key + ".configured").remove(key + ".master").remove(key + ".effects")
-                                .remove(key + ".music").remove(key + ".fps").remove("pack.current." + game.hash).apply();
-                            showGames("Pack removed. Shared files and existing saves were retained.");
-                        }).show();
+                    deletePack(game, id);
                 } else if (action == 3) {
                     Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                     try { startActivityForResult(intent, IMPORT_PACK); }
@@ -1256,29 +1486,66 @@ public final class LauncherActivity extends Activity {
             }).setNegativeButton("Cancel", null).show();
     }
     private void editPackName(ManagedGames.Game game, boolean duplicate) {
+        editPackName(game, duplicate, false);
+    }
+    private void editPackName(ManagedGames.Game game, boolean duplicate, boolean saveSelection) {
+        if (game == null) return;
         android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE); String original = currentPack(game);
         if (!duplicate && original.isEmpty()) { showGames("The default pack cannot be renamed."); return; }
         String sourceOptions = profileOptionsKey(game); String sourceMods = prefs.getString(modPreference(game), "");
-        EditText input = new EditText(this); input.setSingleLine(true); input.setText(currentPackName(game) + (duplicate ? " copy" : ""));
-        new AlertDialog.Builder(this).setTitle(duplicate ? "Duplicate pack" : "Rename pack").setView(input).setNegativeButton("Cancel", null)
-            .setPositiveButton(duplicate ? "Duplicate" : "Rename", (dialog, ignored) -> {
+        EditText input = new EditText(this); input.setSingleLine(true);
+        input.setText(saveSelection && original.isEmpty() ? game.wad.getName() + " pack" : currentPackName(game) + (duplicate ? " copy" : ""));
+        new AlertDialog.Builder(this).setTitle(saveSelection ? "Save as Game Pack" : duplicate ? "Duplicate pack" : "Rename pack").setView(input).setNegativeButton("Cancel", null)
+            .setPositiveButton(saveSelection ? "Save" : duplicate ? "Duplicate" : "Rename", (dialog, ignored) -> {
                 String name = input.getText().toString().trim();
                 if (name.isEmpty() || name.length() > 80 || name.chars().anyMatch(Character::isISOControl)) { showGames("Pack name must be 1–80 characters without control characters."); return; }
                 String id = duplicate ? UUID.randomUUID().toString() : original;
-                android.content.SharedPreferences.Editor edit = prefs.edit().putString("pack.name." + game.hash + "." + id, name);
+                if (duplicate) {
+                    try { copyEngineConfigForNewPack(game, original, ModSelection.decode(sourceMods), id); }
+                    catch (IOException e) { showGames("Cannot create pack configuration: " + message(e)); return; }
+                }
+                long now = System.currentTimeMillis();
+                android.content.SharedPreferences.Editor edit = prefs.edit().putString("pack.name." + game.hash + "." + id, name)
+                    .putLong("pack.modified." + game.hash + "." + id, now);
                 if (duplicate) {
                     ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.add(id);
                     String destination = "options." + game.hash + "." + id;
                     edit.putString("pack.ids." + game.hash, ModSelection.encode(ids)).putString("pack.current." + game.hash, id)
+                        .putInt("pack.version." + game.hash + "." + id, 1)
+                        .putString("pack.description." + game.hash + "." + id, original.isEmpty() ? "" : prefs.getString("pack.description." + game.hash + "." + original, ""))
+                        .putLong("pack.created." + game.hash + "." + id, now)
                         .putString("mods." + game.hash + "." + id, sourceMods)
                         .putBoolean(destination + ".configured", prefs.getBoolean(sourceOptions + ".configured", false))
                         .putInt(destination + ".master", prefs.getInt(sourceOptions + ".master", 50))
                         .putInt(destination + ".effects", prefs.getInt(sourceOptions + ".effects", 100))
                         .putInt(destination + ".music", prefs.getInt(sourceOptions + ".music", 100))
                         .putInt(destination + ".fps", prefs.getInt(sourceOptions + ".fps", 0));
+                    if (!original.isEmpty()) edit.putString("pack.artwork." + id, prefs.getString("pack.artwork." + original, "custom"));
+                    if (!original.isEmpty()) for (String component : new String[]{"gameplay", "menu", "physical"}) {
+                        String assignment = prefs.getString("pack.controller." + component + "." + game.hash + "." + original, "");
+                        if (!assignment.isEmpty()) edit.putString("pack.controller." + component + "." + game.hash + "." + id, assignment);
+                    }
+                    if (!original.isEmpty() && controllerProfile(game, original).getBoolean("profile.active", false))
+                        copyControllerProfile(controllerProfile(game, original), controllerProfile(game, id));
                 }
-                edit.apply(); showGames((duplicate ? "Copied mods, audio and frame cap; engine settings and saves remain separate: " : "Renamed pack: ") + name);
+                edit.putString("selected_pack_tile", id).apply(); selectedPackId = id;
+                showGames((duplicate ? "Copied mods, audio and frame cap; engine settings and saves remain separate: " : "Renamed pack: ") + name);
+                if (currentSection == 0 || currentSection == 2) showSection(currentSection);
+                if (duplicate && !original.isEmpty()) new Thread(() -> {
+                    String error = null;
+                    try { overrides.copyPackArtwork(original, id); } catch (IOException e) { error = message(e); }
+                    String problem = error; runOnUiThread(() -> {
+                        if (!isDestroyed() && id.equals(selectedPackId)) {
+                            if (problem != null) showGames("Pack copied; cannot copy its artwork: " + problem);
+                            updateLaunchSummary(); if (currentSection == 0) showSection(0);
+                        }
+                    });
+                }, "pack-artwork-copy").start();
             }).show();
+    }
+    private void copyEngineConfigForNewPack(ManagedGames.Game game, String sourcePack, ArrayList<String> mods, String newPack) throws IOException {
+        PackConfigSeed.copy(new File(getFilesDir(), "profiles"), ModSelection.packProfileId(game.hash, mods, sourcePack),
+            ModSelection.packProfileId(game.hash, mods, newPack));
     }
     private void importManifest(Uri uri) {
         busy = true; showGames("Reading pack manifest…"); cancel.setEnabled(false);
@@ -1308,6 +1575,7 @@ public final class LauncherActivity extends Activity {
                 ArrayList<String> packs = ModSelection.decode(prefs.getString("pack.ids." + result.base, "")); packs.add(id);
                 prefs.edit().putString("pack.ids." + result.base, ModSelection.encode(packs))
                     .putString("pack.name." + result.base + "." + id, result.name)
+                    .putInt("pack.version." + result.base + "." + id, 1)
                     .putString("pack.current." + result.base, id)
                     .putString("mods." + result.base + "." + id, ModSelection.encode(ids)).apply();
                 refresh("Imported pack: " + result.name);
@@ -1330,30 +1598,68 @@ public final class LauncherActivity extends Activity {
     }
     private static String modId(ManagedGames.Game mod) { return mod.hash + "/" + mod.wad.getName(); }
     private ArrayList<String> selectedMods(ManagedGames.Game game) {
-        return ModSelection.decode(getPreferences(MODE_PRIVATE).getString(modPreference(game), ""));
+        try { return ModSelection.decode(getPreferences(MODE_PRIVATE).getString(modPreference(game), "")); }
+        catch (ClassCastException e) { return new ArrayList<>(); }
+    }
+    private void saveModSelection(ManagedGames.Game game, ArrayList<String> chosen) {
+        android.content.SharedPreferences.Editor edit = getPreferences(MODE_PRIVATE).edit();
+        if (chosen.isEmpty()) edit.remove(modPreference(game)); else edit.putString(modPreference(game), ModSelection.encode(chosen));
+        String id = currentPack(game);
+        if (!id.isEmpty()) edit.putInt("pack.version." + game.hash + "." + id, 1)
+            .putLong("pack.modified." + game.hash + "." + id, System.currentTimeMillis());
+        edit.apply();
     }
     private void selectMods() {
         ManagedGames.Game game = selectedGame();
         if (busy || game == null) return;
+        warnPackSaveCompatibility(game, this::selectModsUnchecked);
+    }
+    private void warnPackSaveCompatibility(ManagedGames.Game game, Runnable action) {
+        String pack = currentPack(game);
+        if (pack.isEmpty()) { action.run(); return; }
+        File saves = new File(new File(getFilesDir(), "profiles/" + ModSelection.packProfileId(game.hash, selectedMods(game), pack)), "saves");
+        String[] files = saves.list();
+        if (files == null || files.length == 0) { action.run(); return; }
+        new AlertDialog.Builder(this).setTitle("Existing pack saves")
+            .setMessage("Changing the mod selection or load order may make this pack's existing saves incompatible. The saves will be kept.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Continue", (dialog, which) -> action.run()).show();
+    }
+    private void selectModsUnchecked() {
+        ManagedGames.Game game = selectedGame();
+        if (busy || game == null) return;
         ArrayList<ManagedGames.Game> available = allMods();
         ArrayList<String> chosen = selectedMods(game);
-        CharSequence[] labels = new CharSequence[available.size()]; boolean[] checked = new boolean[available.size()];
-        for (int i = 0; i < available.size(); i++) {
-            ManagedGames.Game mod = available.get(i); int order = chosen.indexOf(modId(mod));
-            labels[i] = (order >= 0 ? (order + 1) + ". " : "") + mod.wad.getName(); checked[i] = order >= 0;
+        ArrayList<String> candidateIds = new ArrayList<>();
+        ArrayList<CharSequence> candidateLabels = new ArrayList<>();
+        java.util.HashSet<String> availableIds = new java.util.HashSet<>();
+        for (ManagedGames.Game mod : available) availableIds.add(modId(mod));
+        for (String id : chosen) if (!availableIds.contains(id)) {
+            int slash = id.indexOf('/'); candidateIds.add(id);
+            candidateLabels.add((chosen.indexOf(id) + 1) + ". " + (slash < 0 ? id : id.substring(slash + 1)) + " (unavailable)");
         }
+        for (ManagedGames.Game mod : available) {
+            String id = modId(mod); int order = chosen.indexOf(id); candidateIds.add(id);
+            candidateLabels.add((order >= 0 ? (order + 1) + ". " : "") + mod.wad.getName());
+        }
+        CharSequence[] labels = candidateLabels.toArray(new CharSequence[0]); boolean[] checked = new boolean[labels.length];
+        for (int i = 0; i < checked.length; i++) checked[i] = chosen.contains(candidateIds.get(i));
         new AlertDialog.Builder(this).setTitle("Mods for " + currentPackName(game) + " (patches apply last)")
             .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> {
-                ModSelection.set(chosen, modId(available.get(which)), isChecked);
+                ModSelection.set(chosen, candidateIds.get(which), isChecked);
             }).setPositiveButton("Save", (dialog, which) -> {
-                getPreferences(MODE_PRIVATE).edit().putString(modPreference(game), ModSelection.encode(chosen)).apply();
+                saveModSelection(game, chosen);
                 showGames("Saved " + chosen.size() + " selected mod(s) in load order.");
             }).setNeutralButton("Clear all", (dialog, which) -> {
-                getPreferences(MODE_PRIVATE).edit().remove(modPreference(game)).apply();
+                saveModSelection(game, new ArrayList<>());
                 showGames("Cleared selected mods.");
             }).setNegativeButton("Cancel", null).show();
     }
     private void reorderMods() {
+        ManagedGames.Game game = selectedGame();
+        if (busy || game == null) return;
+        warnPackSaveCompatibility(game, this::reorderModsUnchecked);
+    }
+    private void reorderModsUnchecked() {
         ManagedGames.Game game = selectedGame();
         if (busy || game == null) return;
         ArrayList<String> chosen = selectedMods(game);
@@ -1368,10 +1674,10 @@ public final class LauncherActivity extends Activity {
                 int target = index + (direction == 0 ? -1 : 1);
                 if (target >= 0 && target < chosen.size()) {
                     ModSelection.move(chosen, index, target);
-                    getPreferences(MODE_PRIVATE).edit().putString(modPreference(game), ModSelection.encode(chosen)).apply();
+                    saveModSelection(game, chosen);
                     showGames("Saved mod load order.");
                 }
-                reorderMods();
+                reorderModsUnchecked();
             }).setNegativeButton("Cancel", null).show();
         }).setNegativeButton("Done", null).show();
     }
@@ -1382,10 +1688,31 @@ public final class LauncherActivity extends Activity {
             showGames("This WAD appears to be a mod and needs a base game. Import it as a mod and select a base game.");
             return;
         }
-        ArrayList<String> requestedMods = selectedMods(game);
+        java.util.Map<String, ?> launchPrefs = getPreferences(MODE_PRIVATE).getAll();
+        Object active = launchPrefs.get("pack.current." + game.hash);
+        Object ids = launchPrefs.get("pack.ids." + game.hash);
+        if (!GamePackLibrary.validSelection(active, ids)) {
+            showGames("The selected Game Pack record is invalid or unavailable; its data has been retained and the game was not started.");
+            return;
+        }
         String packId = currentPack(game);
-        String[] touchOptions = touchArguments(game);
-        String touchProfileName = activeControllerProfileName(game);
+        Object storedMods = launchPrefs.get(modPreference(game));
+        if (!GamePackLibrary.validMods(storedMods)) {
+            showGames("The saved mod selection is invalid; it has been retained and the game was not started.");
+            return;
+        }
+        ArrayList<String> requestedMods = selectedMods(game);
+        if (!packId.isEmpty() && !GamePackLibrary.supportedVersion(launchPrefs.get("pack.version." + game.hash + "." + packId))) {
+            showGames("This Game Pack uses an unsupported or invalid version; its data has been retained.");
+            return;
+        }
+        String[] touchOptions; String touchProfileName, menuProfileName, physicalProfileName;
+        try {
+            touchOptions = touchArguments(game);
+            touchProfileName = assignedControllerProfileName(game, "gameplay");
+            menuProfileName = assignedControllerProfileName(game, "menu");
+            physicalProfileName = assignedControllerProfileName(game, "physical");
+        } catch (IllegalStateException e) { showGames(message(e)); return; }
         String[] profileOptions = profileArguments(game);
         String session = UUID.randomUUID().toString();
         Log.i(TAG, "session=" + session + " phase=PREPARING content_id=" + game.hash);
@@ -1443,7 +1770,11 @@ public final class LauncherActivity extends Activity {
                 for (ManagedGames.Game mod : allMods()) available.put(modId(mod), mod);
                 for (String id : requestedMods) {
                     ManagedGames.Game mod = available.get(id);
-                    if (mod == null) throw new IOException("A selected mod is missing; locate it in Inventory Management or update the selection");
+                    if (mod == null) {
+                        int slash = id.indexOf('/');
+                        String name = slash < 0 ? id : id.substring(slash + 1);
+                        throw new IOException("Required mod is unavailable: " + name + ". Locate it in Inventory Management or update this pack's selection.");
+                    }
                     if (mod.uri != null) {
                         File local = PrivateContent.forLaunch(this, privateRoot, mod.wad.getName(), mod.fingerprint,
                             () -> Uri.parse(catalog.resolveAccessibleLocation(ContentCatalog.MODS, mod.hash, mod.fingerprint)), progress);
@@ -1463,10 +1794,15 @@ public final class LauncherActivity extends Activity {
                     .setMessage(problem).setPositiveButton("OK", null).show();
                 if (problem == null) {
                     Log.i(TAG, "session=" + session + " phase=STARTING content_id=" + game.hash);
+                    Log.i(TAG, "session=" + session + " pack_id=" + (packId.isEmpty() ? "manual" : packId) +
+                        " iwad=" + resolvedBasePath + " ordered_mods=" + modPaths + " gameplay_profile=" + touchProfileName +
+                        " menu_profile=" + menuProfileName + " physical_profile=" + physicalProfileName +
+                        " saves=" + saves.getAbsolutePath() + " profile_options=" + java.util.Arrays.toString(profileOptions));
                     Intent intent = new Intent(this, GameActivity.class).putExtra("iwad", resolvedBasePath)
                         .putExtra("config", config.getAbsolutePath()).putExtra("saves", saves.getAbsolutePath())
                         .putExtra("mods", modPaths.toArray(new String[0])).putExtra("touch_options", touchOptions).putExtra("profile_options", profileOptions)
-                        .putExtra("session", session).putExtra("touch_profile_name", touchProfileName);
+                        .putExtra("session", session).putExtra("touch_profile_name", touchProfileName)
+                        .putExtra("launched_pack_id", packId).putExtra("launched_pack_base", game.hash);
                     gameStarting = true; busy = true; showGames("Game is running or starting…");
                     try { startActivityForResult(intent, RUN_GAME); }
                     catch (RuntimeException e) { gameStarting = false; busy = false; showGames("Cannot start game: " + message(e)); }
@@ -1483,6 +1819,7 @@ public final class LauncherActivity extends Activity {
         out.putString("reconnect_uri", pendingReconnectUri);
         out.putBoolean("game_starting", gameStarting);
         out.putString("selected_game", selectedId);
+        out.putString("selected_pack_tile", selectedPackId); out.putInt("library_filter", libraryFilter);
         out.putString("art_kind", pendingArtworkKind); out.putString("art_hash", pendingArtworkHash);
         out.putInt("section", currentSection);
     }
@@ -1498,13 +1835,20 @@ public final class LauncherActivity extends Activity {
             if (result == RESULT_OK && data != null && data.getData() != null && kind != null && hash != null) {
                 Uri uri = data.getData(); busy = true; showGames("Importing artwork…");
                 new Thread(() -> { String error = null; try { overrides.importImage(kind, hash, uri); } catch (Exception e) { error = message(e); }
-                    String problem = error; runOnUiThread(() -> { if (!isDestroyed()) { busy = false; showGames(problem == null ? "Artwork saved." : "Cannot import artwork: " + problem); showSection(currentSection); } });
+                    String problem = error; runOnUiThread(() -> { if (!isDestroyed()) { if (problem == null && "pack".equals(kind)) getPreferences(MODE_PRIVATE).edit().putString("pack.artwork." + hash, "custom").apply(); busy = false; showGames(problem == null ? "Artwork saved." : "Cannot import artwork: " + problem); showSection(currentSection); } });
                 }, "artwork-import").start();
             }
             return;
         }
         if (request == RUN_GAME) {
             gameStarting = false; busy = false;
+            String playedPack = data == null ? null : data.getStringExtra("launched_pack_id");
+            String playedBase = data == null ? null : data.getStringExtra("launched_pack_base");
+            long started = data == null ? 0 : data.getLongExtra("pack_start_ms", 0);
+            if (result == RESULT_OK && GamePackLibrary.validId(playedPack) && playedBase != null && playedBase.matches("[0-9a-f]{64}") &&
+                started > 0 && started <= System.currentTimeMillis() &&
+                ModSelection.decode(getPreferences(MODE_PRIVATE).getString("pack.ids." + playedBase, "")).contains(playedPack))
+                getPreferences(MODE_PRIVATE).edit().putLong("pack.last_played." + playedBase + "." + playedPack, started).apply();
             // The engine runs in another process. Refresh this process's cached
             // SharedPreferences after the player explicitly saves touch settings.
             String touchProfile = data == null ? null : data.getStringExtra("touch_profile_name");

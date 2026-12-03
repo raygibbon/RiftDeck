@@ -7,4 +7,12 @@ final class ControllerProfiles {
         if (hasPack && packActive) return PACK;
         return gameActive ? GAME : GLOBAL;
     }
+    /** An empty assignment inherits existing precedence; unavailable assignments fail closed. */
+    static int resolveAssignment(String assignment, int inherited, boolean gameActive, boolean packActive) {
+        if (assignment == null || assignment.isEmpty()) return inherited;
+        if (assignment.equals("global")) return GLOBAL;
+        if (assignment.equals("game")) return gameActive ? GAME : -1;
+        if (assignment.equals("pack")) return packActive ? PACK : -1;
+        return -1;
+    }
 }
