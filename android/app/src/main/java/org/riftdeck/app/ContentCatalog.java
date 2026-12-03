@@ -25,7 +25,7 @@ import java.security.NoSuchAlgorithmException;
 /** Persistent SAF references. No document bytes are read or copied during a scan. */
 final class ContentCatalog extends SQLiteOpenHelper {
     interface Progress { void update(int directories, int files); }
-    static final String GAMES = "games", MODS = "mods";
+    static final String GAMES = "games", MODS = "mods", UNCLASSIFIED = "unclassified";
     static final class Folder {
         final Uri uri; final String category; final int count; final boolean available;
         Folder(Uri uri, String category, int count, boolean available) { this.uri = uri; this.category = category; this.count = count; this.available = available; }
@@ -61,7 +61,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
     }
     /** One logical document per category, preferring an available tree grant. */
     ArrayList<Entry> entries(String category) {
-        if (!GAMES.equals(category) && !MODS.equals(category)) throw new IllegalArgumentException("Invalid category");
+        if (!GAMES.equals(category) && !MODS.equals(category) && !UNCLASSIFIED.equals(category)) throw new IllegalArgumentException("Invalid category");
         LinkedHashMap<String, Entry> result = new LinkedHashMap<>();
         try (Cursor c = getReadableDatabase().rawQuery(
             "SELECT c.canonical_id,c.document_uri,c.folder_uri,k.name,k.size,k.modified,k.sha256,c.available,f.available " +
@@ -118,7 +118,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
     }
 
     ContentCatalog(Context context, String databaseName) {
-        super(context, databaseName, null, 6);
+        super(context, databaseName, null, 7);
         resolverContext = context.getApplicationContext();
         resolver = resolverContext.getContentResolver();
         this.databaseName = databaseName;
@@ -148,7 +148,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
         try {
             source = SQLiteDatabase.openDatabase(databaseFile.getPath(), null, SQLiteDatabase.OPEN_READWRITE);
             int version = source.getVersion();
-            if (version >= 6) return;
+            if (version >= 7) return;
             String prefix = databaseName.endsWith(".db") ? databaseName.substring(0, databaseName.length() - 3) : databaseName;
             backupName = prefix + ".pre-v" + version + ".db";
             File backupDirectory = new File(resolverContext.getFilesDir(), "catalogue-backups");
@@ -212,6 +212,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
         createFingerprintCache(db);
         createAliases(db);
         createExclusions(db);
+        createClassifications(db);
     }
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if (oldVersion < 2) createIndividuals(db);
@@ -243,7 +244,32 @@ final class ContentCatalog extends SQLiteOpenHelper {
             db.execSQL("INSERT OR IGNORE INTO aliases(alias_id,category,canonical_id) SELECT id,category,id FROM canonical");
         }
         if (oldVersion < 6) createExclusions(db);
-        if (newVersion != 6) throw new IllegalStateException("Unsupported catalogue upgrade");
+        if (oldVersion < 7) createClassifications(db);
+        if (newVersion != 7) throw new IllegalStateException("Unsupported catalogue upgrade");
+    }
+    private static void createClassifications(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE inventory_classifications (canonical_id TEXT PRIMARY KEY, category TEXT NOT NULL)");
+    }
+    String classification(String id, String fallback) {
+        String value = scalar(getReadableDatabase(), "SELECT category FROM inventory_classifications WHERE canonical_id=?", new String[]{id});
+        if (value == null) value = scalar(getReadableDatabase(), "SELECT category FROM canonical WHERE id=?", new String[]{id});
+        return value == null ? fallback : value;
+    }
+    void classify(java.util.List<String> ids, String category) {
+        if (!GAMES.equals(category) && !MODS.equals(category) && !UNCLASSIFIED.equals(category)) throw new IllegalArgumentException("Invalid category");
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (String id : ids) {
+                db.execSQL("INSERT OR REPLACE INTO inventory_classifications(canonical_id,category) VALUES(?,?)", new Object[]{id, category});
+                db.execSQL("INSERT OR REPLACE INTO inventory_classifications(canonical_id,category) " +
+                    "SELECT id,? FROM canonical WHERE sha256=COALESCE((SELECT sha256 FROM canonical WHERE id=?),?)",
+                    new Object[]{category, id, id});
+                String fingerprint = scalar(db, "SELECT sha256 FROM canonical WHERE id=?", new String[]{id});
+                if (fingerprint != null) db.execSQL("INSERT OR REPLACE INTO inventory_classifications(canonical_id,category) VALUES(?,?)", new Object[]{fingerprint, category});
+            }
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
     }
     private static void createExclusions(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE inventory_exclusions (category TEXT NOT NULL, canonical_id TEXT NOT NULL, PRIMARY KEY(category,canonical_id))");
@@ -260,7 +286,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
             "COALESCE((SELECT sha256 FROM canonical WHERE id=?),?)", new Object[]{id, id});
     }
     void setExcluded(String category, String id, boolean excluded) {
-        if (!GAMES.equals(category) && !MODS.equals(category)) throw new IllegalArgumentException("Invalid category");
+        if (!GAMES.equals(category) && !MODS.equals(category) && !UNCLASSIFIED.equals(category)) throw new IllegalArgumentException("Invalid category");
         SQLiteDatabase db = getWritableDatabase();
         if (excluded) db.execSQL("INSERT OR IGNORE INTO inventory_exclusions(category,canonical_id) VALUES(?,?)", new Object[]{category, id});
         else restoreExcluded(db, id);
@@ -272,7 +298,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
         try {
             for (int i = 0; i < ids.size(); i++) {
                 String category = categories.get(i), id = ids.get(i);
-                if (!GAMES.equals(category) && !MODS.equals(category)) throw new IllegalArgumentException("Invalid category");
+                if (!GAMES.equals(category) && !MODS.equals(category) && !UNCLASSIFIED.equals(category)) throw new IllegalArgumentException("Invalid category");
                 if (excluded) db.execSQL("INSERT OR IGNORE INTO inventory_exclusions(category,canonical_id) VALUES(?,?)", new Object[]{category, id});
                 else restoreExcluded(db, id);
             }
@@ -301,8 +327,8 @@ final class ContentCatalog extends SQLiteOpenHelper {
         String legacyId = identity(category, authority, documentId);
         String id = null;
         if (fingerprint != null) {
-            try (Cursor c = db.rawQuery("SELECT id FROM canonical WHERE category=? AND sha256=? ORDER BY id LIMIT 1",
-                new String[]{category, fingerprint})) {
+            try (Cursor c = db.rawQuery("SELECT id FROM canonical WHERE sha256=? ORDER BY id LIMIT 1",
+                new String[]{fingerprint})) {
                 if (c.moveToFirst()) id = c.getString(0);
             }
         }
@@ -341,7 +367,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
 
     String addFile(Uri uri, String category, String name, long size, long modified,
                    String expectedCanonicalId, CancellationSignal cancel) throws IOException {
-        if ((!GAMES.equals(category) && !MODS.equals(category)) || !supports(name, category)) throw new IOException("Unsupported content filename");
+        if ((!GAMES.equals(category) && !MODS.equals(category) && !UNCLASSIFIED.equals(category)) || !supports(name, category)) throw new IOException("Unsupported content filename");
         if (!DocumentsContract.isDocumentUri(resolverContext, uri)) throw new IOException("Selected item is not a document");
         String id;
         try { id = DocumentsContract.getDocumentId(uri); }
@@ -349,8 +375,8 @@ final class ContentCatalog extends SQLiteOpenHelper {
         String fingerprint = fingerprint(uri, category, size, modified, cancel, null, 0, 0);
         SQLiteDatabase db = getWritableDatabase();
         if (expectedCanonicalId != null) {
-            try (Cursor c = db.rawQuery("SELECT sha256 FROM canonical WHERE category=? AND id=?",
-                new String[]{category, expectedCanonicalId})) {
+            try (Cursor c = db.rawQuery("SELECT sha256 FROM canonical WHERE id=?",
+                new String[]{expectedCanonicalId})) {
                 if (!c.moveToFirst() || c.isNull(0) || !fingerprint.equals(c.getString(0)))
                     throw new IOException("Selected content does not match the missing entry. The existing reference was kept.");
             }
@@ -368,10 +394,10 @@ final class ContentCatalog extends SQLiteOpenHelper {
         if (name == null) return false;
         String n = name.toLowerCase(Locale.ROOT);
         return n.endsWith(".wad") || n.endsWith(".iwad") || n.endsWith(".pk3") || n.endsWith(".ipk3") ||
-            (MODS.equals(category) && (n.endsWith(".deh") || n.endsWith(".bex")));
+            (MODS.equals(category) || UNCLASSIFIED.equals(category)) && (n.endsWith(".deh") || n.endsWith(".bex"));
     }
     void addFolder(Uri tree, String category) {
-        if (!GAMES.equals(category) && !MODS.equals(category)) throw new IllegalArgumentException("Invalid category");
+        if (!GAMES.equals(category) && !MODS.equals(category) && !UNCLASSIFIED.equals(category)) throw new IllegalArgumentException("Invalid category");
         SQLiteDatabase db = getWritableDatabase();
         // A tree has one explicit category; do not silently recategorize existing assignments.
         db.execSQL("INSERT OR IGNORE INTO folders(uri,category) VALUES (?,?)", new Object[]{tree.toString(), category});
@@ -381,7 +407,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
     }
 
     void reconnectFolder(Uri oldTree, Uri newTree, String category) {
-        if (!GAMES.equals(category) && !MODS.equals(category)) throw new IllegalArgumentException("Invalid category");
+        if (!GAMES.equals(category) && !MODS.equals(category) && !UNCLASSIFIED.equals(category)) throw new IllegalArgumentException("Invalid category");
         String oldUri = oldTree.toString(), newUri = newTree.toString();
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
@@ -462,7 +488,15 @@ final class ContentCatalog extends SQLiteOpenHelper {
                             c.isNull(3) ? -1 : c.getLong(3), c.isNull(4) ? -1 : c.getLong(4),
                             cancel, progress, directories, files);
                         String matchingId = canonicalForFingerprint(db, category, fingerprint);
-                        String canonicalId = upsertCanonical(db, uri, id, category, name, size, modified, fingerprint);
+                        String canonicalId;
+                        if (previousId != null && (previousFingerprint == null || fingerprint.equals(previousFingerprint))) {
+                            canonicalId = previousId;
+                            if (previousFingerprint == null) db.execSQL("UPDATE OR IGNORE canonical SET sha256=? WHERE id=?", new Object[]{fingerprint, previousId});
+                        } else {
+                            canonicalId = upsertCanonical(db, uri, id, category, name, size, modified, fingerprint);
+                            if (previousId == null && matchingId == null)
+                                db.execSQL("INSERT OR IGNORE INTO inventory_classifications(canonical_id,category) VALUES(?,?)", new Object[]{canonicalId, UNCLASSIFIED});
+                        }
                         db.execSQL("INSERT OR IGNORE INTO content(folder_uri,document_uri,document_id,name,size,modified,canonical_id,available) VALUES(?,?,?,?,?,?,?,1)",
                             new Object[]{folder, uri, id, name, size, modified, canonicalId});
                         db.execSQL("UPDATE content SET document_id=?,name=?,size=?,modified=?,canonical_id=?,available=1 WHERE folder_uri=? AND document_uri=?",
@@ -527,8 +561,8 @@ final class ContentCatalog extends SQLiteOpenHelper {
     }
 
     private static String canonicalForFingerprint(SQLiteDatabase db, String category, String fingerprint) {
-        return scalar(db, "SELECT id FROM canonical WHERE category=? AND sha256=? ORDER BY id LIMIT 1",
-            new String[]{category, fingerprint});
+        return scalar(db, "SELECT id FROM canonical WHERE sha256=? ORDER BY id LIMIT 1",
+            new String[]{fingerprint});
     }
 
     private boolean hasUnavailableReference(SQLiteDatabase db, String category, String canonicalId) {
@@ -603,10 +637,10 @@ final class ContentCatalog extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         try (Cursor c = db.rawQuery(
             "SELECT c.document_uri,c.available,f.available FROM content c JOIN folders f ON f.uri=c.folder_uri " +
-            "WHERE f.category=? AND c.canonical_id=? UNION ALL " +
-            "SELECT i.uri,i.available,1 FROM individual i WHERE i.category=? AND i.canonical_id=? " +
+            "WHERE c.canonical_id=? UNION ALL " +
+            "SELECT i.uri,i.available,1 FROM individual i WHERE i.canonical_id=? " +
             "ORDER BY 2 DESC,3 DESC,1",
-            new String[]{category, canonicalId, category, canonicalId})) {
+            new String[]{canonicalId, canonicalId})) {
             while (c.moveToNext()) result.add(c.getString(0));
         }
         return result;

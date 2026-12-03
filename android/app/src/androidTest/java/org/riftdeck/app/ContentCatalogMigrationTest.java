@@ -23,7 +23,7 @@ public final class ContentCatalogMigrationTest {
         ContentCatalog catalog = new ContentCatalog(context, databaseName);
         try {
             SQLiteDatabase migrated = catalog.getReadableDatabase();
-            assertEquals(6, migrated.getVersion());
+            assertEquals(7, migrated.getVersion());
             assertEquals(1, count(migrated, "folders"));
             assertEquals(1, count(migrated, "content"));
             assertEquals(1, count(migrated, "individual"));

@@ -15,6 +15,31 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertFalse;
 
 public final class ContentCatalogReconnectTest {
+    @Test public void classificationPersistsAndDoesNotReplaceCanonicalIdentity() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "catalog-classification-" + UUID.randomUUID() + ".db";
+        File databaseFile = context.getDatabasePath(name);
+        ContentCatalog catalog = new ContentCatalog(context, name);
+        try {
+            SQLiteDatabase db = catalog.getWritableDatabase();
+            db.execSQL("INSERT INTO canonical(id,category,authority,document_id,name) VALUES('old-id','games','provider','doc','game.wad')");
+            assertEquals(ContentCatalog.GAMES, catalog.classification("old-id", ContentCatalog.UNCLASSIFIED));
+            catalog.classify(Arrays.asList("old-id", "other-id"), ContentCatalog.MODS);
+            catalog.close();
+            catalog = new ContentCatalog(context, name);
+            assertEquals(ContentCatalog.MODS, catalog.classification("old-id", ContentCatalog.GAMES));
+            assertEquals(ContentCatalog.MODS, catalog.classification("other-id", ContentCatalog.UNCLASSIFIED));
+            assertEquals("old-id", scalar(catalog.getReadableDatabase(), "SELECT id FROM canonical"));
+            catalog.classify(Arrays.asList("old-id"), ContentCatalog.UNCLASSIFIED);
+            assertEquals(ContentCatalog.UNCLASSIFIED, catalog.classification("old-id", ContentCatalog.GAMES));
+        } finally {
+            catalog.close();
+            delete(databaseFile);
+            delete(new File(databaseFile.getPath() + "-journal"));
+            delete(new File(databaseFile.getPath() + "-wal"));
+            delete(new File(databaseFile.getPath() + "-shm"));
+        }
+    }
     @Test public void exclusionAndRestoreCoverHistoricalDuplicateIdentities() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         String name = "catalog-duplicates-" + UUID.randomUUID() + ".db";
