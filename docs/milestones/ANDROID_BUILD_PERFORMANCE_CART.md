@@ -19,11 +19,63 @@ preserved.
 | B04 | Use incremental CMake/Ninja builds, safe parallelism, and profile-specific caches. | Implemented and exercised with Ninja, ccache, memory-aware jobs, and profile-separated engine directories |
 | B05 | Make generated Java, assets, JNI libraries, stripping, and Gradle packaging dependency-aware. | Incremental source/library/resource staging implemented; unchanged Gradle package verified |
 | B06 | Extend CART's generic external-CMake orchestration and preserve SDL3 projects. | Not started |
-| B07 | Detect and repair relocated caches and symlinks; report/prune cache safely. | Relocation retry and libvpx dependency repair implemented; inspection/pruning matrix pending |
+| B07 | Detect and repair relocated caches and symlinks; report/prune cache safely. | Relocation retry, libvpx dependency repair, locked inspection, dry-run and bounded explicit pruning implemented; host tests pass |
 | B08 | Report decisions, rebuild reasons, identities, errors, and stage timings. | Stage timings and selected cache hit/miss reasons implemented; full diagnostics pending |
 | B09 | Verify equivalent gameplay performance for default and explicit RelWithDebInfo. | Not tested; launcher smoke test only |
 | B10 | Add the full build-isolation, cache, corruption, relocation, lock, and CART compatibility matrix. | Host regression suite passes; full acceptance matrix pending |
 | B11 | Measure before/after time, cache-hit rate, and disk usage against acceptance goals. | Warm incremental timings recorded; clean-build comparison and acceptance thresholds pending |
+
+## Verification update (2026-12-03)
+
+- The complete default `tools/riftdeck/build-android.sh` pipeline passed with
+  Ninja, ccache and memory-aware parallelism: dependencies/engine/APK stages
+  reported **6/64/2 s**, **72.46 s** total. The second explicit
+  `RIFTDECK_NATIVE_PROFILE=RelWithDebInfo` run reported **4/5/1 s**,
+  **10.01 s** total, with Ninja reporting no engine work. Both resolve to
+  `RelWithDebInfo`, `-O2 -g -DNDEBUG`; engine SHA-256 was
+  `b5b006fe68f82e744cb6e4ec6908b0ef868a73f9ac0bffa434cfbef8f487cb78`
+  and APK SHA-256 was
+  `d96f427dfc63824831b46f637c09e06275d25c0ec8c25682c2b9a3c5a4edd47e`.
+- APK signature, ARM64 ELF dependencies, required exports/resources, and
+  staged-engine source marker passed `verify-android-apk.py`. The installed
+  package was inspected read-only: its packaged `libmain.so` SHA-256,
+  `8ef0198b5a5d0cca94a92b05a88b4480bef8166673d4a0dc82d46d1d72380598`,
+  matches the current candidate. The installed and candidate APK signing
+  certificate SHA-256 is
+  `12064a4600f435a7421e6381a7748b95bcb9ead2bb5f07b352b1a1ebc24822a8`.
+  No install or app-data operation was needed.
+- `sh tools/riftdeck/test-host.sh` passed. The full build log shows unchanged
+  snapshots for the pinned dependencies, a libvpx output-cache hit, and
+  no-work Ninja builds for mpg123 and other dependencies on the explicit-profile
+  repeat. `du -sb build/riftdeck-deps` measured **8,083,397,127 bytes**. The
+  locked pruning dry run identified **6,308,018,745 bytes** in retired
+  generated snapshots; no cache entries were deleted. A clean-from-empty
+  baseline remains unmeasured.
+- A controlled removable-card/provider versus private-file pair completed with
+  identical WAD/PK3 hashes, empty configuration, GLES2, 800x1340 display, and
+  MAP01. Both 56-second native captures were complete, ordered, and
+  stop-acknowledged. The matched first 25 seconds after observed level entry
+  averaged **88.34 FPS (provider)** and **88.11 FPS (private)**; slowest-1%
+  rates were **23.83** and **23.98 FPS**, respectively. Provider/private
+  p99 frame times were **19.63/24.13 ms**. Thus private files did not remove
+  gameplay frame stalls or improve the measured in-level frame rates.
+- Native cumulative I/O showed provider versus private read time of
+  **1.52/0.061 s for the WAD** and **6.20/0.370 s for the PK3**. Engine-start
+  to level-entry time was **19.33 s** provider and **9.19 s** private. This
+  supports a removable-storage launch/read-latency cost, but does not show
+  that provider I/O causes the in-game frame-time stalls. Do not add a
+  persistent content cache based on this pair. Perfetto recorded 229 Binder
+  transactions in each direction between the engine and the external-storage
+  process in A, with 62 game-attributed provider Binder-thread wakeups; B had
+  no such transactions. Most provider-thread wakeups in A came from unrelated
+  system/media processes. Trace Processor results and limitations are recorded
+  in `ANDROID_RUNTIME_PERFORMANCE.md`; FUSE wait time remains unmeasured.
+- B07 now has locked, read-only cache inspection and dry-run pruning of only
+  recognized `.previous-*` generated snapshots; deletion requires explicit
+  `--prune --apply`. The focused host test covers stale/current entries,
+  symlinks, outside-root sentinels, and an active build lock.
+  Run `python3 tools/riftdeck/cache-maintenance.py --prune` to inspect candidates;
+  pass `--apply` only when their removal is intended.
 
 ## Follow-up verification (2026-12-03)
 

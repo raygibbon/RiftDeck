@@ -1,14 +1,17 @@
 # Android runtime performance investigation
 
-Status: **instrumented capture validated on Freedoom; user-workload investigation in progress**. A previous real
-session did not contain native frames or phase markers. The user has since
-observed that several minutes on the in-engine main menu improve both menu
-responsiveness and subsequent gameplay without entering a level. This makes a
-five-minute stationary menu session the first benchmark, followed by a matched
-cold-versus-warm gameplay benchmark. The root cause remains unknown. The PSS
-increase and CPU-frequency changes in the previous capture are observations,
-not proof of a cause. The previous collector selected the first sensor's
-`mStatus`, not necessarily the aggregate thermal status; the new collector reads
+Status: **instrumented capture validated on Freedoom and the removable-card
+DOOM2.WAD/mod launch path; user-workload investigation remains in progress**.
+A previous real session did not contain native frames or phase markers. The
+user reports that several minutes on the in-engine main menu improve menu
+responsiveness and subsequent gameplay. The five-minute menu comparison so far
+used isolated Freedoom, not the user's full workload; a matched cold-versus-warm
+gameplay comparison with that workload remains outstanding. The removable
+storage A/B below identifies a launch/read-latency cost but does not explain the
+measured in-game frame rates. The root cause remains unknown. The PSS increase
+and CPU-frequency changes in the previous capture are observations, not proof
+of a cause. The previous collector selected the first sensor's `mStatus`, not
+necessarily the aggregate thermal status; the new collector reads
 `Thermal Status:` and leaves it unavailable if that field is absent.
 
 ## Existing instrumentation
@@ -205,3 +208,55 @@ short recording and the collector rejected it for a missing stop acknowledgement
 as intended. A full stop acknowledgement in an already-running engine was also
 observed in the earlier 432-frame live-session test. The app was left running
 after the process transition and no package was restored or uninstalled.
+
+## Removable microSD provider A/B (2026-12-03)
+
+The current library records `DOOM2.WAD` and `brutal22test6.pk3` through
+`com.android.externalstorage.documents`, volume `3533-3831` (the removable
+microSD). The A run used those provider-backed document references; B used
+fully materialized, hash-verified copies in app-private storage. Both used the
+same empty test configuration, GLES2, 800x1340 output, and MAP01. Each run
+started a fresh engine process. Page-cache state was not cleared or independently
+verified, so these results do not represent a guaranteed cold-media test.
+The benchmark used its cache-only config and save directories; it did not
+change the library, user profiles, saves, mappings, or original content.
+
+Both native captures lasted about 56 seconds and passed sequence, ordering, and
+stop-acknowledgement checks. In the matched first 25 seconds after observed
+level entry:
+
+| Metric | A: document provider | B: private files |
+| --- | ---: | ---: |
+| Mean FPS | 88.34 | 88.11 |
+| Slowest-1% FPS | 23.83 | 23.98 |
+| p99 frame time | 19.63 ms | 24.13 ms |
+| BSP worker-wait slow samples | 3 (max 159.8 ms) | 0 |
+
+These are single short runs; the near-identical mean and 1% low do not confirm
+that provider I/O causes ongoing gameplay frame stalls. The differing p99 and
+small worker-wait sample count are not sufficient to establish causality.
+
+Native cumulative read time was **1.52 s vs 0.061 s** for the WAD and **6.20 s
+vs 0.370 s** for the mod (A vs B). Engine-start to level-entry time was **19.33
+s vs 9.19 s**. This confirms a substantial storage-path cost during resource
+loading, not a steady-state FPS improvement. No persistent resource cache or
+runtime/GPU optimization was added.
+
+The paired 75-second Perfetto traces were queried with the pinned local
+Trace Processor. A recorded **229 Binder transactions in each direction**
+between the engine and `com.android.externalstorage`; mean transaction-to-
+receive time was **0.119 ms** engine-to-provider and **0.136 ms** provider-to-
+engine (maxima **0.768 ms** and **3.483 ms**). The scheduler trace recorded 62
+wakeups of the provider Binder worker attributable to the game engine. B had
+no transactions to or from the provider and no game-attributed provider
+wakeups; its provider process had four wakeups total. A had 5,457 wakeups
+across provider threads, but most were attributed to system_server, the media
+provider, or an unknown/kernel waker and must not be assigned to the game.
+These counts confirm provider activity in A, but the measured Binder
+transaction latencies are too small to explain the aggregate native read time
+by themselves. FUSE-specific events were unavailable, leaving kernel FUSE wait
+time unmeasured.
+
+At the subsequent device check, `GameActivity` and an engine process were still
+active. No further launch, input, process stop, APK install, or app-data action
+was attempted.
