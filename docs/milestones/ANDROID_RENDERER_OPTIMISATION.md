@@ -60,3 +60,12 @@ diagnostics recorded zero map/unmap calls, consistent with mapped buffers
 being disabled. Data and HTML report: `/tmp/unbound-df01-private-repeat`.
 The user observed that this private-copy run looked smooth; that observation
 and these samples do not prove why it differed from the previous experience.
+
+The user subsequently reported that DF01 using the runner's default provider
+mode ran poorly again, while the explicit private mode ran perfectly. This is
+strong comparative evidence for investigating the storage path, but the runs
+were not controlled enough to quantify its contribution. In normal launches,
+`DocumentSession` represents selected content by private marker paths and
+reopens the source through `ContentResolver`; private benchmark mode instead
+uses verified local copies. A safe normal-launch remedy remains to be designed
+and validated without disrupting the content catalog or inventory repair.
