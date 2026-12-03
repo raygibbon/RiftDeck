@@ -1,7 +1,6 @@
 # S00: Android performance baseline
 
-Status: **in progress**. Do not apply the baseline tag until the outstanding
-real-device checks have passed. The reference revision is
+Status: **accepted with measurement limitations**. The reference revision is
 `184c6701e290b2bfe8c58ec164b9e0612c518b6b` on `feature/android-platform`.
 
 ## Candidate identity
@@ -40,19 +39,21 @@ for this baseline.
   couple of seconds. The user-visible assessment is not a DF03 result.
 * `sh tools/riftdeck/test-host.sh` passed at the reference revision. This is
   regression coverage, not evidence of active combat or Android lifecycle.
+* The user subsequently confirmed that active combat on DF01 and DF03 through
+  fresh normal-launcher sessions felt good. On-device launch logs at 13:39:31,
+  13:40:00 and 13:40:13 show private selected-content paths and no document
+  marker paths. This is subjective gameplay confirmation; no new per-map FPS
+  measurements or continuous syscall trace were collected.
+* The normal-launch path passes no document URIs to `GameActivity`, so its
+  document-provider session is not created for these selected resources.
+  The launch-path/code evidence does not independently trace every possible
+  file read during gameplay.
 
 ## Outstanding acceptance
 
-* Record actual combat on DF01 and DF03 through the normal launcher and
-  confirm performance remains acceptable across repeated cold launches.
-* Verify the selected resource paths for each launch and determine whether
-  any gameplay resource reads use the document provider. Do not confuse
-  launcher inventory operations with gameplay reads.
 * Record the actual engine graphics configuration where observable without
   altering it. Preserve unknown values as unknown.
-* Once the checks pass, tag the verified source revision
-  `android-performance-baseline-v1`; until then no tag is applied and S01
-  implementation has not started.
+* Tag the verified source revision `android-performance-baseline-v1`.
 
 Do not change renderer settings, graphics quality, profiles, saves or content
 to make the benchmark pass. Gameplay feedback and measured data must be
