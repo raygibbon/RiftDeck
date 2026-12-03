@@ -241,7 +241,7 @@ public final class LauncherActivity extends Activity {
                 }
             }
         }
-        else if (section == 3) { Button appearance = new Button(this); appearance.setText("Appearance"); appearance.setOnClickListener(v -> showAppearance()); addButton(panel, appearance); addButton(panel, touchSettings); addButton(panel, editLayout); addButton(panel, physicalSettings); Button options = new Button(this); options.setText("Configure"); options.setOnClickListener(v -> showProfileSettings()); addButton(panel, options); }
+        else if (section == 3) { Button appearance = new Button(this); appearance.setText("Appearance"); appearance.setOnClickListener(v -> showAppearance()); addButton(panel, appearance); addButton(panel, touchSettings); addButton(panel, editLayout); addButton(panel, physicalSettings); Button options = new Button(this); options.setText("Configure"); options.setOnClickListener(v -> showProfileSettings()); addButton(panel, options); Button storage = new Button(this); storage.setText("Storage management"); storage.setOnClickListener(v -> showStorageManagement()); addButton(panel, storage); }
         else if (section == 4) panel.addView(label("UNBOUND\nPowered by UZDoom", 16));
         else showInventory(panel);
         if (status.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup)status.getParent()).removeView(status);
@@ -421,7 +421,8 @@ public final class LauncherActivity extends Activity {
         ArrayList<ManagedGames.Game> result = new ArrayList<>();
         for (ContentCatalog.Entry entry : catalog.entries(category))
             result.add(new ManagedGames.Game(new File(entry.name), WadInfo.reference(entry.size),
-                entry.id, entry.fingerprint, entry.uri, entry.available));
+                entry.id, entry.fingerprint, entry.uri, entry.available ||
+                    PrivateContent.hasLocalCopy(new File(getFilesDir(), "launch-content"), entry.name, entry.fingerprint)));
         return result;
     }
     private ArrayList<ManagedGames.Game> allMods() {
@@ -435,6 +436,71 @@ public final class LauncherActivity extends Activity {
         }
         return deduplicateByFingerprint(LibrarySelection.availableGames(result), preserve);
     }
+    private void showStorageManagement() {
+        if (busy) return;
+        File root = new File(getFilesDir(), "launch-content");
+        ArrayList<LocalResourceStorage.Item> items = LocalResourceStorage.list(root);
+        java.util.HashSet<String> referenced = new java.util.HashSet<>();
+        HashMap<String, ArrayList<String>> resourceLabels = new HashMap<>();
+        for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS})
+            for (ContentCatalog.Entry entry : catalog.entries(category)) {
+                if (entry.fingerprint == null) continue;
+                referenced.add(entry.fingerprint);
+                ArrayList<String> labels = resourceLabels.get(entry.fingerprint);
+                if (labels == null) { labels = new ArrayList<>(); resourceLabels.put(entry.fingerprint, labels); }
+                labels.add((ContentCatalog.GAMES.equals(category) ? "Game: " : "Mod: ") + entry.name);
+            }
+        for (ManagedGames.Game game : ManagedGames.list(library())) if (game.fingerprint != null) referenced.add(game.fingerprint);
+        for (ManagedGames.Game mod : ManagedGames.listMods(modLibrary())) if (mod.fingerprint != null) referenced.add(mod.fingerprint);
+        long used = 0; for (LocalResourceStorage.Item item : items) used += item.bytes;
+        LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(8), dp(16), dp(8));
+        panel.addView(label("Internal storage: " + android.text.format.Formatter.formatFileSize(this, getFilesDir().getTotalSpace()) +
+            " total · " + android.text.format.Formatter.formatFileSize(this, getFilesDir().getUsableSpace()) + " available\n" +
+            "Local resources: " + android.text.format.Formatter.formatFileSize(this, used), 14));
+        panel.addView(label("Removing a local copy keeps its original library entry, source, profiles and saves.", 12));
+        ArrayList<String> unused = new ArrayList<>(), all = new ArrayList<>();
+        AlertDialog[] storageDialog = new AlertDialog[1];
+        for (LocalResourceStorage.Item item : items) {
+            all.add(item.hash); if (!referenced.contains(item.hash)) unused.add(item.hash);
+            Button entry = new Button(this);
+            ArrayList<String> labels = resourceLabels.get(item.hash);
+            String displayName = labels == null ? item.names : android.text.TextUtils.join(", ", labels);
+            entry.setText(displayName + " · " + android.text.format.Formatter.formatFileSize(this, item.bytes) +
+                (referenced.contains(item.hash) ? "" : " · unused") + " · Remove");
+            entry.setOnClickListener(v -> { storageDialog[0].dismiss(); confirmLocalRemoval("Remove local copy of " + displayName + "?", java.util.Collections.singletonList(item.hash)); });
+            addButton(panel, entry);
+        }
+        if (items.isEmpty()) panel.addView(label("No local resource copies.", 14));
+        Button removeUnused = new Button(this); removeUnused.setText("Remove unused local copies");
+        removeUnused.setEnabled(!unused.isEmpty()); removeUnused.setOnClickListener(v -> { storageDialog[0].dismiss(); confirmLocalRemoval("Remove " + unused.size() + " unused local resource copies?", unused); }); addButton(panel, removeUnused);
+        Button removeAll = new Button(this); removeAll.setText("Clear all local resource copies");
+        removeAll.setEnabled(!all.isEmpty()); removeAll.setOnClickListener(v -> { storageDialog[0].dismiss(); confirmLocalRemoval("Remove all " + all.size() + " local resource copies?", all); }); addButton(panel, removeAll);
+        ScrollView scroll = new ScrollView(this); scroll.addView(panel);
+        storageDialog[0] = new AlertDialog.Builder(this).setTitle("Storage management").setView(scroll).setPositiveButton("Close", null).show();
+    }
+    private void confirmLocalRemoval(String question, java.util.List<String> hashes) {
+        new AlertDialog.Builder(this).setTitle("Remove local copies?")
+            .setMessage(question + " Original files, library entries, profiles and saves will not be removed.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Remove", (dialog, which) -> {
+                if (busy) return;
+                busy = true; showGames("Removing local resource copies…"); cancel.setEnabled(false);
+                new Thread(() -> {
+                    String problem = null;
+                    try (EngineLock lock = EngineLock.acquire(getFilesDir(), 1000)) {
+                        File root = new File(getFilesDir(), "launch-content");
+                        for (String hash : hashes) LocalResourceStorage.remove(root, hash);
+                    } catch (Exception e) { problem = message(e); }
+                    final String error = problem;
+                    runOnUiThread(() -> {
+                        if (isDestroyed()) return;
+                        busy = false; refresh(error == null ? "Local copies removed." : "Cannot remove local copies: " + error);
+                        if (error != null) new AlertDialog.Builder(this).setTitle("Cannot remove local copies").setMessage(error).setPositiveButton("OK", null).show();
+                    });
+                }, "local-content-remove").start();
+            }).show();
+    }
+
     private void manageFolders() {
         if (busy) return;
         ArrayList<ContentCatalog.Folder> folders = catalog.folderDetails();
@@ -1353,8 +1419,12 @@ public final class LauncherActivity extends Activity {
                     });
                 };
                 if (game.uri != null) {
-                    String uri = catalog.resolveAccessibleLocation(ContentCatalog.GAMES, game.hash, game.fingerprint);
-                    basePath = PrivateContent.materialize(this, privateRoot, Uri.parse(uri), game.wad.getName(), game.fingerprint, progress).getAbsolutePath();
+                    File local = PrivateContent.verifiedCopy(privateRoot, game.wad.getName(), game.fingerprint, progress);
+                    if (local == null) {
+                        String uri = catalog.resolveAccessibleLocation(ContentCatalog.GAMES, game.hash, game.fingerprint);
+                        local = PrivateContent.materialize(this, privateRoot, Uri.parse(uri), game.wad.getName(), game.fingerprint, progress);
+                    }
+                    basePath = local.getAbsolutePath();
                 } else {
                     if (game.fingerprint == null || !game.fingerprint.equals(ManagedGames.hash(game.wad)))
                         throw new IOException("Game checksum changed; rescan the inventory");
@@ -1366,8 +1436,12 @@ public final class LauncherActivity extends Activity {
                     ManagedGames.Game mod = available.get(id);
                     if (mod == null) throw new IOException("A selected mod is missing; locate it in Inventory Management or update the selection");
                     if (mod.uri != null) {
-                        String uri = catalog.resolveAccessibleLocation(ContentCatalog.MODS, mod.hash, mod.fingerprint);
-                        modPaths.add(PrivateContent.materialize(this, privateRoot, Uri.parse(uri), mod.wad.getName(), mod.fingerprint, progress).getAbsolutePath());
+                        File local = PrivateContent.verifiedCopy(privateRoot, mod.wad.getName(), mod.fingerprint, progress);
+                        if (local == null) {
+                            String uri = catalog.resolveAccessibleLocation(ContentCatalog.MODS, mod.hash, mod.fingerprint);
+                            local = PrivateContent.materialize(this, privateRoot, Uri.parse(uri), mod.wad.getName(), mod.fingerprint, progress);
+                        }
+                        modPaths.add(local.getAbsolutePath());
                     } else if (mod.fingerprint == null || !mod.fingerprint.equals(ManagedGames.hash(mod.wad))) {
                         throw new IOException("Mod checksum changed: " + mod.wad.getName());
                     } else modPaths.add(mod.wad.getAbsolutePath());

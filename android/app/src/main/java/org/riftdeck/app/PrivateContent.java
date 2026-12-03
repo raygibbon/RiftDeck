@@ -21,17 +21,10 @@ final class PrivateContent {
     static File materialize(Context context, File root, Uri uri, String name, String expectedHash,
                             Progress progress) throws IOException {
         if (uri == null || !"content".equals(uri.getScheme())) throw new IOException("Expected a content document URI");
-        if (name == null || name.isEmpty() || name.equals(".") || name.equals("..") ||
-                name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name.indexOf('\0') >= 0)
-            throw new IOException("Invalid content name");
-        if (expectedHash == null || !expectedHash.matches("[0-9a-f]{64}"))
-            throw new IOException("Content has no verified SHA-256 fingerprint");
-        File dir = new File(new File(root, "content"), expectedHash);
-        File target = new File(dir, name);
-        if (target.isFile()) {
-            if (progress != null) progress.update(name, 0, target.length(), true);
-            if (expectedHash.equals(hash(target, name, progress))) return target;
-        }
+        File target = target(root, name, expectedHash);
+        File dir = target.getParentFile();
+        File verified = verifiedCopy(root, name, expectedHash, progress);
+        if (verified != null) return verified;
         long size = documentSize(context, uri);
         if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) throw new IOException("Cannot create private content directory");
         checkSpace(root, size);
@@ -59,6 +52,56 @@ final class PrivateContent {
             if (!temporary.renameTo(target)) throw new IOException("Cannot finalize private copy of " + name);
             return target;
         } finally { if (temporary.exists()) temporary.delete(); }
+    }
+
+    private static File target(File root, String name, String expectedHash) throws IOException {
+        if (name == null || name.isEmpty() || name.equals(".") || name.equals("..") ||
+                name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name.indexOf('\0') >= 0)
+            throw new IOException("Invalid content name");
+        if (expectedHash == null || !expectedHash.matches("[0-9a-f]{64}"))
+            throw new IOException("Content has no verified SHA-256 fingerprint");
+        return new File(new File(new File(root, "content"), expectedHash), name);
+    }
+
+    /** A positive UI hint only; callers must verify the bytes before launch. */
+    static boolean hasLocalCopy(File root, String name, String expectedHash) {
+        try {
+            File requested = target(root, name, expectedHash);
+            if (requested.isFile()) return true;
+            File[] files = requested.getParentFile().listFiles();
+            if (files != null) for (File file : files) if (isContent(file)) return true;
+            return false;
+        }
+        catch (IOException e) { return false; }
+    }
+
+    static File verifiedCopy(File root, String name, String expectedHash, Progress progress) throws IOException {
+        File requested = target(root, name, expectedHash);
+        File[] files = requested.getParentFile().listFiles();
+        if (files == null) return null;
+        File verified = null;
+        if (requested.isFile() && expectedHash.equals(hash(requested, name, progress))) verified = requested;
+        if (verified == null) {
+            for (File file : files) {
+                if (!isContent(file) || file.equals(requested)) continue;
+                if (expectedHash.equals(hash(file, file.getName(), progress))) { verified = file; break; }
+            }
+        }
+        if (verified == null) return null;
+        // The launcher holds EngineLock during this migration. Delete only
+        // duplicate local cache files whose contents have both been verified.
+        for (File file : files) {
+            if (!isContent(file) || file.equals(verified)) continue;
+            if (expectedHash.equals(hash(file, file.getName(), progress)) && !file.delete())
+                throw new IOException("Cannot remove duplicate private copy of " + file.getName());
+        }
+        return verified;
+    }
+
+    private static boolean isContent(File file) {
+        String name = file.getName();
+        return file.isFile() && !(name.startsWith("copy-") && name.endsWith(".part")) &&
+            !(name.startsWith("link-") && name.endsWith(".part"));
     }
 
     static long documentSize(Context context, Uri uri) throws IOException {
