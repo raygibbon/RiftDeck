@@ -259,6 +259,20 @@ final class ContentCatalog extends SQLiteOpenHelper {
         if (excluded) db.execSQL("INSERT OR IGNORE INTO inventory_exclusions(category,canonical_id) VALUES(?,?)", new Object[]{category, id});
         else db.delete("inventory_exclusions", "category=? AND canonical_id=?", new String[]{category, id});
     }
+    void setExcludedBulk(java.util.List<String> categories, java.util.List<String> ids, boolean excluded) {
+        if (categories.size() != ids.size()) throw new IllegalArgumentException("Mismatched inventory selection");
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (int i = 0; i < ids.size(); i++) {
+                String category = categories.get(i), id = ids.get(i);
+                if (!GAMES.equals(category) && !MODS.equals(category)) throw new IllegalArgumentException("Invalid category");
+                if (excluded) db.execSQL("INSERT OR IGNORE INTO inventory_exclusions(category,canonical_id) VALUES(?,?)", new Object[]{category, id});
+                else db.delete("inventory_exclusions", "category=? AND canonical_id=?", new String[]{category, id});
+            }
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
     private static void createCanonical(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE canonical (id TEXT PRIMARY KEY, category TEXT NOT NULL, authority TEXT NOT NULL, document_id TEXT NOT NULL, name TEXT NOT NULL, size INTEGER, modified INTEGER, sha256 TEXT, UNIQUE(category,authority,document_id))");
     }

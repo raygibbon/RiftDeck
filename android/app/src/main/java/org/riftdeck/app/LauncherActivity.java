@@ -672,6 +672,8 @@ public final class LauncherActivity extends Activity {
         folders.setEnabled(!busy); folders.setOnClickListener(v -> manageFolders()); addButton(panel, folders);
         Button excluded = new Button(this); excluded.setText("Restore Excluded Content");
         excluded.setEnabled(!busy); excluded.setOnClickListener(v -> showExcludedContent()); addButton(panel, excluded);
+        Button bulk = new Button(this); bulk.setText("Select Inventory Entries");
+        bulk.setEnabled(!busy); addButton(panel, bulk);
         Button repair = new Button(this); repair.setText("Repair Inventory");
         repair.setEnabled(!busy); repair.setOnClickListener(v -> scanFolders(catalog.folders())); addButton(panel, repair);
         Button removeMissing = new Button(this); removeMissing.setText("Remove Missing References");
@@ -687,26 +689,67 @@ public final class LauncherActivity extends Activity {
         ArrayList<ContentCatalog.Entry> entries = new ArrayList<>();
         entries.addAll(catalog.entries(ContentCatalog.GAMES));
         entries.addAll(catalog.entries(ContentCatalog.MODS));
-        if (entries.isEmpty()) panel.addView(label("No document references are registered.", 14));
+        ArrayList<ManagedGames.Game> localGames = ManagedGames.list(library());
+        ArrayList<ManagedGames.Game> localMods = ManagedGames.listMods(modLibrary());
+        EditText inventorySearch = new EditText(this); inventorySearch.setSingleLine(true); inventorySearch.setHint("Search inventory filenames");
+        panel.addView(inventorySearch);
+        android.widget.Spinner inventoryFilter = new android.widget.Spinner(this);
+        inventoryFilter.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"All", "Games", "Mods", "Unavailable", "Excluded"}));
+        panel.addView(inventoryFilter);
+        bulk.setOnClickListener(v -> selectInventoryEntries(inventoryFilter.getSelectedItemPosition(),
+            inventorySearch.getText().toString().toLowerCase(java.util.Locale.ROOT)));
+        LinearLayout inventoryRows = new LinearLayout(this); inventoryRows.setOrientation(LinearLayout.VERTICAL); panel.addView(inventoryRows);
+        Runnable renderInventory = () -> {
+        inventoryRows.removeAllViews();
+        int filter = inventoryFilter.getSelectedItemPosition();
+        String query = inventorySearch.getText().toString().toLowerCase(java.util.Locale.ROOT);
         for (ContentCatalog.Entry entry : entries) {
-            if (catalog.isExcluded(entry.category, entry.id)) continue;
+            boolean hidden = catalog.isExcluded(entry.category, entry.id);
+            if (!inventoryMatches(entry.category, entry.name, entry.available, hidden, filter, query)) continue;
             String state = entry.available ? "Available" : "Unavailable — missing or permission revoked";
             TextView row = label((ContentCatalog.GAMES.equals(entry.category) ? "Game · " : "Mod · ") +
-                entry.name + "\n" + state + " · " + catalog.locations(entry.category, entry.id).size() + " location(s)", 13);
+                entry.name + "\n" + state + (hidden ? " · excluded" : "") + " · " + catalog.locations(entry.category, entry.id).size() + " location(s)", 13);
             row.setPadding(dp(8), dp(8), dp(8), dp(8));
-            row.setOnClickListener(v -> manageEntry(entry));
-            panel.addView(row);
+            row.setOnClickListener(v -> { if (hidden) restoreEntry(entry.category, entry.id); else manageEntry(entry); });
+            inventoryRows.addView(row);
         }
         for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS}) {
-            ArrayList<ManagedGames.Game> local = ContentCatalog.GAMES.equals(category) ? ManagedGames.list(library()) : ManagedGames.listMods(modLibrary());
+            ArrayList<ManagedGames.Game> local = ContentCatalog.GAMES.equals(category) ? localGames : localMods;
             for (ManagedGames.Game item : local) {
-                if (catalog.isExcluded(category, item.hash)) continue;
-                TextView row = label((ContentCatalog.GAMES.equals(category) ? "Game · " : "Mod · ") + item.wad.getName() + "\nLocal content", 13);
+                boolean hidden = catalog.isExcluded(category, item.hash);
+                if (!inventoryMatches(category, item.wad.getName(), item.available, hidden, filter, query)) continue;
+                TextView row = label((ContentCatalog.GAMES.equals(category) ? "Game · " : "Mod · ") + item.wad.getName() + "\nLocal content" + (hidden ? " · excluded" : ""), 13);
                 row.setPadding(dp(8), dp(8), dp(8), dp(8));
-                row.setOnClickListener(v -> confirmExclusion(category, item.hash));
-                panel.addView(row);
+                row.setOnClickListener(v -> { if (hidden) restoreEntry(category, item.hash); else confirmExclusion(category, item.hash); });
+                inventoryRows.addView(row);
             }
         }
+        };
+        inventoryFilter.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) { renderInventory.run(); }
+            public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        inventorySearch.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            public void onTextChanged(CharSequence s, int start, int before, int count) { renderInventory.run(); }
+            public void afterTextChanged(android.text.Editable s) { }
+        });
+        renderInventory.run();
+    }
+
+    private static boolean inventoryMatches(String category, String name, boolean available, boolean excluded, int filter, String query) {
+        if (!name.toLowerCase(java.util.Locale.ROOT).contains(query)) return false;
+        if (filter == 4) return excluded;
+        if (excluded) return false;
+        if (filter == 1) return ContentCatalog.GAMES.equals(category);
+        if (filter == 2) return ContentCatalog.MODS.equals(category);
+        return filter != 3 || !available;
+    }
+
+    private void restoreEntry(String category, String id) {
+        catalog.setExcluded(category, id, false);
+        refresh("Entry restored.");
     }
 
     private void manageEntry(ContentCatalog.Entry entry) {
@@ -765,6 +808,61 @@ public final class LauncherActivity extends Activity {
                 catalog.setExcluded(categories.get(which), ids.get(which), false);
                 refresh("Entry restored.");
             }).setNegativeButton("Close", null).show();
+    }
+
+    private void selectInventoryEntries(int filter, String query) {
+        ArrayList<String> categories = new ArrayList<>(), ids = new ArrayList<>();
+        ArrayList<CharSequence> labels = new ArrayList<>();
+        for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS}) {
+            for (ContentCatalog.Entry entry : catalog.entries(category)) {
+                if (!inventoryMatches(category, entry.name, entry.available, catalog.isExcluded(category, entry.id), filter, query)) continue;
+                categories.add(category); ids.add(entry.id);
+                labels.add((ContentCatalog.GAMES.equals(category) ? "Game · " : "Mod · ") + entry.name +
+                    (catalog.isExcluded(category, entry.id) ? " · excluded" : ""));
+            }
+            ArrayList<ManagedGames.Game> local = ContentCatalog.GAMES.equals(category) ? ManagedGames.list(library()) : ManagedGames.listMods(modLibrary());
+            for (ManagedGames.Game item : local) {
+                if (!inventoryMatches(category, item.wad.getName(), item.available, catalog.isExcluded(category, item.hash), filter, query)) continue;
+                categories.add(category); ids.add(item.hash);
+                labels.add((ContentCatalog.GAMES.equals(category) ? "Game · " : "Mod · ") + item.wad.getName() + " · local" +
+                    (catalog.isExcluded(category, item.hash) ? " · excluded" : ""));
+            }
+        }
+        if (labels.isEmpty()) { showGames("No inventory entries."); return; }
+        boolean[] selected = new boolean[labels.size()];
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Select inventory entries")
+            .setMultiChoiceItems(labels.toArray(new CharSequence[0]), selected, (d, index, checked) -> selected[index] = checked)
+            .setNeutralButton("Select all", null)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Actions", (d, ignored) -> {
+                ArrayList<String> chosenCategories = new ArrayList<>(), chosenIds = new ArrayList<>();
+                for (int i = 0; i < selected.length; i++) if (selected[i]) {
+                    chosenCategories.add(categories.get(i)); chosenIds.add(ids.get(i));
+                }
+                if (chosenIds.isEmpty()) { showGames("No inventory entries selected."); return; }
+                new AlertDialog.Builder(this).setTitle("Selected entries")
+                    .setItems(new String[]{"Delete from Inventory", "Restore excluded content"}, (choice, action) -> {
+                        if (action == 1) {
+                            catalog.setExcludedBulk(chosenCategories, chosenIds, false);
+                            refresh("Selected entries restored.");
+                        } else new AlertDialog.Builder(this).setTitle("Delete selected entries?")
+                            .setMessage("Hide " + chosenIds.size() + " selected entries? Original files, game packs and references are retained.")
+                            .setNegativeButton("Cancel", null).setPositiveButton("Delete", (confirm, which) -> {
+                                catalog.setExcludedBulk(chosenCategories, chosenIds, true);
+                                refresh("Selected entries excluded.");
+                            }).show();
+                    }).setNegativeButton("Cancel", null).show();
+            }).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            boolean selectAll = false;
+            for (boolean value : selected) if (!value) { selectAll = true; break; }
+            for (int i = 0; i < selected.length; i++) {
+                selected[i] = selectAll;
+                dialog.getListView().setItemChecked(i, selectAll);
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setText(selectAll ? "Clear selection" : "Select all");
+        }));
+        dialog.show();
     }
 
     private void scanFolders(ArrayList<Uri> folders) {

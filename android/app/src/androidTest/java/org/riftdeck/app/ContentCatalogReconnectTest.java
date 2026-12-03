@@ -9,11 +9,40 @@ import org.junit.Test;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.UUID;
+import java.util.Arrays;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertFalse;
 
 public final class ContentCatalogReconnectTest {
+    @Test public void bulkExclusionsAreAtomicAndRestorable() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "catalog-bulk-" + UUID.randomUUID() + ".db";
+        File databaseFile = context.getDatabasePath(name);
+        ContentCatalog catalog = new ContentCatalog(context, name);
+        try {
+            catalog.setExcludedBulk(Arrays.asList(ContentCatalog.GAMES, ContentCatalog.MODS), Arrays.asList("game", "mod"), true);
+            assertTrue(catalog.isExcluded(ContentCatalog.GAMES, "game"));
+            assertTrue(catalog.isExcluded(ContentCatalog.MODS, "mod"));
+            try {
+                catalog.setExcludedBulk(Arrays.asList(ContentCatalog.GAMES, "invalid"), Arrays.asList("game", "mod"), false);
+                throw new AssertionError("invalid selection was accepted");
+            } catch (IllegalArgumentException expected) { }
+            assertTrue(catalog.isExcluded(ContentCatalog.GAMES, "game"));
+            catalog.close();
+            catalog = new ContentCatalog(context, name);
+            assertTrue(catalog.isExcluded(ContentCatalog.MODS, "mod"));
+            catalog.setExcludedBulk(Arrays.asList(ContentCatalog.GAMES, ContentCatalog.MODS), Arrays.asList("game", "mod"), false);
+            assertFalse(catalog.isExcluded(ContentCatalog.GAMES, "game"));
+            assertFalse(catalog.isExcluded(ContentCatalog.MODS, "mod"));
+        } finally {
+            catalog.close();
+            delete(databaseFile);
+            delete(new File(databaseFile.getPath() + "-journal"));
+            delete(new File(databaseFile.getPath() + "-wal"));
+            delete(new File(databaseFile.getPath() + "-shm"));
+        }
+    }
     @Test public void exclusionSurvivesReopenAndReferenceUpdatesAndCanBeRestored() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         String name = "catalog-exclusion-" + UUID.randomUUID() + ".db";
