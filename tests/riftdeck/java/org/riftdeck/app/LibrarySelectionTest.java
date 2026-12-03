@@ -22,6 +22,16 @@ public final class LibrarySelectionTest {
             throw new AssertionError("unavailable legacy reference remained playable beside available content");
         if (!LibrarySelection.availableGames(Collections.singletonList(missing)).isEmpty())
             throw new AssertionError("unavailable content remained in the playable library");
+        if (!LibrarySelection.visibleGames(Arrays.asList(missing, local), stable::equals).equals(Collections.singletonList(missing)))
+            throw new AssertionError("excluded identity remained selectable");
+        if (!LibrarySelection.visibleGames(Arrays.asList(missing, local), id -> false).equals(Arrays.asList(missing, local)))
+            throw new AssertionError("restored identity did not become selectable");
+        if (LibrarySelection.reconcile(stable, Collections.emptyList()) != null)
+            throw new AssertionError("excluded selected game remained selected");
+        if (!local.hash.equals(stable)) throw new AssertionError("visibility changed underlying identity");
+        if (LibrarySelection.showModCandidate(true, false)) throw new AssertionError("excluded mod was offered as a new choice");
+        if (!LibrarySelection.showModCandidate(true, true)) throw new AssertionError("assigned excluded mod was lost");
+        if (!LibrarySelection.showModCandidate(false, false)) throw new AssertionError("visible mod was not offered");
         System.out.println("PASS: stable library selection");
     }
 }

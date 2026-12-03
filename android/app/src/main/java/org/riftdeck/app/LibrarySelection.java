@@ -2,6 +2,7 @@ package org.riftdeck.app;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** Keeps an existing selection across reordering; falls back only when it disappears. */
 final class LibrarySelection {
@@ -10,6 +11,16 @@ final class LibrarySelection {
         ArrayList<ManagedGames.Game> available = new ArrayList<>();
         for (ManagedGames.Game game : games) if (game.available) available.add(game);
         return available;
+    }
+
+    static ArrayList<ManagedGames.Game> visibleGames(List<ManagedGames.Game> games, Predicate<String> excluded) {
+        ArrayList<ManagedGames.Game> visible = new ArrayList<>();
+        for (ManagedGames.Game game : games) if (!excluded.test(game.hash)) visible.add(game);
+        return visible;
+    }
+
+    static boolean showModCandidate(boolean excluded, boolean alreadyAssigned) {
+        return !excluded || alreadyAssigned;
     }
 
     static String reconcile(String current, List<String> available) {
