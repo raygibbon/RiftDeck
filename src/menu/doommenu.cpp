@@ -1472,6 +1472,20 @@ CCMD (menu_main)
 	M_SetMenu(NAME_MainMenu, -1);
 }
 
+// Separate quick-settings entry point. It is deliberately not bound to an
+// existing controller or touch control; the input integration must preserve
+// the player's current bindings.
+CCMD (menu_unbound_quick)
+{
+	M_StartControlPanel(true);
+	M_SetMenu(FName("UnboundQuickSettings"), -1);
+}
+
+CCMD (unbound_quick_resume)
+{
+	M_ClearMenus();
+}
+
 CCMD (menu_load)
 {	// F3
 	M_StartControlPanel (true);

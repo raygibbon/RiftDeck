@@ -353,6 +353,42 @@ DefaultOptionMenu
 	}
 }
 
+// A separate menu using the engine's existing menu, input and pause handling.
+// Its activation is opt-in until Android touch/controller routing is ready.
+OptionMenu "UnboundQuickSettings" protected
+{
+	Title "UNBOUND QUICK SETTINGS"
+	Command "Resume game", "unbound_quick_resume"
+	Submenu "Save game", "SavegameMenu"
+	Submenu "Load game", "LoadgameMenu"
+	Submenu "Graphics", "UnboundQuickGraphics"
+	Submenu "Audio", "SoundOptions"
+	Submenu "Touch controls", "UnboundQuickTouch"
+	Submenu "Physical controller", "JoystickOptions"
+	Command "Engine console", "menuconsole"
+	Submenu "Doom menu", "MainMenu"
+	SafeCommand "Return to launcher", "quit"
+}
+
+OptionMenu "UnboundQuickGraphics" protected
+{
+	Title "GRAPHICS"
+	Slider "Render scale", "vid_scalefactor", 0.25, 2.0, 0.25, 2
+	Slider "FPS limit", "vid_maxfps", 35, 500, 1
+	Option "FPS counter", "vid_fps", "OnOff"
+	Option "Texture filtering", "gl_texture_filter", "FilterModes"
+	Option "Dynamic lighting", "r_dynlights", "OnOff"
+	Submenu "Graphics quality", "OpenGLOptions"
+}
+
+OptionMenu "UnboundQuickTouch" protected
+{
+	Title "TOUCH CONTROLS"
+	Slider "Transparency", "touch_opacity", 0.05, 1.0, 0.05, 2
+	Slider "Size", "touch_size", 0.5, 2.0, 0.05, 2
+	Slider "Sensitivity", "touch_sensitivity", 0.05, 2.0, 0.05, 2
+}
+
 OptionMenu "OptionsMenu" protected
 {
 	Title "$OPTMNU_TITLE"
