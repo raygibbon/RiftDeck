@@ -15,6 +15,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import static org.junit.Assert.assertTrue;
 
 /** Isolated SAF-versus-private-storage launch; does not use a game profile or user save directory. */
@@ -96,7 +97,25 @@ public final class StorageABBenchmarkTest {
                 .putExtra("mods", new String[]{modFile.getAbsolutePath()});
         }
         String map = args.getString("map", "");
-        if (!map.isEmpty()) intent.putExtra("profile_options", new String[]{"+map", map});
+        String multithread = args.getString("gl_multithread", "");
+        String precache = args.getString("gl_precache", "");
+        assertTrue("gl_multithread must be 0 or 1", multithread.isEmpty() || "0".equals(multithread) || "1".equals(multithread));
+        assertTrue("gl_precache must be 0 or 1", precache.isEmpty() || "0".equals(precache) || "1".equals(precache));
+        ArrayList<String> profileOptions = new ArrayList<>();
+        if (!multithread.isEmpty()) {
+            profileOptions.add("+gl_multithread");
+            profileOptions.add("1".equals(multithread) ? "true" : "false");
+        }
+        if (!precache.isEmpty()) {
+            profileOptions.add("+gl_precache");
+            profileOptions.add("1".equals(precache) ? "true" : "false");
+        }
+        if (!map.isEmpty()) {
+            profileOptions.add("+map");
+            profileOptions.add(map);
+        }
+        if (!profileOptions.isEmpty())
+            intent.putExtra("profile_options", profileOptions.toArray(new String[0]));
         Log.i("StorageAB", "benchmark=" + benchmark + " mode=" + mode + " run=" + run +
             " config_sha256=" + sha256(config) + " iwad_sha256=" + iwadHash +
             " mod_sha256=" + modHash + " map=" + (map.isEmpty() ? "menu" : map));

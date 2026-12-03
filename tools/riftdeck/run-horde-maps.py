@@ -140,7 +140,17 @@ def active_content(adb, serial, prefs):
     )
 
 
-def instrumentation_args(benchmark, mode, iwad, mod, run=None, duration_ms=None, map_name=None):
+def instrumentation_args(
+    benchmark,
+    mode,
+    iwad,
+    mod,
+    run=None,
+    duration_ms=None,
+    map_name=None,
+    gl_multithread=None,
+    gl_precache=None,
+):
     args = [
         "shell",
         "am",
@@ -170,6 +180,10 @@ def instrumentation_args(benchmark, mode, iwad, mod, run=None, duration_ms=None,
     ]
     if run:
         args += ["-e", "run", run, "-e", "duration_ms", str(duration_ms), "-e", "map", map_name]
+        if gl_multithread is not None:
+            args += ["-e", "gl_multithread", gl_multithread]
+        if gl_precache is not None:
+            args += ["-e", "gl_precache", gl_precache]
     args.append(TEST_RUNNER)
     return args
 
@@ -179,6 +193,10 @@ def main():
     parser.add_argument("maps", nargs="*", choices=MAPS, help="DF01–DF05; defaults to DF03")
     parser.add_argument("--all", action="store_true", help="run DF01 through DF05 in order")
     parser.add_argument("--duration", type=int, default=60, help="seconds to leave each map running")
+    parser.add_argument("--storage-mode", choices=("provider", "private"), default="provider")
+    parser.add_argument("--gl-multithread", choices=("0", "1"), help="override this cvar in the isolated run config")
+    parser.add_argument("--gl-precache", choices=("0", "1"), help="override this cvar in the isolated run config")
+    parser.add_argument("--allow-capture", action="store_true", help="allow an existing performance capture to observe this run")
     parser.add_argument("--serial", help="ADB serial when multiple devices are connected")
     parser.add_argument("--adb", default=os.environ.get("ADB", "adb"))
     args = parser.parse_args()
@@ -191,7 +209,10 @@ def main():
     serial = device_serial(args.adb, args.serial)
     if adb_run(args.adb, serial, "shell", "pidof", f"{PACKAGE}:engine", check=False).stdout.strip():
         raise RuntimeError("Unbound is already running; close it before starting isolated map tests")
-    if adb_run(args.adb, serial, "shell", "getprop", "debug.unbound.perf").stdout.strip():
+    if (
+        adb_run(args.adb, serial, "shell", "getprop", "debug.unbound.perf").stdout.strip()
+        and not args.allow_capture
+    ):
         raise RuntimeError("Performance capture is active; stop it before launching maps")
     installed = adb_run(args.adb, serial, "shell", "pm", "list", "instrumentation").stdout
     if TEST_RUNNER not in installed:
@@ -243,12 +264,14 @@ def main():
             serial,
             *instrumentation_args(
                 BENCHMARK,
-                "provider",
+                args.storage_mode,
                 iwad,
                 mod,
                 run,
                 args.duration * 1000,
                 map_name,
+                args.gl_multithread,
+                args.gl_precache,
             ),
             timeout=args.duration + 120,
             check=False,
