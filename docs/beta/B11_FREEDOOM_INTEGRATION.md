@@ -31,3 +31,9 @@ Fresh install plays both campaigns without network/account; required notices inc
 
 ## Mandatory evidence
 See [test cases](test-cases/TC11_FREEDOOM_INTEGRATION.md) and [independent review](reviews/REV11_FREEDOOM_INTEGRATION.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+Pin Freedoom Phase 1 and 2 with verified rights; built-ins have stable identities, restore, offline play. B14 approves bundled payload before distribution. Updates never silently change older pack references.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.

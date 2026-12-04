@@ -43,3 +43,21 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: Clear error; existing content preserved.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B11-006: Built-in exclusion
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Exclude built-in entry, restart/rescan and restore explicitly.
+- Expected: Exclusion persists; packaged bytes intact; restore yields one row and correct game.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B11-007: Version migration
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Upgrade between two versioned lawful starter fixtures while existing pack references old hash.
+- Expected: No silent pack substitution; explicit update/repair policy; overrides retained.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.

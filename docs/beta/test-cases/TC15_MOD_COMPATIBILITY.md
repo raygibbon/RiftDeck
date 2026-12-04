@@ -51,3 +51,29 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: Document explicit external resource dependencies; no automatic restricted bundling.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B15-007: Mod save/load
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Use pinned supported mod and exact base/order, save, restart and reload.
+- Expected: Correct map and mod state restored; no cross-pack overwrite.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B15-008: Engine mismatch
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Run fixture requiring unsupported engine API/version and compare pinned desktop revision.
+- Expected: Clear diagnostic and documented failure classification; no silent default launch.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B15-009: External resources
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Run pinned mod requiring optional external pack with pack absent, then user supplies lawful compatible file.
+- Expected: Missing dependency identified where detectable; explicit ordered import resolves or documented unsupported result; no automatic restricted bundling.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.

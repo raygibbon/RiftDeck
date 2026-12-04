@@ -31,3 +31,9 @@ All mandatory gates pass or release remains blocked; limitations documented; no 
 
 ## Mandatory evidence
 See [test cases](test-cases/TC13_BETA_ACCEPTANCE.md) and [independent review](reviews/REV13_BETA_ACCEPTANCE.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+Final gate after all required milestones including B14/B15. Pin exact candidate, fixture matrix and scope. Mandatory tests cannot be waived merely because an advanced mod is unsupported. Optional renderer experiments can be rejected with baseline retained. Release only after independent review and all mandatory cases pass.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.

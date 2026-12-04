@@ -61,3 +61,7 @@ Keep planning changes confined to docs/beta. Do not modify Alpha sources, existi
 - B15: [Test cases](test-cases/TC15_MOD_COMPATIBILITY.md) · [Independent review](reviews/REV15_MOD_COMPATIBILITY.md)
 
 [Acceptance policy](ACCEPTANCE_POLICY.md) · [Design contracts](design/README.md). All cases are proposed, not executed.
+
+## Revision 2 execution order
+
+B00 → B01 → B09 → B02 → B03 → B04 → B05 → B06 → B07 → B08 → B10 → B14 → B11 → B15 → B12 → B13. B09 regression infrastructure is established early and remains active. B13 final. All 16 milestone/test/review triplets revised; 54 additional cases supplement the original 83 (137 proposed cases total). See [acceptance policy](ACCEPTANCE_POLICY.md) for mandatory evidence. All implementation and execution statuses remain pending.

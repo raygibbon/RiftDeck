@@ -31,3 +31,9 @@ Free ad-free release meets verified licence/store requirements; no claims of app
 
 ## Mandatory evidence
 See [test cases](test-cases/TC12_PUBLIC_DISTRIBUTION.md) and [independent review](reviews/REV12_PUBLIC_DISTRIBUTION.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+Free/ad-free with no ads, tracking or account requirement. Public release only after B14/B15; verify current store rules at release. Source/notice package and signing continuity mandatory. Use disposable emulator/profile for fresh install, not real Redmi reset.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.

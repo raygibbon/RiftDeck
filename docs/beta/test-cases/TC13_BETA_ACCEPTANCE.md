@@ -43,3 +43,29 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: Owner accepts exact candidate; no premature tag.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B13-006: Extended gameplay
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Play approved mandatory content on Redmi for at least 30 minutes including menu/save transitions.
+- Expected: No crash, stuck input, lost state or unapproved regression; logs retained.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B13-007: Crash recovery
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Force-stop during staged launch or transaction in disposable fixture and restart.
+- Expected: Last committed registry/config intact; partial staging cleaned; no unrelated loss.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B13-008: Save compatibility
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Load representative Alpha saves using same pinned engine/content and pack after upgrade.
+- Expected: Supported saves load; incompatibility reported before overwrite; old bytes retained.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.

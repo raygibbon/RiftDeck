@@ -43,3 +43,29 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: Document evidence; no claim of approval until reviewed.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B12-006: Network inspection
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Run onboarding, scan and offline game with controlled network capture; repeat online.
+- Expected: No ads/analytics/account traffic; any necessary user-initiated traffic documented.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B12-007: Signing continuity
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Compare signer certificate and version code to approved prior release; rehearse upgrade in disposable fixture.
+- Expected: Expected signer and increasing version; no uninstall; no secrets committed.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B12-008: Permission audit
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Inspect merged manifest and runtime prompts.
+- Expected: Only justified permissions; SAF scoped; no unexpected broad storage/network access.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
