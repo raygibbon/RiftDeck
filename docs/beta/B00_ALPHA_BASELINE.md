@@ -31,3 +31,9 @@ Verified gameplay and recorded rollback procedure; known failures explicitly doc
 
 ## Mandatory evidence
 See [test cases](test-cases/TC00_ALPHA_BASELINE.md) and [independent review](reviews/REV00_ALPHA_BASELINE.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+Freeze last verified working Alpha separately from current source. If no usable baseline exists, repair the minimal blocker before extraction. No destructive downgrade.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.

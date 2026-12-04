@@ -31,3 +31,9 @@ Each module independently testable; app only composes services; no engine-specif
 
 ## Mandatory evidence
 See [test cases](test-cases/TC01_FRAMEWORK_ARCHITECTURE.md) and [independent review](reviews/REV01_FRAMEWORK_ARCHITECTURE.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+C11 for suitable new portable core, existing UZDoom C++ unchanged. Extract behavior behind adapters, Java first where safer. Document ownership, thread affinity, dependency edges and failure semantics.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.

@@ -43,3 +43,29 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: No data clearing or destructive downgrade.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B00-006: Save/load
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Save at a known map position, change position and health, reload.
+- Expected: Map, position, health and pack save namespace restored.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B00-007: Restart
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Create pack and edit controls, force-stop without clearing, reopen and play.
+- Expected: Same IDs, ordered arguments, controls and selected game.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B00-008: Rollback rehearsal
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: On disposable host/emulator fixture, backup populated data, upgrade, restore compatible backup.
+- Expected: Logical records and save hashes match original; unsafe downgrade rejected.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.

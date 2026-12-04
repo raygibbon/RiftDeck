@@ -43,3 +43,37 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: Verified private copy reused; no needless recopy.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B02-006: Interrupted scan
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Enumerate two roots, cancel partway, restart and complete.
+- Expected: No false deletion of unseen items; completed rescan converges; no leaked handles.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B02-007: Concurrent staging
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Request same hash twice, cancel one waiter.
+- Expected: At most one verified committed payload; surviving waiter succeeds; no active deletion.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B02-008: Cache eviction
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Exceed configured quota in fixture with active/pinned/idle entries.
+- Expected: Active/pinned retained; eligible idle entries evicted in defined order; originals unchanged.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B02-009: Provider timeout
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Fake provider hangs then fails or cancels.
+- Expected: UI responsive; cancellation within approved bound; no partial promotion; clear error.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.

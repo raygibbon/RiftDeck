@@ -31,3 +31,9 @@ Repeatable build/test process; only Redmi Pad SE 8.7 used for physical testing u
 
 ## Mandatory evidence
 See [test cases](test-cases/TC09_BUILD_AND_TESTING.md) and [independent review](reviews/REV09_BUILD_AND_TESTING.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+Start after B01 and before large extraction; keep regression contracts active. Preserve Cart, safe cache locks, source provenance and release flag propagation; never re-enable workflows.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.

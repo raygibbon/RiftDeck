@@ -43,3 +43,29 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: Only authorized device; no clear-data/uninstall.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B09-006: Engine snapshot
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Change engine marker or patch in disposable build and rebuild.
+- Expected: New snapshot/hash appears in binary/version; verifier rejects stale artifact.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B09-007: Renamed root
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Build disposable checkout under renamed root with spaces.
+- Expected: No symlinks/absolute paths into old RiftDeck checkout; dependencies resolve correctly.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B09-008: Dependency invalidation
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Change pinned dependency/config/patch independently then rebuild unchanged.
+- Expected: Affected targets rebuilt; unchanged build reuses valid cache.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.

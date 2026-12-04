@@ -43,3 +43,29 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: No unrelated rewrite or broken intermediate build.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B01-006: Strict C11
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Compile new portable targets with strict C11 warnings.
+- Expected: No required extensions or Android/SDL/UZDoom headers in portable content core; no new warnings.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B01-007: Dependency cycles
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Generate dependency graph and link independent core.
+- Expected: No cycles or generic-core dependency on app/engine adapter.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B01-008: JNI lifetime
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: If introduced, repeatedly construct/destroy and cancel adapter calls including null/error paths.
+- Expected: No stale refs or use after free; if no JNI change, reviewer records explicit not applicable with diff.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.

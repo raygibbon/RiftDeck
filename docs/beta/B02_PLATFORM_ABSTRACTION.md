@@ -31,3 +31,9 @@ No scanning copies; staging only on launch; verified local copies reused; origin
 
 ## Mandatory evidence
 See [test cases](test-cases/TC02_PLATFORM_ABSTRACTION.md) and [independent review](reviews/REV02_PLATFORM_ABSTRACTION.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+Read-only source discovery; deterministic alternate source fallback. Stage verified bytes atomically; protect active/pinned cache entries; bounded cancellation and safe eviction.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.
