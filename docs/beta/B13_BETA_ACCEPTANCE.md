@@ -3,7 +3,7 @@
 Status: Proposed design, not implemented or accepted.
 
 ## Purpose and dependencies
-Beta 1 acceptance and freeze. Depends on B00–B12.
+Beta 1 acceptance and freeze. Depends on B00–B12 and B14–B15. B13 is the final gate.
 
 ## Current problems
 Alpha functionality is promising but inventory and launch regressions prevent assuming readiness.
@@ -28,3 +28,6 @@ Redmi only: existing populated inventory, scan/classify/reclassify/exclude/resto
 
 ## Acceptance criteria
 All mandatory gates pass or release remains blocked; limitations documented; no ads; source/notice package ready.
+
+## Mandatory evidence
+See [test cases](test-cases/TC13_BETA_ACCEPTANCE.md) and [independent review](reviews/REV13_BETA_ACCEPTANCE.md). No acceptance until actual evidence is reviewed.

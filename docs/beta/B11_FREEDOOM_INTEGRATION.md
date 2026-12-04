@@ -28,3 +28,6 @@ Offline first launch, both phases gameplay, checksum, upgrades, duplicate import
 
 ## Acceptance criteria
 Fresh install plays both campaigns without network/account; required notices included; no commercial WAD bundled.
+
+## Mandatory evidence
+See [test cases](test-cases/TC11_FREEDOOM_INTEGRATION.md) and [independent review](reviews/REV11_FREEDOOM_INTEGRATION.md). No acceptance until actual evidence is reviewed.

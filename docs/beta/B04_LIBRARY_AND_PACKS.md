@@ -28,3 +28,6 @@ Classify Doom and launch immediately; reclassify assigned mod; duplicate aliases
 
 ## Acceptance criteria
 Every valid classified game appears and launches; existing packs launch with exact load order; missing content reported clearly.
+
+## Mandatory evidence
+See [test cases](test-cases/TC04_LIBRARY_AND_PACKS.md) and [independent review](reviews/REV04_LIBRARY_AND_PACKS.md). No acceptance until actual evidence is reviewed.

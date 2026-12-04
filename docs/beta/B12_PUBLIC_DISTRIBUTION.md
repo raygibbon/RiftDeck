@@ -3,7 +3,7 @@
 Status: Proposed design, not implemented or accepted.
 
 ## Purpose and dependencies
-Free, ad-free distribution readiness. Depends on B09, B11.
+Free, ad-free distribution readiness. Depends on B09, B11, B14 and B15.
 
 ## Current problems
 Public distribution needs verified licensing, store policy and signing; personal APK tests do not establish store eligibility.
@@ -28,3 +28,6 @@ Licence review, APK/source mapping, clean install/upgrade, offline operation, pr
 
 ## Acceptance criteria
 Free ad-free release meets verified licence/store requirements; no claims of approval until actual review.
+
+## Mandatory evidence
+See [test cases](test-cases/TC12_PUBLIC_DISTRIBUTION.md) and [independent review](reviews/REV12_PUBLIC_DISTRIBUTION.md). No acceptance until actual evidence is reviewed.

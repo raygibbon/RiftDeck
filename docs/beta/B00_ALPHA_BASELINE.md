@@ -28,3 +28,6 @@ Build via Cart, launch Doom/Doom II and existing packs, test inventory and contr
 
 ## Acceptance criteria
 Verified gameplay and recorded rollback procedure; known failures explicitly documented.
+
+## Mandatory evidence
+See [test cases](test-cases/TC00_ALPHA_BASELINE.md) and [independent review](reviews/REV00_ALPHA_BASELINE.md). No acceptance until actual evidence is reviewed.

@@ -28,3 +28,6 @@ Clean/incremental builds, sanitizers for native core, migration tests, Android i
 
 ## Acceptance criteria
 Repeatable build/test process; only Redmi Pad SE 8.7 used for physical testing unless separately authorised; no uninstall/clear-data.
+
+## Mandatory evidence
+See [test cases](test-cases/TC09_BUILD_AND_TESTING.md) and [independent review](reviews/REV09_BUILD_AND_TESTING.md). No acceptance until actual evidence is reviewed.

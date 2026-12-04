@@ -28,3 +28,6 @@ Round-trip, default/override precedence, invalid values, migration, restart, tou
 
 ## Acceptance criteria
 Existing settings survive migration; effective settings deterministic; modules do not access unrelated preferences directly.
+
+## Mandatory evidence
+See [test cases](test-cases/TC06_PROFILE_FRAMEWORK.md) and [independent review](reviews/REV06_PROFILE_FRAMEWORK.md). No acceptance until actual evidence is reviewed.

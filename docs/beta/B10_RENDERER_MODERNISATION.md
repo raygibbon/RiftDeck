@@ -28,3 +28,6 @@ Same private content hashes, config, device and workload; cold/warm shader loadi
 
 ## Acceptance criteria
 No regression versus baseline; report measured tradeoffs; only validated modes shipped. See research/.
+
+## Mandatory evidence
+See [test cases](test-cases/TC10_RENDERER_MODERNISATION.md) and [independent review](reviews/REV10_RENDERER_MODERNISATION.md). No acceptance until actual evidence is reviewed.

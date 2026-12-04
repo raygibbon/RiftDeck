@@ -28,3 +28,6 @@ Task-based tests: scan, classify, play, create pack, delete/restore, configure c
 
 ## Acceptance criteria
 Play reachable quickly; management controls appear only when needed; no overlapping panels; inventory operations consistent.
+
+## Mandatory evidence
+See [test cases](test-cases/TC08_LAUNCHER_REDESIGN.md) and [independent review](reviews/REV08_LAUNCHER_REDESIGN.md). No acceptance until actual evidence is reviewed.

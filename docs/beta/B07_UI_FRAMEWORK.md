@@ -28,3 +28,6 @@ Small-screen layout, landscape, keyboard, touch and physical focus, lifecycle, a
 
 ## Acceptance criteria
 Components reused across screens; no direct database queries in view code; no clipped actions or permanent management clutter.
+
+## Mandatory evidence
+See [test cases](test-cases/TC07_UI_FRAMEWORK.md) and [independent review](reviews/REV07_UI_FRAMEWORK.md). No acceptance until actual evidence is reviewed.

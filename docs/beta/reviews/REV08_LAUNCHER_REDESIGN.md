@@ -1,0 +1,13 @@
+# REV08: Launcher redesign
+
+Independent review template; not reviewed or accepted.
+
+Review [milestone](../B08_LAUNCHER_REDESIGN.md) and [test specification](../test-cases/TC08_LAUNCHER_REDESIGN.md). Inspect exact diff for scope, module ownership, compatibility, security, failure handling, data preservation and regression. Specific focus: Library / Inventory / Settings; contextual actions, landscape unless validated otherwise.
+
+- [ ] TC-B08-001 First run: actual evidence reviewed.
+- [ ] TC-B08-002 Pack creation: actual evidence reviewed.
+- [ ] TC-B08-003 Bulk: actual evidence reviewed.
+- [ ] TC-B08-004 Navigation: actual evidence reviewed.
+- [ ] TC-B08-005 Visual: actual evidence reviewed.
+
+Record base/head SHA, reviewer, environment, raw evidence links, findings with severity/source/repro, corrective tasks, re-review of corrected SHA, residual risks and owner acceptance. No self-approval; failed mandatory checks block advancement. Current result: pending.

@@ -28,3 +28,6 @@ Overlapping roots; identical bytes different filenames; conflicting tags; reclas
 
 ## Acceptance criteria
 One inventory row per logical content; bulk/main queries agree; classification persists; no physical deletion; existing references resolve.
+
+## Mandatory evidence
+See [test cases](test-cases/TC03_CONTENT_FRAMEWORK.md) and [independent review](reviews/REV03_CONTENT_FRAMEWORK.md). No acceptance until actual evidence is reviewed.

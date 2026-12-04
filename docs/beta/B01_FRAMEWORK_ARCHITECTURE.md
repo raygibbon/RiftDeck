@@ -9,7 +9,7 @@ Reusable framework architecture. Depends on B00.
 LauncherActivity exceeds 2,000 lines and combines UI, storage, selection and execution. Category-specific catalogue identity caused regressions.
 
 ## Proposed design and module boundaries
-Extract behavior in place first. Modules: platform/storage, content, library/packs, launch, input, profiles, UI and artwork. Application is composition root; engine adapter owns UZDoom-specific behavior. Keep modules in repository until APIs stabilize; portable C17 for suitable new core logic, narrow JNI boundary; Java extraction first when safer.
+Extract behavior in place first. Modules: platform/storage, content, library/packs, launch, input, profiles, UI and artwork. Application is composition root; engine adapter owns UZDoom-specific behavior. Keep modules in repository until APIs stabilize; portable C11 for suitable new core logic, narrow JNI boundary; Java extraction first when safer.
 
 ## Public interfaces (proposed)
 Versioned C interfaces with opaque handles, explicit ownership, status/error contracts and injectable adapters; Java interfaces for existing services. No Android/SDL/UZDoom dependencies in portable content core.
@@ -28,3 +28,6 @@ Dependency checks, headless unit/contract tests, integration tests, unchanged Al
 
 ## Acceptance criteria
 Each module independently testable; app only composes services; no engine-specific logic in generic core.
+
+## Mandatory evidence
+See [test cases](test-cases/TC01_FRAMEWORK_ARCHITECTURE.md) and [independent review](reviews/REV01_FRAMEWORK_ARCHITECTURE.md). No acceptance until actual evidence is reviewed.

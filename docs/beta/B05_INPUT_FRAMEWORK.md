@@ -28,3 +28,6 @@ Virtual device tests; simultaneous axes; swap mapping; controller disconnect; pa
 
 ## Acceptance criteria
 Existing working mappings and performance preserved; reusable headless input module; menu and gameplay independently configurable.
+
+## Mandatory evidence
+See [test cases](test-cases/TC05_INPUT_FRAMEWORK.md) and [independent review](reviews/REV05_INPUT_FRAMEWORK.md). No acceptance until actual evidence is reviewed.
