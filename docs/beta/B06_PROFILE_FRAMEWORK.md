@@ -31,3 +31,9 @@ Existing settings survive migration; effective settings deterministic; modules d
 
 ## Mandatory evidence
 See [test cases](test-cases/TC06_PROFILE_FRAMEWORK.md) and [independent review](reviews/REV06_PROFILE_FRAMEWORK.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+Precedence global then engine/game then explicit pack overrides; absent value inherits. Scope reset affects selected scope only. Missing/deleted profile requires explicit repair or documented safe fallback, not destructive replacement.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.

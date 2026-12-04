@@ -51,3 +51,45 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: Atomic rollback or documented bounded transaction; no stale selection.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B03-007: Conflicting tags
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Migrate two historical IDs with identical bytes, conflicting tags and packs referencing each.
+- Expected: One canonical ID, both aliases and packs preserved; conflict flagged, no silent tag selection.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B03-008: Directory removal
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Scan overlapping roots, remove one, restart and rescan remaining root.
+- Expected: Root removed; shared location remains; no source deletion; records with no locations retained unavailable.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B03-009: Concurrent scans
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Start overlapping scans and classify/exclude during scan.
+- Expected: One ID per hash; manual tag/tombstone survives; no stale resurrection.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B03-010: Database corruption
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Open corrupt disposable registry or inject migration failure.
+- Expected: Actionable recovery; original bytes/backup retained; no silent empty rebuild.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B03-011: Repeated imports
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Scan same root three times, re-register, rename same bytes and rescan.
+- Expected: One row; locations updated; same ID/references.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.

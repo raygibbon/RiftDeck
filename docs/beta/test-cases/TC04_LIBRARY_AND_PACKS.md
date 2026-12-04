@@ -51,3 +51,45 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: Each uses its assigned profile and save location.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B04-007: Missing IWAD
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Remove all verified copies/grants for a saved pack base.
+- Expected: Pack retained unavailable; no launch/default substitution; repair offered.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B04-008: Alias resolution
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Launch pack using legacy base/mod IDs in migrated duplicate fixture.
+- Expected: Resolve canonical IDs exactly; preserve ordered arguments and pack ID.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B04-009: Excluded dependency
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Exclude referenced accessible mod, inspect selection and attempt launch.
+- Expected: Hidden from new selection; pack retained; explicit confirmation before launch; no silent omission.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B04-010: Failed launch
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Inject engine init failure after plan/staging.
+- Expected: Error identifies pack/reason; recover launcher; no selection/save/input corruption.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B04-011: Pack deletion
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Delete one of two packs sharing files using disposable fixture.
+- Expected: Only selected pack removed after confirmation; shared files, other pack and saves intact.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.

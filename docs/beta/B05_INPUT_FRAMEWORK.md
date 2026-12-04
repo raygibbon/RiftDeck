@@ -31,3 +31,9 @@ Existing working mappings and performance preserved; reusable headless input mod
 
 ## Mandatory evidence
 See [test cases](test-cases/TC05_INPUT_FRAMEWORK.md) and [independent review](reviews/REV05_INPUT_FRAMEWORK.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+Normalized action traces per gameplay/menu/pause/text/edit context. Preserve verified defaults, independent swap/invert, release-to-arm, native keyboard. Touch and physical remapping independent.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.

@@ -43,3 +43,45 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: Positions, opacity, hidden buttons and mappings persist.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B05-006: Native keyboard
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Open save-name field, type, cancel and reopen/confirm.
+- Expected: Text reaches intended field once; gameplay disabled; no stale key after dismissal.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B05-007: Weapon selection
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Press selector, change selection, cancel, repeat during menu transition.
+- Expected: One intended action per press; no fire/movement leakage; safe cancellation.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B05-008: Axis inversion
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Send -1,-0.5,0,0.5,1 with swap/invert independently toggled.
+- Expected: Expected sign and axis; zero unchanged; other axes independent.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B05-009: Physical remapping
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Map buttons to fire/use/menu, restart and reconnect.
+- Expected: Exact profile retained; touch layout unchanged; no duplicate action.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B05-010: Focus loss
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Hold fire/movement, lose and regain focus in same poll, release/repress.
+- Expected: Neutral until release; one fresh action after repress; no stuck controls.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.

@@ -31,3 +31,9 @@ Every valid classified game appears and launches; existing packs launch with exa
 
 ## Mandatory evidence
 See [test cases](test-cases/TC04_LIBRARY_AND_PACKS.md) and [independent review](reviews/REV04_LIBRARY_AND_PACKS.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+Library shows Games and packs, Mods managed in inventory/pack picker. Exclusions hide new selection, but existing packs retain refs; disclose excluded dependency and require confirmation before launching verified accessible bytes. Unavailable bytes block launch; no silent fallback.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.

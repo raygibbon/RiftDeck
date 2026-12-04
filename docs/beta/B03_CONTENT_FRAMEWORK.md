@@ -31,3 +31,9 @@ One inventory row per logical content; bulk/main queries agree; classification p
 
 ## Mandatory evidence
 See [test cases](test-cases/TC03_CONTENT_FRAMEWORK.md) and [independent review](reviews/REV03_CONTENT_FRAMEWORK.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+Stable global hash identity, independent locations, tags and tombstones. Conflicting historical tags preserve provenance and require manual resolution. Bulk operations atomic. Removing a scan root unregisters discovery, not source bytes or pack identity.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.
