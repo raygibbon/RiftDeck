@@ -29,7 +29,12 @@ Documentation only. No implementation authorised by this directory alone. Design
 - [B12: Free, ad-free distribution readiness](B12_PUBLIC_DISTRIBUTION.md)
 - [B14: Licence and resource cleanup](B14_LICENSING_AND_RESOURCE_CLEANUP.md)
 - [B15: Mod compatibility](B15_MOD_COMPATIBILITY.md)
-- [B13: Beta 1 acceptance and freeze](B13_BETA_ACCEPTANCE.md) (final gate after B14/B15)
+- [B16: Diagnostics and support](B16_DIAGNOSTICS.md)
+- [B17: Upstream UZDoom update management](B17_ENGINE_UPDATE_MANAGEMENT.md)
+- [B18: Backup, export, import and recovery](B18_DATA_RECOVERY.md)
+- [B19: Untrusted content security and resource limits](B19_SECURITY_RESOURCE_LIMITS.md)
+- [B20: Reusable framework portability](B20_FRAMEWORK_PORTABILITY.md)
+- [B13: Beta 1 acceptance and freeze](B13_BETA_ACCEPTANCE.md) (final gate after all required milestones B00–B12 and B14–B20)
 
 ## Research
 
@@ -60,8 +65,18 @@ Keep planning changes confined to docs/beta. Do not modify Alpha sources, existi
 - B14: [Test cases](test-cases/TC14_LICENSING_AND_RESOURCE_CLEANUP.md) · [Independent review](reviews/REV14_LICENSING_AND_RESOURCE_CLEANUP.md)
 - B15: [Test cases](test-cases/TC15_MOD_COMPATIBILITY.md) · [Independent review](reviews/REV15_MOD_COMPATIBILITY.md)
 
+- B16: [Test cases](test-cases/TC16_DIAGNOSTICS.md) · [Independent review](reviews/REV16_DIAGNOSTICS.md)
+- B17: [Test cases](test-cases/TC17_ENGINE_UPDATE_MANAGEMENT.md) · [Independent review](reviews/REV17_ENGINE_UPDATE_MANAGEMENT.md)
+- B18: [Test cases](test-cases/TC18_DATA_RECOVERY.md) · [Independent review](reviews/REV18_DATA_RECOVERY.md)
+- B19: [Test cases](test-cases/TC19_SECURITY_RESOURCE_LIMITS.md) · [Independent review](reviews/REV19_SECURITY_RESOURCE_LIMITS.md)
+- B20: [Test cases](test-cases/TC20_FRAMEWORK_PORTABILITY.md) · [Independent review](reviews/REV20_FRAMEWORK_PORTABILITY.md)
+
 [Acceptance policy](ACCEPTANCE_POLICY.md) · [Design contracts](design/README.md). All cases are proposed, not executed.
 
-## Revision 2 execution order
+## Revision 3 execution order
 
-B00 → B01 → B09 → B02 → B03 → B04 → B05 → B06 → B07 → B08 → B10 → B14 → B11 → B15 → B12 → B13. B09 regression infrastructure is established early and remains active. B13 final. All 16 milestone/test/review triplets revised; 54 additional cases supplement the original 83 (137 proposed cases total). See [acceptance policy](ACCEPTANCE_POLICY.md) for mandatory evidence. All implementation and execution statuses remain pending.
+B00 → B01 → B09 → B02 → B03 → B04 → B05 → B06 → B07 → B08 → B16 → B17 → B10 → B14 → B11 → B15 → B18 → B19 → B20 → B12 → B13. B09 regression infrastructure is established early and remains active. B13 final. All 21 milestones have test and independent review documents; 170 proposed cases total (31 new B16–B20 cases and 2 added final-gate cases). See [acceptance policy](ACCEPTANCE_POLICY.md) for mandatory evidence. All implementation and execution statuses remain pending.
+
+## Beta scope freeze
+
+After required features are accepted, only bug fixes, compatibility, security and measured performance corrections enter the Beta candidate. Defer multiple engine versions, marketplace, cloud sync, iOS, mandatory Vulkan, automatic mod downloads and extensive outdated-mod forks. See [scope freeze](design/BETA_FEATURE_FREEZE.md). No actual feature freeze or release tag until B13 acceptance.

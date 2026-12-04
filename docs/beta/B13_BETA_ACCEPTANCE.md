@@ -3,7 +3,7 @@
 Status: Proposed design, not implemented or accepted.
 
 ## Purpose and dependencies
-Beta 1 acceptance and freeze. Depends on B00–B12 and B14–B15. B13 is the final gate.
+Beta 1 acceptance and freeze. Depends on B00–B12 and B14–B20. B13 is the final gate.
 
 ## Current problems
 Alpha functionality is promising but inventory and launch regressions prevent assuming readiness.
@@ -34,6 +34,10 @@ See [test cases](test-cases/TC13_BETA_ACCEPTANCE.md) and [independent review](re
 
 ## Revision 2: clarified contract
 
-Final gate after all required milestones including B14/B15. Pin exact candidate, fixture matrix and scope. Mandatory tests cannot be waived merely because an advanced mod is unsupported. Optional renderer experiments can be rejected with baseline retained. Release only after independent review and all mandatory cases pass.
+Final gate after all required milestones including B14–B20. Pin exact candidate, fixture matrix and scope. Mandatory tests cannot be waived merely because an advanced mod is unsupported. Optional renderer experiments can be rejected with baseline retained. Release only after independent review and all mandatory cases pass.
 
 Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.
+
+## Revision 3: final release gates
+
+Require accepted diagnostics, upstream update rehearsal, backup/restore, resource security and framework portability (B16–B20). Confirm feature freeze and no deferred feature expansion. Reject unresolved mandatory security/data/licence blockers. Revalidate exact changed candidate after any fix. See TC-B13-009/010 and REV13.

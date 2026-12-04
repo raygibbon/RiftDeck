@@ -1,6 +1,6 @@
 # B13: Beta acceptance test specification
 
-Proposed; not executed. Scope: Final gate after B00–B12 and B14/B15; no release if blockers remain.
+Proposed; not executed. Scope: Final gate after B00–B12 and B14–B20; no release if blockers remain.
 
 Freeze fixture, exact candidate commit, commands, expected configuration and numerical tolerances before implementation. Reuse existing tests where possible; synthetic results cannot substitute for actual Android gameplay. Only authorised Redmi Pad SE 8.7 may receive a physical deployment; verify serial/model, no uninstall or clear-data.
 
@@ -68,4 +68,22 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Procedure: Load representative Alpha saves using same pinned engine/content and pack after upgrade.
 - Expected: Supported saves load; incompatibility reported before overwrite; old bytes retained.
 - Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+## Revision 3 additional cases
+
+### TC-B13-009: Maintenance and security gate
+
+- Preconditions: exact release candidate and accepted B16–B20 evidence.
+- Procedure: verify diagnostics redaction, backup recovery, parser limits, update rehearsal and independent consumer results against candidate and dependency versions.
+- Expected: all mandatory gates accepted; no outstanding security, data-loss or licence blocker; no stale evidence on changed code.
+- Evidence: candidate SHA, review links and applicability/rerun record.
+- Result: not run.
+
+### TC-B13-010: Feature freeze
+
+- Preconditions: approved feature-freeze scope and candidate diff.
+- Procedure: compare every post-freeze change with approved scoped bug, compatibility, security or measured performance correction and rerun affected tests.
+- Expected: no unapproved feature expansion; each correction independently reviewed on exact candidate; owner approval before tag.
+- Evidence: diff, change classification, test and review links.
 - Result: not run.

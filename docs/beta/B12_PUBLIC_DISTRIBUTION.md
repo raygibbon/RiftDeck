@@ -3,7 +3,7 @@
 Status: Proposed design, not implemented or accepted.
 
 ## Purpose and dependencies
-Free, ad-free distribution readiness. Depends on B09, B11, B14 and B15.
+Free, ad-free distribution readiness. Depends on B09, B11 and B14–B20.
 
 ## Current problems
 Public distribution needs verified licensing, store policy and signing; personal APK tests do not establish store eligibility.
@@ -34,6 +34,6 @@ See [test cases](test-cases/TC12_PUBLIC_DISTRIBUTION.md) and [independent review
 
 ## Revision 2: clarified contract
 
-Free/ad-free with no ads, tracking or account requirement. Public release only after B14/B15; verify current store rules at release. Source/notice package and signing continuity mandatory. Use disposable emulator/profile for fresh install, not real Redmi reset.
+Free/ad-free with no ads, tracking or account requirement. Public release only after B14–B20; verify current store rules at release. Source/notice package and signing continuity mandatory. Use disposable emulator/profile for fresh install, not real Redmi reset.
 
 Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.

@@ -2,7 +2,7 @@
 
 Independent review template; not reviewed or accepted.
 
-Review [milestone](../B13_BETA_ACCEPTANCE.md) and [test specification](../test-cases/TC13_BETA_ACCEPTANCE.md). Inspect exact diff for scope, module ownership, compatibility, security, failure handling, data preservation and regression. Specific focus: Final gate after B00–B12 and B14/B15; no release if blockers remain.
+Review [milestone](../B13_BETA_ACCEPTANCE.md) and [test specification](../test-cases/TC13_BETA_ACCEPTANCE.md). Inspect exact diff for scope, module ownership, compatibility, security, failure handling, data preservation and regression. Specific focus: Final gate after B00–B12 and B14–B20; no release if blockers remain.
 
 - [ ] TC-B13-001 Regression: actual evidence reviewed.
 - [ ] TC-B13-002 Data: actual evidence reviewed.
@@ -23,3 +23,8 @@ Evaluate exact release diff, all required case evidence, open findings, source/l
 - [ ] TC-B13-007 Crash recovery independently verified.
 - [ ] TC-B13-008 Save compatibility independently verified.
 - [ ] Severity, source, repro, correction and rerun on corrected SHA recorded; owner acceptance only.
+
+## Revision 3
+
+- [ ] TC-B13-009 Maintenance and security gate independently verified, including REV16–REV20.
+- [ ] TC-B13-010 Feature freeze independently verified; post-freeze corrections reviewed and regression rerun.
