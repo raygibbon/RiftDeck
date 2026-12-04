@@ -31,3 +31,9 @@ No regression versus baseline; report measured tradeoffs; only validated modes s
 
 ## Mandatory evidence
 See [test cases](test-cases/TC10_RENDERER_MODERNISATION.md) and [independent review](reviews/REV10_RENDERER_MODERNISATION.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+GLES3, robust access, shader binary caching and frame pacing are isolated reversible experiments, not mandatory features. Pin private storage, engine, workload and settings. Preserve known-good GLES path if experiments fail; no mandatory Vulkan.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.

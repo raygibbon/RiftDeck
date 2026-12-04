@@ -43,3 +43,29 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: No busy permanent management controls, overlaps or inaccessible actions.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B08-006: Empty library
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Open library with inventory containing only Unclassified items.
+- Expected: No false empty inventory; clear classify/import action; no automatic launch.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B08-007: Search persistence
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Filter inventory, open item, return, background/resume.
+- Expected: Query/filter retained according to documented navigation policy; correct selection and target.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B08-008: Launch failure feedback
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Select pack with missing dependency and attempt Play.
+- Expected: Clear blocking reason and repair route; no dead button, default launch or hidden exception.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.

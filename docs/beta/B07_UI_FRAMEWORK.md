@@ -31,3 +31,9 @@ Components reused across screens; no direct database queries in view code; no cl
 
 ## Mandatory evidence
 See [test cases](test-cases/TC07_UI_FRAMEWORK.md) and [independent review](reviews/REV07_UI_FRAMEWORK.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+Shared components have explicit loading, empty, error, selection and focus states. Domain commands use services, not direct database queries. Validate phone-sized landscape via emulator/host and Redmi as the only physical device. Accessible labels and normalized layout, not hardcoded coordinates.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.

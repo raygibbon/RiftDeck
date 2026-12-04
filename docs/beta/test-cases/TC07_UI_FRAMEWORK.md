@@ -43,3 +43,29 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: Responsive within B00 agreed budget; no UI-thread IO.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B07-006: Accessibility
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Inspect semantic labels and traverse controls using accessibility/focus tooling.
+- Expected: Every actionable control named and reachable; no unlabeled critical icon-only action.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B07-007: Large-list scrolling
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Scroll/search a deterministic large registry through repeated updates.
+- Expected: Stable IDs and selection, no duplicate rows; frame/latency within approved B00 budget.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B07-008: Modal cancellation
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Edit classification/layout, cancel via Back and focus loss.
+- Expected: No uncommitted mutation; focus restored; no ghost command.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.

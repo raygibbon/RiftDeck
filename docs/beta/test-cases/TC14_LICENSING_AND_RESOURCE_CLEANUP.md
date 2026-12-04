@@ -43,3 +43,29 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: No restricted assets leak into free APK; verifier rejects contaminated staging.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B14-006: Installed upgrade cleanup
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: In disposable fixture install ON then upgrade OFF, launch and inspect private engine resources.
+- Expected: No active stale restricted bundled resources; user-imported files untouched; no uninstall/clear-data.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B14-007: Nested provenance
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Map each shipped PK3 entry, soundfont, native library and art asset to source and licence; compare restricted paths/hashes.
+- Expected: No unmatched or unapproved shipped item; unresolved rights block release.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B14-008: Release defaults
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Invoke normal public release target without manual environment override, inspect flags and APK.
+- Expected: Non-free OFF enforced or release refuses; verifier rejects contamination; private ON remains explicit.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.

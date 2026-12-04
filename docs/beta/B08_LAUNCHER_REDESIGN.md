@@ -31,3 +31,9 @@ Play reachable quickly; management controls appear only when needed; no overlapp
 
 ## Mandatory evidence
 See [test cases](test-cases/TC08_LAUNCHER_REDESIGN.md) and [independent review](reviews/REV08_LAUNCHER_REDESIGN.md). No acceptance until actual evidence is reviewed.
+
+## Revision 2: clarified contract
+
+Library / Inventory / Settings. Visible Play action for game and pack details, contextual inventory actions, actionable empty/error states. Keep landscape baseline and verify tasks at phone and tablet sizes.
+
+Gate: original and new mandatory cases pass on exact candidate; independent review, correction, rerun and owner acceptance required. No implementation completion implied.

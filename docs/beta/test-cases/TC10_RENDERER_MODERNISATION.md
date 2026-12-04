@@ -43,3 +43,29 @@ Freeze fixture, exact candidate commit, commands, expected configuration and num
 - Expected: Compare p50/p95/p99 and memory; only adopt justified improvements.
 - Evidence: exact command, exit code, observed state/logs or screenshot as applicable, fixture revision and pass/fail/blocked determination.
 - Result: not run.
+
+## Revision 2 additional cases
+
+### TC-B10-006: Corrupt cache
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Truncate or alter shader cache entry in disposable fixture, restart.
+- Expected: Invalid entry rejected and rebuilt; bounded storage; no crash or visual corruption.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B10-007: Context loss
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Background/resume or simulate context recreation during gameplay.
+- Expected: Resources recreated or safe fallback; no stale GL handles, stuck input or crash.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
+
+### TC-B10-008: Thermal soak
+
+- Preconditions: pinned candidate, lawful/disposable fixture, recorded initial state; freeze exact command and tolerances before execution.
+- Procedure: Run approved fixed workload at least 30 minutes and log frame times, thermal state and memory.
+- Expected: No crash/unbounded growth; compare with approved sustained budget; report throttling separately.
+- Evidence: candidate/fixture hashes, exact command, exit status, observed state and raw logs; independent result.
+- Result: not run.
